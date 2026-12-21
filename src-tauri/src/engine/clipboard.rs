@@ -2090,7 +2090,7 @@ mod tests {
             "github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyzABCDEF",
             "AKIAIOSFODNN7EXAMPLE",
             slack.as_str(),
-            "AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY",
+            concat!("AIza", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
             jwt,
             "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.abcdefghijkl",
             "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END",
