@@ -43,6 +43,7 @@ import { onboardingCommands } from "../onboarding/commands";
 import { templatesCommands } from "../templates/commands";
 import { writingCommands } from "../writing/commands";
 // @anchor:command-import:templates
+import { studyCommands } from "../study/commands";
 // @anchor:command-import:study
 // @anchor:command-import:planner
 
@@ -332,6 +333,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
   ...templatesCommands,
   ...writingCommands,
   // @anchor:command:templates
+  ...studyCommands,
   // @anchor:command:study
   // @anchor:command:planner
 ];

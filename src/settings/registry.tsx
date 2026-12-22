@@ -37,6 +37,8 @@ import { UpdatesSettings } from "./sections/UpdatesSettings";
 import { LayoutTemplate as TemplatesSettingsIcon } from "lucide-react";
 import { TemplatesSettings } from "../components/templates/TemplatesSettings";
 // @anchor:settings-import:templates
+import { GraduationCap as StudySettingsIcon } from "lucide-react";
+import { StudySettings } from "../components/study/StudySettings";
 // @anchor:settings-import:study
 // @anchor:settings-import:planner
 
@@ -98,6 +100,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // @anchor:settings:files
   { id: "templates", title: "Templates", icon: TemplatesSettingsIcon, order: 35, component: TemplatesSettings, keywords: ["template", "daily note", "starter", "variables"] },
   // @anchor:settings:templates
+  { id: "study", title: "Study", icon: StudySettingsIcon, order: 56, component: StudySettings, keywords: ["flashcards", "cards", "spaced repetition", "retention", "anki"] },
   // @anchor:settings:study
   // @anchor:settings:planner
   { id: "about", title: "About", icon: Info, order: 1000, component: AboutSettings, keywords: ["version", "license", "github"] },

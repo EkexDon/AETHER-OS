@@ -63,5 +63,6 @@
 @import "./views/templates.css";
 @import "./views/writing.css";
 /* @anchor:css:templates */
+@import "./views/study.css";
 /* @anchor:css:study */
 /* @anchor:css:planner */

@@ -42,5 +42,6 @@ export * from "./onboarding";
 // @anchor:types:files
 export * from "./templates";
 // @anchor:types:templates
+export * from "./study";
 // @anchor:types:study
 // @anchor:types:planner

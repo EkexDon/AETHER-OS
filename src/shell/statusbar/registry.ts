@@ -21,6 +21,7 @@ import { OllamaStatusItem } from "../../components/onboarding/OllamaStatusItem";
 // @anchor:status-import:onboarding
 // @anchor:status-import:files
 // @anchor:status-import:templates
+import { StudyStatusItem } from "../../components/study/StudyStatusItem";
 // @anchor:status-import:study
 // @anchor:status-import:planner
 
@@ -106,5 +107,6 @@ registerStatusItem({ id: "onboarding.ollama", order: 210, component: OllamaStatu
 // @anchor:status:onboarding
 // @anchor:status:files
 // @anchor:status:templates
+registerStatusItem({ id: "study", order: 345, component: StudyStatusItem });
 // @anchor:status:study
 // @anchor:status:planner

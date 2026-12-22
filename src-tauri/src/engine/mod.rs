@@ -54,6 +54,7 @@ pub mod onboarding;
 // @anchor:engine:files
 pub mod templates;
 // @anchor:engine:templates
+pub mod study;
 // @anchor:engine:study
 pub mod line_buffer;
 pub mod link_index;

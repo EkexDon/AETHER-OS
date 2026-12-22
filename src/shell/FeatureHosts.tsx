@@ -3,6 +3,7 @@ import { OnboardingHost } from "../components/onboarding/OnboardingHost";
 import { VaultTasksQuickAddHost } from "../components/vaulttasks/VaultTasksStatusItem";
 import { PluginHostBootstrap } from "../components/plugins/PluginHostBootstrap";
 import { TemplatesDialogs } from "../components/templates/TemplatesDialogs";
+import { StudyDialogs } from "../components/study/StudyDialogs";
 import { QuitConfirmHost } from "./QuitConfirmHost";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 
@@ -24,6 +25,7 @@ export const FEATURE_HOSTS: FeatureHost[] = [
   { id: "vaulttasks.quickAdd", component: VaultTasksQuickAddHost },
   { id: "plugins.bootstrap", component: PluginHostBootstrap },
   { id: "templates.dialogs", component: TemplatesDialogs },
+  { id: "study.dialogs", component: StudyDialogs },
   { id: "shell.quitConfirm", component: QuitConfirmHost },
 ];
 

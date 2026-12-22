@@ -70,6 +70,7 @@ pub struct AppState {
     /// Note templates.
     pub templates: Arc<engine::templates::TemplatesEngine>,
     // @anchor:state-field:templates
+    pub study: Arc<engine::study::StudyEngine>,
     // @anchor:state-field:study
     // @anchor:state-field:planner
 }
@@ -154,6 +155,7 @@ pub fn run() {
                 Arc::clone(&vault),
             ));
             // @anchor:state-init:templates
+            let study = Arc::new(engine::study::StudyEngine::new(&data_dir.join("study"))?);
             // @anchor:state-init:study
             // @anchor:state-init:planner
             app.manage(AppState {
@@ -199,6 +201,7 @@ pub fn run() {
                 // @anchor:state-manage:files
                 templates,
                 // @anchor:state-manage:templates
+                study,
                 // @anchor:state-manage:study
                 // @anchor:state-manage:planner
             });
@@ -464,6 +467,16 @@ pub fn run() {
             commands::templates_commands::cmd_templates_save,
             commands::templates_commands::cmd_templates_install_starters,
             // @anchor:handlers:templates
+            commands::study_commands::cmd_study_overview,
+            commands::study_commands::cmd_study_queue,
+            commands::study_commands::cmd_study_browse,
+            commands::study_commands::cmd_study_rate,
+            commands::study_commands::cmd_study_undo,
+            commands::study_commands::cmd_study_suspend,
+            commands::study_commands::cmd_study_get_settings,
+            commands::study_commands::cmd_study_set_settings,
+            commands::study_commands::cmd_study_add_card,
+            commands::study_commands::cmd_study_add_cards,
             // @anchor:handlers:study
             // @anchor:handlers:planner
         ])
