@@ -50,6 +50,8 @@ const SyncView = lazy(() => import("../components/sync/SyncView").then((m) => ({
 // @anchor:view-import:onboarding
 // @anchor:view-import:files
 // @anchor:view-import:templates
+import { GraduationCap as StudyViewIcon } from "lucide-react";
+const StudyView = lazy(() => import("../components/study/StudyView").then((m) => ({ default: m.StudyView })));
 // @anchor:view-import:study
 // @anchor:view-import:planner
 
@@ -215,6 +217,7 @@ export const VIEWS: ViewDefinition[] = [
   // @anchor:view:onboarding
   // @anchor:view:files
   // @anchor:view:templates
+  { mode: "study", label: "Study", icon: StudyViewIcon, group: "knowledge", component: StudyView, description: "Flashcards from your notes with spaced repetition" },
   // @anchor:view:study
   // @anchor:view:planner
 ];

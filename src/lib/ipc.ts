@@ -48,5 +48,6 @@ export * from "./ipc/onboarding";
 // @anchor:ipc:onboarding
 // @anchor:ipc:files
 // @anchor:ipc:templates
+export * from "./ipc/study";
 // @anchor:ipc:study
 // @anchor:ipc:planner

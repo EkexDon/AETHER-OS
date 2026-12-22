@@ -61,5 +61,6 @@
 /* Feature views (v0.3) */
 /* @anchor:css:files */
 /* @anchor:css:templates */
+@import "./views/study.css";
 /* @anchor:css:study */
 /* @anchor:css:planner */

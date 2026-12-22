@@ -35,6 +35,7 @@ export type ViewMode =
   // @anchor:mode:onboarding
   // @anchor:mode:files
   // @anchor:mode:templates
+  | "study"
   // @anchor:mode:study
   // @anchor:mode:planner
   ;

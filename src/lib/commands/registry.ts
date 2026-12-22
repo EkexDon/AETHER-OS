@@ -41,6 +41,7 @@ import { onboardingCommands } from "../onboarding/commands";
 // @anchor:command-import:onboarding
 // @anchor:command-import:files
 // @anchor:command-import:templates
+import { studyCommands } from "../study/commands";
 // @anchor:command-import:study
 // @anchor:command-import:planner
 
@@ -328,6 +329,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:onboarding
   // @anchor:command:files
   // @anchor:command:templates
+  ...studyCommands,
   // @anchor:command:study
   // @anchor:command:planner
 ];

@@ -52,5 +52,6 @@ pub mod onboarding;
 // @anchor:engine:onboarding
 // @anchor:engine:files
 // @anchor:engine:templates
+pub mod study;
 // @anchor:engine:study
 // @anchor:engine:planner

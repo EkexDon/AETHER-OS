@@ -35,6 +35,8 @@ import { UpdatesSettings } from "./sections/UpdatesSettings";
 // @anchor:settings-import:onboarding
 // @anchor:settings-import:files
 // @anchor:settings-import:templates
+import { GraduationCap as StudySettingsIcon } from "lucide-react";
+import { StudySettings } from "../components/study/StudySettings";
 // @anchor:settings-import:study
 // @anchor:settings-import:planner
 
@@ -95,6 +97,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // @anchor:settings:onboarding
   // @anchor:settings:files
   // @anchor:settings:templates
+  { id: "study", title: "Study", icon: StudySettingsIcon, order: 56, component: StudySettings, keywords: ["flashcards", "cards", "spaced repetition", "retention", "anki"] },
   // @anchor:settings:study
   // @anchor:settings:planner
   { id: "about", title: "About", icon: Info, order: 1000, component: AboutSettings, keywords: ["version", "license", "github"] },
