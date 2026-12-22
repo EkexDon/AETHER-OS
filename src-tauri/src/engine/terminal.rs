@@ -25,8 +25,8 @@ struct SessionHandle {
     shell: String,
     cwd: String,
     alive: Arc<std::sync::atomic::AtomicBool>,
-    /// To tell the shell from what runs in it (`busy`).
-    #[cfg(unix)]
+    /// To tell the shell from what runs in it; only `busy` on Unix asks.
+    #[cfg_attr(not(unix), allow(dead_code))]
     shell_pid: Option<u32>,
 }
 
@@ -177,7 +177,6 @@ impl TerminalManager {
             shell,
             cwd,
             alive,
-            #[cfg(unix)]
             shell_pid: slave.process_id(),
         };
 
