@@ -137,6 +137,41 @@ pub async fn cmd_intel_set_settings(
     to_string_err(state.intel.set_settings(settings))
 }
 
+// ── One-shot completion ───────────────────────────────────────────────
+
+/// Upper bound for the text sent with [`cmd_intel_complete`].
+const MAX_COMPLETE_CHARS: usize = 60_000;
+
+/// Run one prompt through the selected model and return the whole answer
+/// (no streaming, no vault context, no agent actions). Shared by the editor
+/// writing tools, flashcard generation and the briefings.
+#[tauri::command]
+pub async fn cmd_intel_complete(
+    state: State<'_, AppState>,
+    system: String,
+    user: String,
+    model: String,
+    provider: Option<String>,
+) -> Result<String, String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("No AI model selected. Pick one in the agent panel.".to_owned());
+    }
+    if user.trim().is_empty() {
+        return Err("There is no text to work with.".to_owned());
+    }
+    if system.chars().count() + user.chars().count() > MAX_COMPLETE_CHARS {
+        return Err("The text is too long for one AI request. Select a shorter part.".to_owned());
+    }
+    let answer =
+        to_string_err(complete(&state, &system, &user, model, provider.as_deref()).await)?;
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return Err("The model returned an empty answer. Try again or pick another model.".to_owned());
+    }
+    Ok(answer.to_owned())
+}
+
 // ── Compaction ────────────────────────────────────────────────────────
 
 /// Summarise everything but the most recent messages with the current

@@ -39,6 +39,10 @@ import { syncCommands } from "../sync/commands";
 // @anchor:command-import:sync
 import { onboardingCommands } from "../onboarding/commands";
 // @anchor:command-import:onboarding
+// @anchor:command-import:files
+// @anchor:command-import:templates
+// @anchor:command-import:study
+// @anchor:command-import:planner
 
 export type { CommandContext } from "./context";
 
@@ -322,6 +326,10 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:sync
   ...onboardingCommands,
   // @anchor:command:onboarding
+  // @anchor:command:files
+  // @anchor:command:templates
+  // @anchor:command:study
+  // @anchor:command:planner
 ];
 
 registerCommands(CORE_COMMANDS);

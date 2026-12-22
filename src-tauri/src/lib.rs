@@ -66,6 +66,10 @@ pub struct AppState {
     /// First-run wizard state, vault prefs and Ollama model pulls.
     pub onboarding: Arc<engine::onboarding::OnboardingEngine>,
     // @anchor:state-field:onboarding
+    // @anchor:state-field:files
+    // @anchor:state-field:templates
+    // @anchor:state-field:study
+    // @anchor:state-field:planner
 }
 
 pub fn run() {
@@ -141,6 +145,10 @@ pub fn run() {
             // @anchor:state-init:sync
             let onboarding = Arc::new(engine::onboarding::OnboardingEngine::new(&data_dir)?);
             // @anchor:state-init:onboarding
+            // @anchor:state-init:files
+            // @anchor:state-init:templates
+            // @anchor:state-init:study
+            // @anchor:state-init:planner
             app.manage(AppState {
                 vault,
                 vectors: Arc::new(vectors),
@@ -181,6 +189,10 @@ pub fn run() {
                 // @anchor:state-manage:sync
                 onboarding,
                 // @anchor:state-manage:onboarding
+                // @anchor:state-manage:files
+                // @anchor:state-manage:templates
+                // @anchor:state-manage:study
+                // @anchor:state-manage:planner
             });
             Ok(())
         })
@@ -352,6 +364,7 @@ pub fn run() {
             // @anchor:handlers:vaulttasks
             commands::intel_commands::cmd_intel_get_settings,
             commands::intel_commands::cmd_intel_set_settings,
+            commands::intel_commands::cmd_intel_complete,
             commands::intel_commands::cmd_intel_compact,
             commands::intel_commands::cmd_intel_save_conversation,
             commands::intel_commands::cmd_intel_suggest_related,
@@ -434,6 +447,10 @@ pub fn run() {
             commands::onboarding_commands::cmd_onboarding_read_changelog,
             commands::onboarding_commands::cmd_onboarding_reset_app_data,
             // @anchor:handlers:onboarding
+            // @anchor:handlers:files
+            // @anchor:handlers:templates
+            // @anchor:handlers:study
+            // @anchor:handlers:planner
         ])
         .build(tauri::generate_context!())
         .expect("failed to build AETHER-OS")

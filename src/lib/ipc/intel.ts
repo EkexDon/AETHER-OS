@@ -45,6 +45,23 @@ export const agentQueryWithConversation = (
 ) =>
   call<void>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider, conversation });
 
+/**
+ * Run one prompt through a model and get the whole answer (no streaming, no
+ * vault context, no agent actions). Rejects with a readable message.
+ */
+export const intelComplete = (input: {
+  system: string;
+  user: string;
+  model: string;
+  provider: "ollama" | "openrouter";
+}) =>
+  call<string>("cmd_intel_complete", {
+    system: input.system,
+    user: input.user,
+    model: input.model,
+    provider: input.provider,
+  });
+
 /** Summarise all but the last `keepRecent` messages with the current model
  *  (extractive fallback when the model fails). */
 export const intelCompact = (input: {

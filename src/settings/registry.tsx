@@ -33,6 +33,10 @@ import { ShortcutsSettings } from "./sections/ShortcutsSettings";
 import { DataPrivacySettings } from "./sections/DataPrivacySettings";
 import { UpdatesSettings } from "./sections/UpdatesSettings";
 // @anchor:settings-import:onboarding
+// @anchor:settings-import:files
+// @anchor:settings-import:templates
+// @anchor:settings-import:study
+// @anchor:settings-import:planner
 
 /**
  * One page in the Settings modal. Build its content with the helpers in
@@ -89,6 +93,10 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "privacy", title: "Data & Privacy", icon: ShieldCheck, order: 80, component: DataPrivacySettings, keywords: ["data", "crash", "log", "reset", "telemetry", "backup"] },
   { id: "updates", title: "Updates", icon: CircleArrowUp, order: 90, component: UpdatesSettings, keywords: ["version", "release", "changelog", "what's new"] },
   // @anchor:settings:onboarding
+  // @anchor:settings:files
+  // @anchor:settings:templates
+  // @anchor:settings:study
+  // @anchor:settings:planner
   { id: "about", title: "About", icon: Info, order: 1000, component: AboutSettings, keywords: ["version", "license", "github"] },
 ];
 

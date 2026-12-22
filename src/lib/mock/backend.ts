@@ -43,6 +43,10 @@ import { terminalHandlers } from "./terminal";
 import { updaterHandlers } from "./updater";
 import { vaultHandlers } from "./vault";
 import { vaulttasksHandlers } from "./vaulttasks";
+// @anchor:mock-import:files
+// @anchor:mock-import:templates
+// @anchor:mock-import:study
+// @anchor:mock-import:planner
 
 export { mockEvents, resetMockState };
 export type { MockArgs, MockHandler, MockHandlerMap } from "./runtime";
@@ -87,6 +91,10 @@ export const mockHandlers: MockHandlerMap = {
   // @anchor:mock:sync
   ...onboardingHandlers,
   // @anchor:mock:onboarding
+  // @anchor:mock:files
+  // @anchor:mock:templates
+  // @anchor:mock:study
+  // @anchor:mock:planner
 };
 
 let latency: [number, number] = [8, 40];

@@ -48,6 +48,10 @@ import { ShieldCheck as SyncViewIcon } from "lucide-react";
 const SyncView = lazy(() => import("../components/sync/SyncView").then((m) => ({ default: m.SyncView })));
 // @anchor:view-import:sync
 // @anchor:view-import:onboarding
+// @anchor:view-import:files
+// @anchor:view-import:templates
+// @anchor:view-import:study
+// @anchor:view-import:planner
 
 /** A workspace the shell can navigate to. */
 export interface ViewDefinition {
@@ -209,6 +213,10 @@ export const VIEWS: ViewDefinition[] = [
   { mode: "sync", label: "Sync & Backup", icon: SyncViewIcon, group: "system", component: SyncView, description: "Encrypted multi-device sync and backups" },
   // @anchor:view:sync
   // @anchor:view:onboarding
+  // @anchor:view:files
+  // @anchor:view:templates
+  // @anchor:view:study
+  // @anchor:view:planner
 ];
 
 /** Look up a view by mode. */

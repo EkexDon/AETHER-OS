@@ -33,6 +33,10 @@ export type ViewMode =
   | "sync"
   // @anchor:mode:sync
   // @anchor:mode:onboarding
+  // @anchor:mode:files
+  // @anchor:mode:templates
+  // @anchor:mode:study
+  // @anchor:mode:planner
   ;
 
 /** Navigation groups, in rail order. */

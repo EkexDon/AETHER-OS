@@ -66,6 +66,10 @@ rand = "0.8"
 zeroize = "1"
 # @anchor:deps:sync
 # @anchor:deps:onboarding
+# @anchor:deps:files
+# @anchor:deps:templates
+# @anchor:deps:study
+# @anchor:deps:planner
 
 # Unix-only: process groups for agent commands (`intel/shell_exec.rs`) and
 # the login shell lookup (`shell_env.rs`).

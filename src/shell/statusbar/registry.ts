@@ -19,6 +19,10 @@ import { SyncStatusItem } from "../../components/sync/SyncStatusItem";
 // @anchor:status-import:sync
 import { OllamaStatusItem } from "../../components/onboarding/OllamaStatusItem";
 // @anchor:status-import:onboarding
+// @anchor:status-import:files
+// @anchor:status-import:templates
+// @anchor:status-import:study
+// @anchor:status-import:planner
 
 /**
  * An item in the bottom status bar. Keep items tiny: an icon, a short
@@ -100,3 +104,7 @@ registerStatusItem({ id: "sync", order: 350, component: SyncStatusItem });
 // @anchor:status:sync
 registerStatusItem({ id: "onboarding.ollama", order: 210, component: OllamaStatusItem });
 // @anchor:status:onboarding
+// @anchor:status:files
+// @anchor:status:templates
+// @anchor:status:study
+// @anchor:status:planner

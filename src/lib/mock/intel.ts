@@ -33,6 +33,7 @@ import { actionRisk } from "../intel/risk";
 import { addTagToContent, buildDocTerms, normalizeTag, rankByKeywords, rankTags, type DocTerms } from "../intel/keywords";
 import { toggleTaskLine, parseTaskLine } from "../intel/taskLine";
 import { estimateConversationTokens } from "../intel/tokens";
+import { mockComplete } from "./completion";
 import { gitHandlers } from "./git";
 import { ideRoots } from "./ide";
 import { firstSentence } from "./markdown";
@@ -447,6 +448,15 @@ export const intelHandlers: MockHandlerMap = {
   cmd_intel_set_settings: (args) => {
     state.settings = normalizeSettings(argObject<IntelSettings>(args, "settings"));
     return state.settings;
+  },
+
+  cmd_intel_complete: async (args): Promise<string> => {
+    argString(args, "model");
+    const system = argString(args, "system");
+    const user = argString(args, "user");
+    if (!user.trim()) throw new Error("There is no text to work with.");
+    await sleep(MOCK_COMPACT_MS);
+    return mockComplete(system, user);
   },
 
   cmd_intel_compact: async (args): Promise<CompactionResult> => {
