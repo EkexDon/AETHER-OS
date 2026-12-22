@@ -2,7 +2,7 @@
  * Chat-level orchestration of the `intel` feature, independent of any
  * component so it keeps working while the agent panel is closed:
  *
- * - `processAgentActions`: run the actions of one assistant reply in order —
+ * - `processAgentActions`: run the actions of one model reply in order —
  *   safe ones immediately, gated ones after the approval dialog decided
  *   (all gated actions of a reply are queued at once so "Approve all" works).
  * - `compactSession`: summarise the older part of the chat.
@@ -12,17 +12,20 @@ import type { AgentAction, CompactionResult, Conversation } from "../../types";
 import { intelCompact, saveIntelConversation } from "../ipc";
 import { activeMessages, useIntelStore, type ActionRun, type ApprovalDecision } from "../intelStore";
 import { useAetherStore, type AiProvider } from "../store";
-import { needsApproval } from "./risk";
+import { approvalRisk } from "./risk";
 import { estimateConversationTokens, needsCompaction } from "./tokens";
 import { recordDenied, runAgentAction } from "./executeAction";
 
-/** Run the actions of one reply. Resolves when every action finished. */
-export async function processAgentActions(actions: AgentAction[]): Promise<ActionRun[]> {
+/**
+ * Run the actions of one reply. Resolves when every action finished.
+ * `userText` is what the user wrote: links that are not in it need approval.
+ */
+export async function processAgentActions(actions: AgentAction[], userText = ""): Promise<ActionRun[]> {
   const store = useIntelStore.getState();
-  const runs = store.addRuns(actions);
+  const runs = store.addRuns(actions, (action) => approvalRisk(action, userText));
   const decisions = new Map<string, Promise<ApprovalDecision>>();
   for (const run of runs) {
-    if (needsApproval(run.action) && !useIntelStore.getState().isAllowed(run.action)) {
+    if (run.risk !== "safe" && !useIntelStore.getState().isAllowed(run.action)) {
       store.updateRun(run.id, { status: "awaiting" });
       decisions.set(run.id, store.requestApproval(run));
     }
@@ -40,7 +43,7 @@ export async function processAgentActions(actions: AgentAction[]): Promise<Actio
     useIntelStore.getState().updateRun(run.id, { status: "running" });
     try {
       const outcome = await runAgentAction(run.action);
-      useIntelStore.getState().updateRun(run.id, { status: "done", message: outcome.message, output: outcome.output });
+      useIntelStore.getState().updateRun(run.id, { status: "done", ...outcome });
     } catch (e) {
       useIntelStore.getState().updateRun(run.id, {
         status: "error",
@@ -58,7 +61,7 @@ export async function persistSession(contextNotes: string[]): Promise<Conversati
   if (session.messages.length === 0) return null;
   const conversation = await saveIntelConversation({
     id: session.conversationId,
-    messages: session.messages,
+    messages: session.messages.map(({ role, content }) => ({ role, content })),
     contextNotes,
     summary: session.compaction?.summary ?? null,
   });

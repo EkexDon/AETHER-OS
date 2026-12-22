@@ -12,6 +12,7 @@ import {
   Layers,
   RotateCcw,
   Save,
+  Square,
   SquarePen,
   User,
   X,
@@ -20,7 +21,6 @@ import {
 import { IconButton, Select, Spinner, cx, useToast } from "../ui";
 import { useAetherStore, type AiProvider } from "../lib/store";
 import {
-  agentQueryWithConversation,
   createAetherNote,
   deleteConversation,
   getAetherNotes,
@@ -30,11 +30,12 @@ import {
   listLocalModels,
   onStreamChunk,
 } from "../lib/ipc";
-import { parseAgentActions, stripActionBlocks } from "../lib/agentActions";
+import { streamingText, stripActionBlocks } from "../lib/agentActions";
 import { supportsAgentActions } from "../lib/agentModelSupport";
 import { filterModels, parseSlashInput } from "../lib/slash";
 import { activeMessages, useIntelStore, type ChatMessage } from "../lib/intelStore";
-import { persistSession, processAgentActions, shouldAutoCompact } from "../lib/intel/pipeline";
+import { runAgentTurn, stopAgentTurn } from "../lib/intel/agentLoop";
+import { persistSession, shouldAutoCompact } from "../lib/intel/pipeline";
 import { compactNow } from "../lib/intel/commands";
 import { conversationTitle, isCompactionSummary } from "../lib/intel/summary";
 import { estimateConversationTokens } from "../lib/intel/tokens";
@@ -42,17 +43,19 @@ import { MarkdownRenderer } from "./MarkdownRenderer";
 import { ActionRunList } from "./intel/ActionRunList";
 import { ApprovalModal } from "./intel/ApprovalModal";
 import { CompactionCard } from "./intel/CompactionCard";
+import { AnswerSources } from "./intel/AnswerSources";
 import { RelatedContextChip } from "./intel/RelatedContextChip";
 import { TokenMeter } from "./intel/TokenMeter";
 
 /** Memoized so streaming updates never re-render the whole history. The
  *  ```action blocks are hidden — the "Tools used" panel shows them. */
-const ChatMessageRow = React.memo(function ChatMessageRow({ role, content }: ChatMessage) {
+const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sources }: ChatMessage) {
   return (
     <div className={`chat-msg chat-msg-${role}`}>
       <div className="chat-msg-icon">{role === "user" ? <User size={14} /> : <Bot size={14} />}</div>
       <div className="chat-msg-content">
         {role === "assistant" ? <MarkdownRenderer content={stripActionBlocks(content) || content} /> : content}
+        {sources && sources.length > 0 && <AnswerSources paths={sources} />}
       </div>
     </div>
   );
@@ -88,11 +91,12 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   const settings = useIntelStore((s) => s.settings);
   const settingsLoaded = useIntelStore((s) => s.settingsLoaded);
   const compacting = useIntelStore((s) => s.compacting);
+  const pendingPrompt = useIntelStore((s) => s.pendingPrompt);
+  const awaitingApproval = useIntelStore((s) => s.approvals.length > 0);
 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingUserMsg = useRef<string | null>(null);
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [contextSearch, setContextSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
@@ -191,7 +195,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [agentOutput, session.messages.length, runs.length]);
+  }, [agentOutput, session.messages.length, runs.length, pendingPrompt]);
 
   const runCompaction = useCallback(
     async (auto: boolean) => {
@@ -216,20 +220,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     }
     if (shouldAutoCompact()) await runCompaction(true);
   }, [runCompaction, toast]);
-
-  // A reply finished streaming: add the turn, run its actions, save.
-  useEffect(() => {
-    if (!busy && agentOutput && pendingUserMsg.current) {
-      const userMsg = pendingUserMsg.current;
-      const aiMsg = agentOutput;
-      pendingUserMsg.current = null;
-      clearAgentOutput();
-      useIntelStore.getState().appendTurn(userMsg, aiMsg);
-      const actions = parseAgentActions(aiMsg);
-      if (actions.length > 0) void processAgentActions(actions);
-      void afterTurn();
-    }
-  }, [busy, agentOutput, clearAgentOutput, afterTurn]);
 
   const loadConversation = (convId: string) => {
     const conv = conversations.find((c) => c.id === convId);
@@ -263,37 +253,46 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     if (!input.trim() || busy) return;
     setError(null);
     const prompt = input.trim();
-    pendingUserMsg.current = prompt;
+    const intel = useIntelStore.getState();
     clearAgentOutput();
+    intel.clearRuns();
+    intel.setPendingPrompt(prompt);
     setBusy(true);
     setInput("");
 
+    let answered = false;
     try {
       const notePaths = activeContextPaths.length > 0 ? activeContextPaths : vaultNotes.map((n) => n.path);
-      setAgentContext(notePaths);
-      const current = useIntelStore.getState().session;
-      await agentQueryWithConversation(prompt, notePaths, currentModel, provider, {
-        id: current.conversationId,
-        summary: current.compaction?.summary ?? null,
-        history: activeMessages(current),
-      });
-    } catch (e) {
-      // Nothing was answered: give the prompt back so it can be retried.
-      if (!useAetherStore.getState().agentOutput) {
-        pendingUserMsg.current = null;
-        setInput(prompt);
+      const turn = await runAgentTurn({ prompt, notePaths, model: currentModel, provider });
+      if (turn.error) setError(turn.error);
+      if (turn.text) {
+        setAgentContext(turn.sources);
+        intel.appendTurn(prompt, turn.text, turn.sources);
+        answered = true;
+      } else if (!turn.stopped) {
+        setError("The model sent an empty answer. Try again or pick another model.");
       }
+    } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      // Nothing was answered: give the prompt back so it can be retried.
+      if (!answered) setInput(prompt);
+      intel.setPendingPrompt(null);
+      clearAgentOutput();
       setBusy(false);
     }
+    if (answered) await afterTurn();
+  };
+
+  const stop = () => {
+    void stopAgentTurn().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
 
   const lastAssistantMsg = useMemo(
     () => [...session.messages].reverse().find((m) => m.role === "assistant"),
     [session.messages]
   );
-  const savableContent = agentOutput.trim() || lastAssistantMsg?.content.trim() || "";
+  const savableContent = stripActionBlocks(lastAssistantMsg?.content ?? "");
 
   const handleSave = async () => {
     if (!savableContent) return;
@@ -308,6 +307,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     }
   };
 
+  const streamed = useMemo(() => (busy ? streamingText(agentOutput) : ""), [busy, agentOutput]);
   const showPlaceholder = session.messages.length === 0 && !agentOutput && !busy;
 
   return (
@@ -319,7 +319,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
         <span className="agent-title">AETHER Agent</span>
         <span className={cx("agent-status", (busy || compacting) && "agent-busy")} role="status">
           <span className="agent-status-dot" aria-hidden="true" />
-          {busy ? "Thinking…" : compacting ? "Compacting…" : "Ready"}
+          {awaitingApproval ? "Needs your approval" : busy ? "Thinking…" : compacting ? "Compacting…" : "Ready"}
         </span>
         <span className="agent-header-actions">
           <IconButton
@@ -540,7 +540,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
               <Bot size={18} />
             </span>
             <p className="agent-placeholder-title">Ask AETHER anything about your vault</p>
-            <p className="agent-placeholder-hint">Answers use your notes as context. Type /model to switch models.</p>
+            <p className="agent-placeholder-hint">It searches your notes, tasks and calendar, and can create or change them. Type /model to switch models.</p>
           </div>
         )}
         {session.compaction && (
@@ -558,17 +558,18 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           </div>
         )}
         {windowMessages.map((msg, i) => (
-          <ChatMessageRow key={compactedCount + i} role={msg.role} content={msg.content} />
+          <ChatMessageRow key={compactedCount + i} role={msg.role} content={msg.content} sources={msg.sources} />
         ))}
+        {pendingPrompt && <ChatMessageRow role="user" content={pendingPrompt} />}
         {busy && (
           <div className="chat-msg chat-msg-assistant">
             <div className="chat-msg-icon">
               <Bot size={14} />
             </div>
             <div className="chat-msg-content">
-              {agentOutput ? (
+              {streamed ? (
                 <span className="agent-stream">
-                  {agentOutput}
+                  {streamed}
                   <span className="stream-cursor" />
                 </span>
               ) : (
@@ -644,6 +645,11 @@ export function AgentChat({ width = 340 }: { width?: number }) {
                 return;
               }
             }
+            if (e.key === "Escape" && busy) {
+              e.preventDefault();
+              stop();
+              return;
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void handleSubmit();
@@ -659,16 +665,22 @@ export function AgentChat({ width = 340 }: { width?: number }) {
             onClick={() => void handleSave()}
             disabled={!savableContent || busy}
           />
-          <button
-            type="button"
-            className="agent-send"
-            onClick={() => void handleSubmit()}
-            disabled={!input.trim() || busy}
-            aria-label="Send"
-            title="Send (Enter)"
-          >
-            {busy ? <Spinner size={14} /> : <ArrowUp size={16} strokeWidth={2.4} />}
-          </button>
+          {busy ? (
+            <button type="button" className="agent-send" onClick={stop} aria-label="Stop" title="Stop (Esc)">
+              <Square size={12} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="agent-send"
+              onClick={() => void handleSubmit()}
+              disabled={!input.trim()}
+              aria-label="Send"
+              title="Send (Enter)"
+            >
+              <ArrowUp size={16} strokeWidth={2.4} />
+            </button>
+          )}
         </div>
       </div>
 

@@ -8,7 +8,15 @@
  * right after it ran (best effort — an audit failure never hides the
  * action's own result).
  */
-import type { AgentAction, CalendarEvent, CalendarEventPatch, CommandOutput } from "../../types";
+import type {
+  AgentAction,
+  CalendarEvent,
+  CalendarEventPatch,
+  CommandOutput,
+  TaskItemPatch,
+  TaskPriority,
+  TaskStatus,
+} from "../../types";
 import {
   agentAddMemoryFact,
   agentClipUrl,
@@ -31,11 +39,14 @@ import {
   readIcsFromPath,
   recordAgentAudit,
   updateCalendarEvent,
+  updateTask,
 } from "../ipc";
 import { useAetherStore } from "../store";
 import { buildClipNote, clipNoteName } from "../clipper";
 import { DEFAULT_CALENDAR_COLOR } from "../calendarColors";
 import { reloadOpenNote, waitForCleanNote } from "./noteEdits";
+import { changedEventTimes, eventTimes, formatEventTimes } from "./eventTimes";
+import { describeEvents, listOpenTasks, readNote, searchNotes } from "./lookups";
 
 /** What an executed action reports back to the chat. */
 export interface ActionOutcome {
@@ -43,6 +54,10 @@ export interface ActionOutcome {
   message: string;
   /** Shell output of `run_command`. */
   output?: CommandOutput;
+  /** What the model gets back; without it, `message`. */
+  data?: string;
+  /** Notes a lookup read. */
+  notes?: string[];
 }
 
 /** Kinds executed (and audited) by `cmd_intel_*` commands. */
@@ -76,6 +91,23 @@ function withinRange(event: CalendarEvent, from: string | null, to: string | nul
   if (from && end < from.slice(0, 10)) return false;
   if (to && start > to.slice(0, 10)) return false;
   return true;
+}
+
+const MAX_COMMAND_CHARS = 6_000;
+const TASK_STATUSES: readonly TaskStatus[] = ["backlog", "todo", "in_progress", "done"];
+const TASK_PRIORITIES: readonly TaskPriority[] = ["none", "low", "medium", "high", "urgent"];
+
+function oneOf<T extends string>(value: string, allowed: readonly T[], field: string): T {
+  const found = allowed.find((a) => a === value.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+  if (!found) throw new Error(`${field} "${value}" does not exist. Use ${allowed.join(", ")}.`);
+  return found;
+}
+
+/** Keep the start and the (usually more telling) end of long output. */
+function clipMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = Math.floor(max / 3);
+  return `${text.slice(0, head)}\n… ${text.length - max} characters left out …\n${text.slice(-(max - head))}`;
 }
 
 async function route(action: AgentAction): Promise<ActionOutcome> {
@@ -122,12 +154,11 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
       return { message: `Clipped to ${created}` };
     }
     case "create_calendar_event": {
+      const times = eventTimes(action);
       const event = await createCalendarEvent({
         title: action.title,
         description: action.description ?? "",
-        all_day: action.all_day,
-        start: action.start,
-        end: action.end,
+        ...times,
         due: action.due ?? null,
         color: action.color ?? DEFAULT_CALENDAR_COLOR,
         tags: action.tags ?? [],
@@ -136,23 +167,28 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
         source_note_path: null,
       });
       store.upsertCalendarEvent(event);
-      return { message: `Created event "${event.title}"` };
+      return {
+        message: `Created event "${event.title}" on ${formatEventTimes(event)}`,
+        data: `Created event id=${event.id} "${event.title}" on ${formatEventTimes(event)}`,
+      };
     }
     case "update_calendar_event": {
       const patch: CalendarEventPatch = {};
       if (action.title != null) patch.title = action.title;
       if (action.description != null) patch.description = action.description;
-      if (action.all_day != null) patch.all_day = action.all_day;
-      if (action.start != null) patch.start = action.start;
-      if (action.end != null) patch.end = action.end;
-      if (action.due != null) patch.due = action.due;
+      if (action.start != null || action.end != null || action.all_day != null) {
+        const current = (await listCalendarEvents()).find((e) => e.id === action.id);
+        if (!current) throw new Error(`There is no event with the id ${action.id}. Look it up with list_calendar_events.`);
+        Object.assign(patch, changedEventTimes(current, action));
+      }
+      if (action.due != null) patch.due = action.due || null;
       if (action.color != null) patch.color = action.color;
       if (action.tags != null) patch.tags = action.tags;
       if (action.attendees != null) patch.attendees = action.attendees;
-      if (action.location != null) patch.location = action.location;
+      if (action.location != null) patch.location = action.location || null;
       const event = await updateCalendarEvent(action.id, patch);
       store.upsertCalendarEvent(event);
-      return { message: `Updated event "${event.title}"` };
+      return { message: `Updated event "${event.title}" (${formatEventTimes(event)})` };
     }
     case "delete_calendar_event": {
       await deleteCalendarEvent(action.id);
@@ -161,8 +197,14 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
     }
     case "list_calendar_events": {
       const events = (await listCalendarEvents()).filter((e) => withinRange(e, action.from ?? null, action.to ?? null));
-      return { message: `Found ${events.length} event${events.length === 1 ? "" : "s"}` };
+      return describeEvents(events);
     }
+    case "search_notes":
+      return searchNotes(action, store.vaultPath);
+    case "read_note":
+      return readNote(action.path, store.vaultPath);
+    case "list_tasks":
+      return listOpenTasks(action, store.vaultPath);
     case "import_calendar_ics": {
       const content = await readIcsFromPath(action.path);
       const r = await importCalendarIcs(content, action.overwrite_existing, action.default_color ?? DEFAULT_CALENDAR_COLOR);
@@ -179,7 +221,8 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
           : output.exit_code === null
             ? `Stopped in ${where}`
             : `Exited with code ${output.exit_code} in ${where}`;
-      return { message, output };
+      const text = [output.stdout, output.stderr].map((t) => t.trim()).filter(Boolean).join("\n--- stderr ---\n");
+      return { message, output, data: `${message}\n${clipMiddle(text, MAX_COMMAND_CHARS) || "(no output)"}` };
     }
     case "delete_note": {
       const open = openNoteMatching(action.path);
@@ -221,6 +264,19 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
       if (created.created_project) s.upsertTaskProject(created.project);
       if (s.selectedProjectId === created.project.id) s.upsertTaskItem(created.task);
       return { message: `Task "${created.task.title}" added to ${created.project.name}` };
+    }
+    case "update_task": {
+      const patch: TaskItemPatch = {};
+      if (action.title) patch.title = action.title;
+      if (action.status) patch.status = oneOf(action.status, TASK_STATUSES, "status");
+      if (action.priority) patch.priority = oneOf(action.priority, TASK_PRIORITIES, "priority");
+      // "" clears the date; leaving the field out keeps it.
+      if (action.due_date != null) patch.due_date = action.due_date || null;
+      if (Object.keys(patch).length === 0) throw new Error("There is nothing to change: give a title, status, priority or due_date.");
+      const task = await updateTask(action.task_id, patch);
+      const s = useAetherStore.getState();
+      if (s.selectedProjectId === task.project_id) s.upsertTaskItem(task);
+      return { message: `Updated task "${task.title}"` };
     }
     case "toggle_vault_task": {
       const open = openNoteMatching(action.note_path);

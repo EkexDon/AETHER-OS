@@ -8,14 +8,14 @@
  *  delete / move a note, commit, add a task or tick a task off get an answer
  *  with the matching ```action block; everything else is answered by the
  *  regular mock. (This map is spread after `aiHandlers` in `backend.ts`.) */
-import type { AgentAction } from "../../types";
+import type { AgentAction, AgentReply, AgentStep } from "../../types";
 import { createAetherNoteRecord } from "./aetherNotes";
-import { aiHandlers, streamText } from "./ai";
+import { aiHandlers, composeFollowUp, streamText } from "./ai";
 import { mockOpenExternal } from "./browser";
 import { repoRoots } from "./git";
 import { saveFact } from "./memory";
 import { mockClip } from "./notes";
-import { argOptString, argString, type MockArgs, type MockHandlerMap } from "./runtime";
+import { argOptString, argString, localDate, type MockArgs, type MockHandlerMap } from "./runtime";
 import { mockVault } from "./vaultStore";
 
 const MISSING_KEY = "OpenRouter API key is missing. Set it in Settings → AI Providers.";
@@ -117,16 +117,38 @@ export function intelIntent(prompt: string): { prose: string; action: AgentActio
   return null;
 }
 
-async function queryWithNotes(args: MockArgs): Promise<unknown> {
+/** Lookups the fake model answers in two steps, like a real one. */
+export function lookupIntent(prompt: string): { prose: string; actions: AgentAction[] } | null {
+  const p = prompt.toLowerCase();
+  const day = (offset: number) => localDate(new Date(Date.now() + offset * 86_400_000));
+  const tasks = /\b(due|overdue|tasks?|aufgaben?|fällig)\b/.test(p);
+  const events = /\b(calendar|events?|meetings?|termine?|kalender|week|woche|plan)\b/.test(p);
+  if (/\b(what|which|show|list|was|welche|zeig|liste)\b/.test(p) && (tasks || events)) {
+    const actions: AgentAction[] = [];
+    if (tasks) actions.push({ action: "list_tasks", scope: /\b(overdue|überfällig)\b/.test(p) ? "overdue" : "all" });
+    if (events) actions.push({ action: "list_calendar_events", from: day(0), to: day(7) });
+    return { prose: "Let me look that up.", actions };
+  }
+  const query = /\b(?:search|find|suche?|finde)\b\s+(?:my\s+notes\s+)?(?:for|about|nach|zu)?\s*(.+)/i.exec(prompt)?.[1];
+  if (query) return { prose: "I'll search your notes.", actions: [{ action: "search_notes", query: query.replace(/[.?!"]+/g, "").trim() }] };
+  return null;
+}
+
+async function queryWithNotes(args: MockArgs): Promise<AgentReply> {
   const prompt = argString(args, "prompt");
+  const steps = (args.steps as AgentStep[] | null | undefined) ?? [];
+  if (steps.length > 0) return streamText(composeFollowUp(prompt, steps));
   const model = argString(args, "model");
   const provider = argOptString(args, "provider");
   const intent = intelIntent(prompt);
-  if (!intent) return aiHandlers.cmd_agent_query_with_notes(args);
+  if (!intent) {
+    const lookup = lookupIntent(prompt);
+    if (!lookup) return aiHandlers.cmd_agent_query_with_notes(args) as Promise<AgentReply>;
+    return streamText(`${lookup.prose}\n\n${lookup.actions.map(block).join("\n\n")}`);
+  }
   const health = aiHandlers.cmd_get_health({}) as { openrouter_configured: boolean };
   if (provider === "openrouter" && !health.openrouter_configured) throw new Error(MISSING_KEY);
-  await streamText(`${intent.prose}\n\n${block(intent.action)}\n\n_Answered by ${model} (mock mode)._`);
-  return undefined;
+  return streamText(`${intent.prose}\n\n${block(intent.action)}\n\n_Answered by ${model} (mock mode)._`);
 }
 
 export const agentActionsHandlers: MockHandlerMap = {

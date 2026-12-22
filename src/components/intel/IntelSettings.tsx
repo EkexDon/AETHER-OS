@@ -10,6 +10,8 @@ import type { AuditEntry, IntelSettings as Settings } from "../../types";
 const THRESHOLDS = [3_000, 4_000, 6_000, 8_000, 12_000, 16_000, 32_000];
 const KEEP = [2, 4, 6, 8, 12];
 const TIMEOUTS = [15, 30, 60, 120, 300];
+const CONTEXT = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
+const STEPS = [1, 3, 6, 9, 12];
 
 /** "just now", "5 min ago", "3 h ago", or a date. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
@@ -153,6 +155,44 @@ export function IntelSettings() {
               options={[...new Set([...KEEP, settings.keep_recent_messages])]
                 .sort((a, b) => a - b)
                 .map((k) => ({ value: String(k), label: `${k} messages` }))}
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Answers"
+        description="How much the agent reads and how long it may keep looking things up for one question."
+      >
+        <SettingsRow
+          label="Context window for local models"
+          hint="Tokens Ollama reserves per answer. More fits longer notes but needs more memory and is slower."
+          htmlFor="intel-context"
+          control={
+            <Select
+              id="intel-context"
+              size="sm"
+              value={String(settings.local_context_tokens)}
+              onChange={(e) => void save({ local_context_tokens: Number(e.target.value) })}
+              options={[...new Set([...CONTEXT, settings.local_context_tokens])]
+                .sort((a, b) => a - b)
+                .map((t) => ({ value: String(t), label: `${t.toLocaleString()} tokens` }))}
+            />
+          }
+        />
+        <SettingsRow
+          label="Steps per question"
+          hint="After a lookup the model is asked again with the result. With 1 it answers right away and never sees results."
+          htmlFor="intel-steps"
+          control={
+            <Select
+              id="intel-steps"
+              size="sm"
+              value={String(settings.agent_max_steps)}
+              onChange={(e) => void save({ agent_max_steps: Number(e.target.value) })}
+              options={[...new Set([...STEPS, settings.agent_max_steps])]
+                .sort((a, b) => a - b)
+                .map((n) => ({ value: String(n), label: n === 1 ? "1 step" : `${n} steps` }))}
             />
           }
         />
