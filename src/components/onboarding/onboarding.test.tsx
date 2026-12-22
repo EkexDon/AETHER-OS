@@ -24,7 +24,6 @@ beforeEach(() => {
   useOnboardingStore.setState({
     prefs: { ...DEFAULT_PREFS },
     wizardOpen: false,
-    wizardMinimized: false,
     wizard: initialWizardState(),
     whatsNewOpen: false,
     ollamaGuideOpen: false,
@@ -47,90 +46,90 @@ afterEach(() => {
 });
 
 describe("OnboardingWizard", () => {
-  it("walks from welcome through the vault step with the keyboard and buttons", async () => {
+  const layout = () => document.querySelector(".ob-sky") as HTMLElement;
+  const title = (name: string) => screen.getByRole("heading", { name });
+
+  it("asks for notes and code, one question at a time", async () => {
     useOnboardingStore.getState().openWizard({ restart: true });
     render(<OnboardingWizard />);
-
-    expect(screen.getByRole("heading", { name: "Welcome to AETHER-OS" })).toBeInTheDocument();
-    expect(screen.getByText(/Local-first by design/)).toBeInTheDocument();
-    expect(screen.getByText("Step 1 of 6")).toBeInTheDocument();
-
+    expect(title("Hello.")).toBeInTheDocument();
+    expect(layout().dataset.sky).toBe("dawn");
     fireEvent.click(screen.getByRole("button", { name: "Get started" }));
-    expect(screen.getByRole("heading", { name: "Connect your notes" })).toBeInTheDocument();
-    // Without a vault, Continue is disabled but the step can be skipped.
-    expect(screen.getByRole("button", { name: /Continue/ })).toBeDisabled();
 
-    // Detected vaults come from the backend.
-    const row = (await screen.findByText("Obsidian Vault")).closest("li") as HTMLElement;
-    fireEvent.click(within(row).getByRole("button", { name: "Use" }));
+    // Without a folder only skipping leads on.
+    expect(title("Where do you keep your notes?")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    const vault = (await screen.findByText("Obsidian Vault")).closest("li") as HTMLElement;
+    fireEvent.click(within(vault).getByRole("button", { name: "Use" }));
     await waitFor(() => expect(useAetherStore.getState().vaultPath).toBe("/Users/demo/Documents/Obsidian Vault"));
-    expect(await screen.findByText(/Connected to/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: /Continue/ })).toBeEnabled());
+    expect(await within(vault).findByText("In use")).toBeInTheDocument();
 
     // ← goes back, → continues (outside text fields).
-    const layout = document.querySelector(".ob-wizard-layout") as HTMLElement;
-    fireEvent.keyDown(layout, { key: "ArrowLeft" });
-    expect(screen.getByRole("heading", { name: "Welcome to AETHER-OS" })).toBeInTheDocument();
-    fireEvent.keyDown(layout, { key: "ArrowRight" });
-    fireEvent.keyDown(layout, { key: "ArrowRight" });
-    expect(screen.getByRole("heading", { name: "Choose your AI" })).toBeInTheDocument();
-    expect(useOnboardingStore.getState().wizard.index).toBe(2);
+    fireEvent.keyDown(layout(), { key: "ArrowLeft" });
+    expect(title("Hello.")).toBeInTheDocument();
+    fireEvent.keyDown(layout(), { key: "ArrowRight" });
+    fireEvent.keyDown(layout(), { key: "ArrowRight" });
+    expect(title("Where do you keep your code?")).toBeInTheDocument();
+
+    const code = (await screen.findByText("Developer")).closest("li") as HTMLElement;
+    fireEvent.click(within(code).getByRole("button", { name: "Remove Developer" }));
+    expect(await within(code).findByRole("button", { name: "Add Developer" })).toBeInTheDocument();
+    expect(useAetherStore.getState().projects).toEqual([]);
+    fireEvent.click(within(code).getByRole("button", { name: "Add Developer" }));
+    await waitFor(() => expect(useAetherStore.getState().projects.length).toBeGreaterThan(0));
   });
 
-  it("skips steps, marks them in the rail and finishes on Home", async () => {
+  it("can be skipped step by step and ends on Today", async () => {
     useOnboardingStore.getState().openWizard({ restart: true });
     render(<OnboardingWizard />);
     fireEvent.click(screen.getByRole("button", { name: "Get started" }));
-    fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
-    fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
-    fireEvent.click(screen.getByRole("button", { name: "Skip this step" }));
-    expect(screen.getByRole("heading", { name: "The 30-second tour" })).toBeInTheDocument();
-    expect(screen.getAllByText("Skipped")).toHaveLength(3);
-    expect(screen.getAllByRole("button", { name: /^Try / })).toHaveLength(6);
-
-    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
-    expect(screen.getByRole("heading", { name: "You're all set" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch", { name: /Check for updates once a day/ }));
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(title("Make it yours.")).toBeInTheDocument();
+    expect(screen.getAllByText("(skipped)")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("switch", { name: /Look for updates once a day/ }));
     expect(useOnboardingStore.getState().prefs.autoCheckUpdates).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Cobalt" }));
+    expect(document.documentElement.dataset.accent).toBe("cobalt");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Home" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start my day" }));
     await waitFor(() => expect(useOnboardingStore.getState().wizardOpen).toBe(false));
     expect(useAetherStore.getState().view).toBe("dashboard");
     const stored = await mockInvoke<OnboardingState>("cmd_onboarding_get_state");
     expect(stored.completed_at).not.toBeNull();
-    expect(stored.skipped_steps).toEqual(["vault", "ai", "embeddings"]);
+    expect(stored.skipped_steps).toEqual(["vault", "code", "ai"]);
+  });
+
+  it("sets up the agent on this computer or in the cloud", async () => {
+    useOnboardingStore.setState({ wizardOpen: true, wizard: { index: 3, furthest: 3, skipped: [] } });
+    render(<OnboardingWizard />);
+    expect(title("Meet your agent.")).toBeInTheDocument();
+    expect(await screen.findByText("Ready")).toBeInTheDocument(); // the installed default model
+    act(() => useAetherStore.setState({ health: { ...ONLINE, ollama_online: false } }));
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "In the cloud" }));
+    fireEvent.change(screen.getByLabelText("OpenRouter API key"), { target: { value: "sk-or-v1-test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(useAetherStore.getState().provider).toBe("openrouter"));
   });
 
   it("only closes through a confirmed skip", async () => {
     useOnboardingStore.getState().openWizard({ restart: true });
     render(<OnboardingWizard />);
-    const layout = document.querySelector(".ob-wizard-layout") as HTMLElement;
-    fireEvent.keyDown(layout, { key: "Escape" });
-    const dialog = await screen.findByRole("dialog", { name: "Skip setup?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Keep setting up" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Skip setup?" })).not.toBeInTheDocument());
+    fireEvent.keyDown(layout(), { key: "Escape" });
+    const dialog = await screen.findByRole("dialog", { name: "Skip the setup?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep going" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Skip the setup?" })).not.toBeInTheDocument());
     expect(useOnboardingStore.getState().wizardOpen).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
-    const again = await screen.findByRole("dialog", { name: "Skip setup?" });
+    const again = await screen.findByRole("dialog", { name: "Skip the setup?" });
     fireEvent.click(within(again).getByRole("button", { name: "Skip setup" }));
     await waitFor(() => expect(useOnboardingStore.getState().wizardOpen).toBe(false));
     const stored = await mockInvoke<OnboardingState>("cmd_onboarding_get_state");
-    expect(stored.skipped_steps).toEqual(["vault", "ai", "embeddings", "tour"]);
+    expect(stored.skipped_steps).toEqual(["vault", "code", "ai"]);
   });
 
-  it("pauses for a tour 'Try it' and resumes", async () => {
-    useOnboardingStore.setState({ wizardOpen: true, wizard: { index: 4, furthest: 4, skipped: [] } });
-    render(<OnboardingWizard />);
-    fireEvent.click(screen.getByRole("button", { name: "Try Agent panel" }));
-    expect(await screen.findByRole("button", { name: "Resume setup" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "The 30-second tour" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Resume setup" }));
-    expect(screen.getByRole("heading", { name: "The 30-second tour" })).toBeInTheDocument();
-  });
-});
-
-describe("Ollama guidance", () => {
   it("shows the status item only when there is something to fix", () => {
     const { container, rerender } = render(<OllamaStatusItem />);
     expect(container).toBeEmptyDOMElement();

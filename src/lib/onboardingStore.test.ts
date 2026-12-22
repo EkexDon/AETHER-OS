@@ -50,17 +50,13 @@ describe("onboarding preferences", () => {
 });
 
 describe("wizard lifecycle", () => {
-  it("opens, pauses, resumes and finishes the wizard", async () => {
+  it("opens, keeps its place and finishes", async () => {
     const store = useOnboardingStore.getState();
     store.openWizard();
     store.dispatchWizard({ type: "next" });
     expect(useOnboardingStore.getState().wizard.index).toBe(1);
     store.openWizard(); // already open: keeps the position
     expect(useOnboardingStore.getState().wizard.index).toBe(1);
-    store.minimizeWizard();
-    expect(useOnboardingStore.getState().wizardMinimized).toBe(true);
-    store.resumeWizard();
-    expect(useOnboardingStore.getState().wizardMinimized).toBe(false);
 
     const stored = await store.finishWizard(["ai"]);
     expect(stored.completed_at).not.toBeNull();

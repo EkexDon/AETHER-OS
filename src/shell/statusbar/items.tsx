@@ -49,7 +49,7 @@ export function IndexingStatusItem() {
     <Tooltip content={tooltip} placement="top">
       <button type="button" className="statusbar-item" onClick={() => void runIndex()} aria-busy={indexing || undefined}>
         {indexing ? <Spinner size={14} /> : <Database size={14} />}
-        <span className="statusbar-muted">{indexing ? "Indexing…" : "Index"}</span>
+        <span className="statusbar-muted">{indexing ? "Indexing…" : lastIndex ? relativeTime(lastIndex.at, Date.now()) : "Not built yet"}</span>
       </button>
     </Tooltip>
   );

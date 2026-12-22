@@ -36,4 +36,5 @@ export { ViewHeader, type ViewHeaderProps } from "./ViewHeader";
 export { ListRow, type ListRowProps } from "./ListRow";
 export { SearchField, type SearchFieldProps } from "./SearchField";
 export { Portal } from "./Portal";
+export { ConfirmHost, confirmAction, type ConfirmOptions } from "./Confirm";
 export { cx, computePosition, type Placement } from "./utils";

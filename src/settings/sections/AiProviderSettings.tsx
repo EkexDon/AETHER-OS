@@ -200,7 +200,7 @@ export function AiProviderSettings() {
 
   return (
     <SettingsPage
-      title="AI Providers"
+      title="Models"
       description="AETHER chats through local Ollama by default, or cloud models via OpenRouter (Claude, GPT, Gemini and more)."
     >
       <SettingsGroup>

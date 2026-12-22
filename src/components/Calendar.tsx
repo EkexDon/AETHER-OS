@@ -10,7 +10,7 @@ import { useAetherStore } from "../lib/store";
 import { listCalendarEvents, deleteCalendarEvent } from "../lib/ipc";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarView as CalendarViewType } from "../types";
-import { Button, IconButton, SegmentedControl, useToast } from "../ui";
+import { Button, IconButton, SegmentedControl, useToast, confirmAction } from "../ui";
 import { expandEvents } from "../lib/calendar/recurrence";
 import { deleteOccurrence } from "../lib/calendar/applySeries";
 import { layoutDay, type TimedEventLayout } from "../lib/calendar/dayLayout";
@@ -181,7 +181,7 @@ export function Calendar() {
       setDeleting(event);
       return;
     }
-    if (!window.confirm("Delete this event?")) return;
+    if (!(await confirmAction({ title: `Delete “${event.title}”?`, action: "Delete", danger: true }))) return;
     try {
       await deleteCalendarEvent(event.id);
       removeCalendarEvent(event.id);

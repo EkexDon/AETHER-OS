@@ -148,7 +148,7 @@ export function PluginsView() {
   }
 
   return (
-    <div className="view plugins-view">
+    <div className="view is-column plugins-view">
       <ViewHeader
         title="Plugins"
         subtitle={subtitle}

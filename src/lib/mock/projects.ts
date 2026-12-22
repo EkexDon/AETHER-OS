@@ -1,9 +1,9 @@
 /** Mock handlers for `commands/project_commands.rs`: four fake repositories
  *  under the demo project directory, with git info from the git mock. */
-import type { Project } from "../../types";
+import type { CodeFolder, Project } from "../../types";
 import { FIXTURE_REPOS, MOCK_PROJECTS_ROOT } from "./fixtures/workspace";
 import { repoLog, repoStatus } from "./git";
-import { argString, argStringArray, isWithin, normalizePath, registerReset, type MockHandlerMap } from "./runtime";
+import { argString, argStringArray, isWithin, normalizePath, registerReset, sleep, type MockHandlerMap } from "./runtime";
 import { editorNameProblem } from "../editors";
 
 let projectDirs: string[] = [MOCK_PROJECTS_ROOT];
@@ -58,6 +58,10 @@ const opened = (what: string, path: string) => {
 
 export const projectsHandlers: MockHandlerMap = {
   // Like Rust: only directories inside a configured project folder are scanned; others are skipped.
+  cmd_detect_code_folders: async (): Promise<CodeFolder[]> => {
+    await sleep(500);
+    return [{ path: MOCK_PROJECTS_ROOT, name: "Developer", project_count: FIXTURE_REPOS.length }];
+  },
   cmd_scan_projects: (args) =>
     scanMockProjects(
       argStringArray(args, "directories").filter((d) => projectDirs.some((root) => isWithin(normalizePath(d), normalizePath(root))))

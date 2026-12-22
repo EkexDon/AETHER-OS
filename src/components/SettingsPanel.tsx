@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useState } from "react";
-import { getSettingsSections, resolveSettingsSection } from "../settings/registry";
+import { getSettingsSections, groupedSettingsSections, resolveSettingsSection } from "../settings/registry";
 import { Modal, SearchField, Spinner, cx } from "../ui";
 import { scoreFields } from "../lib/commands/fuzzy";
 import { APP_VERSION } from "../settings/sections/AboutSettings";
@@ -42,22 +42,28 @@ export function SettingsPanel({
           <div className="settings-nav-title">Settings</div>
           <SearchField value={filter} onChange={setFilter} placeholder="Find a setting" size="sm" className="settings-nav-search" />
           <nav className="settings-nav-list">
-            {visible.map((s) => {
-              const Icon = s.icon;
-              const selected = s.id === active?.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={cx("settings-nav-item", selected && "is-selected")}
-                  aria-current={selected ? "page" : undefined}
-                  onClick={() => select(s.id)}
-                >
-                  <Icon size={16} />
-                  <span>{s.title}</span>
-                </button>
-              );
-            })}
+            {groupedSettingsSections(visible).map((group) => (
+              <div key={group.label} role="group" aria-label={group.label} className="settings-nav-group">
+                {group.sections.map((s) => {
+                  const Icon = s.icon;
+                  const selected = s.id === active?.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={cx("settings-nav-item", selected && "is-selected")}
+                      aria-current={selected ? "page" : undefined}
+                      onClick={() => select(s.id)}
+                    >
+                      <span className="settings-nav-icon" data-area={group.tint} aria-hidden="true">
+                        <Icon size={13} strokeWidth={2.2} />
+                      </span>
+                      <span>{s.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
             {visible.length === 0 && <p className="settings-nav-empty">No matching section</p>}
           </nav>
           <div className="settings-nav-footer">AETHER-OS v{APP_VERSION}</div>

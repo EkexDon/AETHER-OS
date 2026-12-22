@@ -390,7 +390,8 @@
    Sky — AETHER is the sky behind everything: it follows the time of day
    (`<html data-sky>`, set in `src/shell/sky.ts`).
    ───────────────────────────────────────────────────────────────────────── */
-:root {
+:root,
+[data-sky="day"] {
   --sky-top: #0e3560;
   --sky-mid: #1b5a8c;
   --sky-low: #3f8dbd;
@@ -403,15 +404,16 @@
   --sky-tint: 20%;
 }
 
-:root[data-sky="dawn"] {
+[data-sky="dawn"] {
   --sky-top: #1d2b52;
   --sky-mid: #5f4668;
   --sky-low: #b56a52;
   --sky-sun: #ffb35c;
   --sky-glow: rgba(255, 160, 92, 0.55);
+  --sky-stars: 0;
 }
 
-:root[data-sky="dusk"] {
+[data-sky="dusk"] {
   --sky-top: #1e1b4a;
   --sky-mid: #643266;
   --sky-low: #bf5e42;
@@ -420,7 +422,7 @@
   --sky-stars: 0.35;
 }
 
-:root[data-sky="night"] {
+[data-sky="night"] {
   --sky-top: #080b22;
   --sky-mid: #141a40;
   --sky-low: #2b2f66;
@@ -429,7 +431,8 @@
   --sky-stars: 0.9;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-theme="light"] [data-sky="day"] {
   --sky-top: #7dbdf8;
   --sky-mid: #b4dbfd;
   --sky-low: #e6f3ff;
@@ -441,22 +444,29 @@
   --sky-tint: 26%;
 }
 
-:root[data-theme="light"][data-sky="dawn"] {
+:root[data-theme="light"][data-sky="dawn"],
+:root[data-theme="light"] [data-sky="dawn"] {
   --sky-top: #a9c6f0;
   --sky-mid: #f5cdb9;
   --sky-low: #ffe9cd;
   --sky-sun: #ff9a4a;
   --sky-glow: rgba(255, 154, 74, 0.5);
+  --sky-fg: #0d2238;
+  --sky-fg-soft: rgba(13, 34, 56, 0.8);
+  --sky-line: rgba(13, 34, 56, 0.28);
 }
 
 :root[data-theme="light"][data-sky="dusk"],
-:root[data-theme="light"][data-sky="night"] {
+:root[data-theme="light"][data-sky="night"],
+:root[data-theme="light"] [data-sky="dusk"],
+:root[data-theme="light"] [data-sky="night"] {
   --sky-fg: #ffffff;
   --sky-fg-soft: rgba(255, 255, 255, 0.86);
   --sky-line: rgba(255, 255, 255, 0.42);
 }
 
-:root[data-theme="light"][data-sky="dusk"] {
+:root[data-theme="light"][data-sky="dusk"],
+:root[data-theme="light"] [data-sky="dusk"] {
   --sky-top: #3d3a80;
   --sky-mid: #a45a8e;
   --sky-low: #ffab78;
@@ -465,7 +475,8 @@
   --sky-tint: 18%;
 }
 
-:root[data-theme="light"][data-sky="night"] {
+:root[data-theme="light"][data-sky="night"],
+:root[data-theme="light"] [data-sky="night"] {
   --sky-top: #131a45;
   --sky-mid: #2b3270;
   --sky-low: #5a5fa8;

@@ -71,7 +71,7 @@ export function SyncView() {
   const busy = syncing || status?.state === "syncing";
 
   return (
-    <div className="view sync-view">
+    <div className="view is-column sync-view">
       <ViewHeader
         title="Sync & Backup"
         subtitle={status ? `${summary.label} · end-to-end encrypted, no account` : "End-to-end encrypted, no account"}

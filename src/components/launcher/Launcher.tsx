@@ -11,6 +11,7 @@ import {
   bookmarkItems,
   clipItems,
   commandItems,
+  COMMANDS_LAST_ORDER,
   FILES_FIRST_ORDER,
   flattenGroups,
   groupItems,
@@ -170,7 +171,8 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
       });
     }
     const items: LauncherItem[] = [];
-    if (parsed.includeCommands) items.push(...commandItems(enabled, text, frecencyById));
+    const matching = parsed.includeCommands ? commandItems(enabled, text, frecencyById) : [];
+    items.push(...matching);
     items.push(...hitItems(hits, text));
     if (parsed.includeExtras) {
       items.push(...bookmarkItems(matchBookmarks(bookmarks, text), text));
@@ -181,7 +183,7 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
       { commands: 6, bookmark: 4, clipboard: 4 },
       LAUNCHER_PER_KIND,
       {},
-      parsed.mode === "files" ? FILES_FIRST_ORDER : undefined
+      parsed.mode === "files" ? FILES_FIRST_ORDER : matching[0]?.titlePositions.length ? undefined : COMMANDS_LAST_ORDER
     );
   }, [commands, parsed, hits, clips, recents, bookmarks, frecencyById]);
 

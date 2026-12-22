@@ -40,9 +40,9 @@ export function MemoryPanel() {
   }, {});
 
   return (
-    <div className="view memory-panel">
+    <div className="view is-column memory-panel">
       <ViewHeader
-        title="AI Memory"
+        title="Memory"
         subtitle={`${memoryFacts.length} fact${memoryFacts.length === 1 ? "" : "s"} the AI knows about you`}
       />
       <div className="view-body">

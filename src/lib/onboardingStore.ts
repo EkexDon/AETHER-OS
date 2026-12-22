@@ -153,14 +153,10 @@ interface OnboardingStore {
   setOnboarding: (state: OnboardingState) => void;
 
   wizardOpen: boolean;
-  /** Hidden while the user tries a command from the tour. */
-  wizardMinimized: boolean;
   wizard: WizardState;
   /** Open the wizard; `restart` starts over at the welcome step. */
   openWizard: (options?: { restart?: boolean }) => void;
   closeWizard: () => void;
-  minimizeWizard: () => void;
-  resumeWizard: () => void;
   dispatchWizard: (action: WizardAction) => void;
   /** Persist completion (or a skip) and close the wizard. */
   finishWizard: (skippedSteps: string[]) => Promise<OnboardingState>;
@@ -250,17 +246,13 @@ export const useOnboardingStore = create<OnboardingStore>((set, get) => ({
   setOnboarding: (onboarding) => set({ onboarding }),
 
   wizardOpen: false,
-  wizardMinimized: false,
   wizard: initialWizardState(),
   openWizard: (options) =>
     set((s) => ({
       wizardOpen: true,
-      wizardMinimized: false,
-      wizard: options?.restart || !s.wizardOpen ? initialWizardState() : s.wizard,
+          wizard: options?.restart || !s.wizardOpen ? initialWizardState() : s.wizard,
     })),
-  closeWizard: () => set({ wizardOpen: false, wizardMinimized: false }),
-  minimizeWizard: () => set((s) => (s.wizardOpen ? { wizardMinimized: true } : s)),
-  resumeWizard: () => set((s) => (s.wizardOpen ? { wizardMinimized: false } : s)),
+  closeWizard: () => set({ wizardOpen: false }),
   dispatchWizard: (action) => set((s) => ({ wizard: wizardReducer(s.wizard, action) })),
   finishWizard: async (skippedSteps) => {
     const stored = await setOnboardingState({
@@ -268,7 +260,7 @@ export const useOnboardingStore = create<OnboardingStore>((set, get) => ({
       version_seen: APP_VERSION,
       skipped_steps: skippedSteps,
     });
-    set({ onboarding: stored, wizardOpen: false, wizardMinimized: false, wizard: initialWizardState() });
+    set({ onboarding: stored, wizardOpen: false, wizard: initialWizardState() });
     return stored;
   },
 

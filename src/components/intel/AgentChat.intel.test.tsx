@@ -80,7 +80,8 @@ describe("AgentChat with the intel layer", () => {
     const { container } = renderChat();
     const messages = () => [...container.querySelectorAll(".chat-msg-content")].map((m) => m.textContent ?? "");
     expect(messages().some((m) => m.startsWith("Question 0?"))).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Compact conversation now" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Shorten it now" }));
     expect(await screen.findByText("Conversation summary", {}, { timeout: 3_000 })).toBeInTheDocument();
     expect(useIntelStore.getState().session.compaction?.compactedCount).toBe(4);
     // Summarised messages are hidden until revealed.

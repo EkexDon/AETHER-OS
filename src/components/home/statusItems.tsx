@@ -98,7 +98,7 @@ export function PinsStatusItem() {
           onClick={toggle}
         >
           <Bookmark size={14} />
-          {total > 0 && <span className="statusbar-muted tabular">{total}</span>}
+          <span className="statusbar-muted tabular">{total > 0 ? total : "None"}</span>
         </button>
       </Tooltip>
       <PinsDrawer />

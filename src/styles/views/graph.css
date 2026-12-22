@@ -71,16 +71,6 @@
 }
 
 /* force-graph's hover label */
-.graph-canvas .graph-tooltip,
-.scene-tooltip {
-  padding: 4px var(--space-2) !important;
-  border-radius: var(--radius-sm) !important;
-  background: var(--color-tooltip-bg) !important;
-  color: var(--color-tooltip-fg) !important;
-  font-family: var(--font-ui) !important;
-  font-size: var(--text-sm) !important;
-  box-shadow: var(--shadow-md);
-}
 
 .vault-graph-empty {
   display: flex;

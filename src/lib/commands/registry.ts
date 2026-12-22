@@ -249,7 +249,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.capture,
     icon: CalendarPlus,
     shortcut: "mod+alt+n",
-    keywords: ["create", "calendar", "appointment", "meeting"],
+    keywords: ["create", "appointment", "meeting"],
     run: (ctx) => ctx.openCreate("event"),
   },
   {

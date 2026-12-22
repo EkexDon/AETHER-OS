@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, CalendarPlus, RefreshCw, Sparkles, X } from "lucide-react";
+import { CalendarPlus, RefreshCw, Sparkles, X } from "lucide-react";
 import type { CalendarEvent, TaskItem } from "../../types";
 import { eventsBetween } from "../../lib/home/agenda";
 import { useHomeStore } from "../../lib/homeStore";
@@ -60,7 +60,6 @@ export function PlannerView() {
     <div className="view planner">
       <ViewHeader
         title="Planner"
-        icon={CalendarClock}
         subtitle={`${formatLongDate(day)} · ${dueToday === 0 ? "nothing due" : `${dueToday} due today`}`}
         actions={
           <>

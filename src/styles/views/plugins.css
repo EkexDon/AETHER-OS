@@ -308,8 +308,6 @@
 .plugin-panel-heading.is-level-3 {
   margin-top: var(--space-1);
   font-size: var(--text-xs);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 

@@ -1,3 +1,4 @@
+import { confirmAction } from "../ui";
 import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -186,11 +187,16 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
             busy={busy}
             onOpen={() => onOpenDiff(entry.path, false)}
             onStage={() => void run(() => gitStage(rootPath, [entry.path]))}
-            onDiscard={() => {
-              if (window.confirm(`Discard all changes in ${entry.path}? This cannot be undone.`)) {
-                void run(() => gitDiscard(rootPath, [entry.path]));
-              }
-            }}
+            onDiscard={() =>
+              void confirmAction({
+                title: `Discard the changes in ${entry.path}?`,
+                description: "They were never committed, so they cannot be brought back.",
+                action: "Discard",
+                danger: true,
+              }).then((ok) => {
+                if (ok) void run(() => gitDiscard(rootPath, [entry.path]));
+              })
+            }
           />
         ))}
       </div>

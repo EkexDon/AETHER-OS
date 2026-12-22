@@ -39,7 +39,7 @@ export function Browse() {
   };
 
   return (
-    <div className="view study-view">
+    <div className="view is-column study-view">
       <ViewHeader
         title={deck ?? "All cards"}
         subtitle={cards ? `${shown.length} of ${cards.length} cards` : "Loading"}

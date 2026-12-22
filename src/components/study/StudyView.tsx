@@ -22,10 +22,9 @@ export function StudyView() {
 
   const { openAdd, openGenerate } = useStudyStore.getState();
   return (
-    <div className="view study-view">
+    <div className="view is-column study-view">
       <ViewHeader
         title="Study"
-        icon={GraduationCap}
         subtitle={total === undefined ? "Flashcards from your notes" : `${total} card${total === 1 ? "" : "s"} in your notes`}
         actions={
           <>

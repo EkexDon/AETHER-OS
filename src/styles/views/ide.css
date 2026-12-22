@@ -1,5 +1,4 @@
 /* ── Embedded IDE (Monaco + file tree + Git + terminal) ────────── */
-.ide-loading,
 .ide-picker-loading {
   display: flex;
   align-items: center;
@@ -120,10 +119,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -365,10 +362,8 @@
   flex-shrink: 0;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border-subtle);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
   cursor: row-resize;
   user-select: none;
@@ -609,10 +604,8 @@
   border-radius: var(--radius-xs);
   background: var(--color-success-soft);
   color: var(--color-success);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 .scm-badge-muted {
@@ -650,10 +643,8 @@
 
 .scm-section h4 {
   margin: var(--space-1) var(--space-1) var(--space-1-5);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 

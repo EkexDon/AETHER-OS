@@ -52,6 +52,7 @@ pub mod sync;
 pub mod onboarding;
 // @anchor:engine:onboarding
 pub mod note_files;
+pub mod projects;
 // @anchor:engine:files
 pub mod templates;
 // @anchor:engine:templates

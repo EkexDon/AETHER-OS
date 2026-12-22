@@ -6,6 +6,7 @@ import {
   Palette, Plus, X, Save, Edit3, FilePlus, Link2, ArrowLeft,
   Grid3x3, CheckSquare, ListPlus, Sparkles,
 } from "lucide-react";
+import { relativeFolder } from "../lib/home/format";
 import { useAetherStore } from "../lib/store";
 import { useVaultTasksStore } from "../lib/vaultTasksStore";
 import { Button, EmptyState, Input, Modal } from "../ui";
@@ -126,6 +127,8 @@ export function NoteEditor() {
   ];
   const SIZES = ["12px", "14px", "16px", "18px", "20px", "24px", "28px", "32px"];
 
+  const vaultPath = useAetherStore((state) => state.vaultPath);
+  const noteFolder = selectedNotePath ? relativeFolder(selectedNotePath, vaultPath).replace(/\//g, " › ") : "";
   const activeNoteName = useMemo(() => {
     if (!selectedNotePath) return "";
     return selectedNotePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
@@ -404,7 +407,8 @@ export function NoteEditor() {
 
   return (
     <div className="editor-shell">
-      {/* ── Top Note Tabs Bar (matching NoPes V3) ───────────────── */}
+      {/* One open note needs no tabs. */}
+      {openNoteTabs.length > 1 && (
       <div className="tab-bar">
         {openNoteTabs.map((tabPath) => {
           const tabName = tabPath.split("/").pop()?.replace(/\.md$/i, "") ?? tabPath;
@@ -430,29 +434,22 @@ export function NoteEditor() {
             </div>
           );
         })}
-        <button
-          className="tab-new-btn"
-          onClick={openNewNote}
-          title="New note"
-        >
-          <Plus size={14} />
-        </button>
       </div>
+      )}
 
-      {/* ── Topbar (Breadcrumb + Save Status + Actions) ─────────── */}
       <div className="editor-topbar">
-        <div className="editor-topbar-left">
-          <button className="icon-btn sm" onClick={() => setView("dashboard")} title="Back to Home">
-            <ArrowLeft size={14} />
-          </button>
-          <FileText size={14} />
-          <span className="editor-topbar-breadcrumb">{activeNoteName}</span>
-        </div>
+        <span className="editor-topbar-breadcrumb">{[noteFolder, activeNoteName].filter(Boolean).join(" › ")}</span>
 
         <div className="editor-topbar-right">
-          <span className={`save-status ${saving || loadingContent ? "saving" : ""}`}>
-            {loadingContent ? "Loading…" : saving ? "Saving…" : noteDirty ? "● Unsaved" : "Saved"}
-          </span>
+          <button
+            type="button"
+            className={`save-status ${saving || loadingContent ? "saving" : ""}`}
+            onClick={handleManualSave}
+            disabled={!noteDirty || saving}
+            title="Notes save themselves; ⌘S saves right away"
+          >
+            {loadingContent ? "Loading…" : saving ? "Saving…" : noteDirty ? "Save" : "Saved"}
+          </button>
 
           <button
             className={`icon-btn sm ${showBacklinks ? "is-active" : ""}`}
@@ -470,16 +467,6 @@ export function NoteEditor() {
           >
             <LinkIcon size={14} />
             {unlinkedMentions.length > 0 && <span className="topbar-badge">{unlinkedMentions.length}</span>}
-          </button>
-
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={handleManualSave}
-            disabled={!noteDirty || saving}
-            title="Save (⌘S)"
-          >
-            <Save size={14} />
-            <span>Save</span>
           </button>
         </div>
       </div>

@@ -316,7 +316,7 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
       <SidebarPins />
       <div className="sidebar-header">
         <span className="sidebar-title">
-          Vault
+          Notes
           <span className="sidebar-count">{vaultNotes.length}</span>
         </span>
         <span className="sidebar-header-actions">

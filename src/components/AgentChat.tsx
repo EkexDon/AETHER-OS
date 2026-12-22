@@ -1,25 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import {
-  Archive,
-  ArrowUp,
-  Bot,
-  Check,
-  Cloud,
-  FileText,
-  FoldVertical,
-  HardDrive,
-  History,
-  Layers,
-  RotateCcw,
-  Save,
-  Square,
-  SquarePen,
-  User,
-  X,
-  Zap,
-} from "lucide-react";
-import { IconButton, Select, Spinner, cx, useToast } from "../ui";
-import { useAetherStore, type AiProvider } from "../lib/store";
+import { Archive, ArrowUp, Bookmark, Check, FileText, History, Layers, Square, SquarePen, X } from "lucide-react";
+import { IconButton, cx, useToast } from "../ui";
+import { AgentOrb } from "../shell/AgentOrb";
+import { useAetherStore } from "../lib/store";
 import {
   createAetherNote,
   deleteConversation,
@@ -45,14 +28,13 @@ import { ApprovalModal } from "./intel/ApprovalModal";
 import { CompactionCard } from "./intel/CompactionCard";
 import { AnswerSources } from "./intel/AnswerSources";
 import { RelatedContextChip } from "./intel/RelatedContextChip";
-import { TokenMeter } from "./intel/TokenMeter";
+import { EngineMenu } from "./intel/EngineMenu";
 
 /** Memoized so streaming updates never re-render the whole history. The
  *  ```action blocks are hidden — the "Tools used" panel shows them. */
 const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sources }: ChatMessage) {
   return (
     <div className={`chat-msg chat-msg-${role}`}>
-      <div className="chat-msg-icon">{role === "user" ? <User size={14} /> : <Bot size={14} />}</div>
       <div className="chat-msg-content">
         {role === "assistant" ? <MarkdownRenderer content={stripActionBlocks(content) || content} /> : content}
         {sources && sources.length > 0 && <AnswerSources paths={sources} />}
@@ -60,6 +42,9 @@ const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sourc
     </div>
   );
 });
+
+/** Openers for an empty conversation. */
+const IDEAS = ["What should I do next?", "What did I write about this week?", "Plan my day around my events"];
 
 export function AgentChat({ width = 340 }: { width?: number }) {
   const toast = useToast();
@@ -249,10 +234,10 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     setShowHistory(false);
   };
 
-  const handleSubmit = async () => {
-    if (!input.trim() || busy) return;
+  const handleSubmit = async (text = input) => {
+    const prompt = text.trim();
+    if (!prompt || busy) return;
     setError(null);
-    const prompt = input.trim();
     const intel = useIntelStore.getState();
     clearAgentOutput();
     intel.clearRuns();
@@ -301,7 +286,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
       const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content || "";
       await createAetherNote(title, savableContent, lastUserMsg, useAetherStore.getState().agentContext);
       setAetherNotes(await getAetherNotes());
-      toast.success("Saved to AETHER Notes");
+      toast.success("Answer kept", { description: "Notes → More → Saved answers" });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -313,119 +298,23 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   return (
     <div className="agent-chat" style={{ width, minWidth: width }}>
       <div className="agent-header">
-        <span className="agent-avatar" aria-hidden="true">
-          <Bot size={16} />
-        </span>
-        <span className="agent-title">AETHER Agent</span>
-        <span className={cx("agent-status", (busy || compacting) && "agent-busy")} role="status">
-          <span className="agent-status-dot" aria-hidden="true" />
-          {awaitingApproval ? "Needs your approval" : busy ? "Thinking…" : compacting ? "Compacting…" : "Ready"}
+        <AgentOrb size={20} active={busy || compacting} />
+        <span className="agent-title">Agent</span>
+        <span className="agent-status" role="status">
+          {awaitingApproval ? "Needs your approval" : busy ? "Thinking…" : compacting ? "Shortening…" : ""}
         </span>
         <span className="agent-header-actions">
           <IconButton
-            label="Compact conversation now"
-            size="sm"
-            icon={compacting ? <Spinner size={14} /> : <FoldVertical size={14} />}
-            onClick={() => void runCompaction(false)}
-            disabled={!compactable}
-            tooltipPlacement="bottom"
-          />
-          <IconButton
-            label="Conversation history"
-            size="sm"
+            label="Past conversations"
             active={showHistory}
-            icon={<History size={14} />}
+            icon={<History size={16} />}
             onClick={() => setShowHistory((v) => !v)}
             tooltipPlacement="bottom"
           />
-          <IconButton
-            label="New chat"
-            size="sm"
-            icon={<SquarePen size={14} />}
-            onClick={startNewChat}
-            disabled={busy}
-            tooltipPlacement="bottom"
-          />
-          <IconButton
-            label="Close panel"
-            shortcut="mod+j"
-            size="sm"
-            icon={<X size={14} />}
-            onClick={() => setChatOpen(false)}
-            tooltipPlacement="bottom"
-          />
+          <IconButton label="New chat" icon={<SquarePen size={16} />} onClick={startNewChat} disabled={busy} tooltipPlacement="bottom" />
+          <IconButton label="Close" shortcut="mod+j" icon={<X size={16} />} onClick={() => setChatOpen(false)} tooltipPlacement="bottom" />
         </span>
       </div>
-
-      <div className="agent-engine-bar">
-        <Select
-          size="sm"
-          className="agent-provider-select"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value as AiProvider)}
-          title={provider === "ollama" ? "AI provider: Ollama, runs on this machine" : "AI provider: OpenRouter, cloud models"}
-          aria-label="AI provider"
-          iconLeft={provider === "ollama" ? <HardDrive size={14} /> : <Cloud size={14} />}
-        >
-          <option value="ollama">Ollama</option>
-          <option value="openrouter">OpenRouter</option>
-        </Select>
-        <Select
-          size="sm"
-          className="agent-model-select"
-          value={currentModel}
-          onChange={(e) => handleModelChange(e.target.value)}
-          title={`Model: ${currentModel}`}
-          aria-label="Model"
-        >
-          {providerModels.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </Select>
-        {(windowTokens > 0 || compacting) && (
-          <TokenMeter
-            tokens={windowTokens}
-            threshold={settings.compact_threshold_tokens}
-            autoCompact={settings.auto_compact}
-            compacting={compacting}
-            onCompact={compactable ? () => void runCompaction(false) : undefined}
-          />
-        )}
-        {(() => {
-          const online = provider === "ollama" ? !!health?.ollama_online : !!health?.openrouter_configured;
-          const tip =
-            provider === "ollama"
-              ? online
-                ? "Ollama is running locally"
-                : "Ollama is offline — start it with `ollama serve`"
-              : online
-                ? "OpenRouter API key configured"
-                : "Add your OpenRouter key in Settings → AI providers";
-          // Connected is the normal state: a quiet dot. Problems get words.
-          return (
-            <span
-              className={cx("engine-badge", online ? "engine-online is-dot" : "engine-offline")}
-              title={tip}
-              role="status"
-              aria-label={tip}
-            >
-              <span className="engine-dot" aria-hidden="true" />
-              {!online && (provider === "ollama" ? "offline" : "no key")}
-            </span>
-          );
-        })()}
-      </div>
-      {!supportsAgentActions(currentModel, provider) && (
-        <div
-          className="agent-engine-warning"
-          title="This model may not emit tool calls reliably. Actions will still be parsed from the reply if present."
-        >
-          <Zap size={14} />
-          <span>tools: unreliable — this model may not emit tool calls</span>
-        </div>
-      )}
 
       {showHistory && (
         <div className="agent-history">
@@ -455,33 +344,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           )}
         </div>
       )}
-
-      <div className="agent-context-bar">
-        <button
-          type="button"
-          className={cx("agent-context-toggle", showContextPicker && "is-active")}
-          onClick={() => setShowContextPicker((v) => !v)}
-          title="Select context notes"
-          aria-expanded={showContextPicker}
-        >
-          <Layers size={14} />
-          <span className="agent-context-label">
-            {allNotesInContext
-              ? `All notes (${vaultNotes.length})`
-              : `${activeContextPaths.length} of ${vaultNotes.length} notes`}
-          </span>
-        </button>
-        {!allNotesInContext && (
-          <IconButton
-            label="Reset to all notes"
-            size="sm"
-            className="agent-context-reset"
-            icon={<RotateCcw size={14} />}
-            onClick={resetContextToAll}
-          />
-        )}
-        <RelatedContextChip />
-      </div>
 
       {showContextPicker && (
         <div className="context-picker">
@@ -536,11 +398,16 @@ export function AgentChat({ width = 340 }: { width?: number }) {
       <div className="agent-output" ref={scrollRef}>
         {showPlaceholder && (
           <div className="agent-placeholder">
-            <span className="agent-placeholder-icon">
-              <Bot size={18} />
-            </span>
-            <p className="agent-placeholder-title">Ask AETHER anything about your vault</p>
-            <p className="agent-placeholder-hint">It searches your notes, tasks and calendar, and can create or change them. Type /model to switch models.</p>
+            <AgentOrb size={56} />
+            <p className="agent-placeholder-title">What can I do for you?</p>
+            <p className="agent-placeholder-hint">I know your notes, tasks and calendar, and I can change them when you ask.</p>
+            <div className="agent-ideas">
+              {IDEAS.map((idea) => (
+                <button key={idea} type="button" onClick={() => void handleSubmit(idea)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {session.compaction && (
@@ -563,9 +430,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
         {pendingPrompt && <ChatMessageRow role="user" content={pendingPrompt} />}
         {busy && (
           <div className="chat-msg chat-msg-assistant">
-            <div className="chat-msg-icon">
-              <Bot size={14} />
-            </div>
             <div className="chat-msg-content">
               {streamed ? (
                 <span className="agent-stream">
@@ -618,7 +482,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
       <div className="agent-input-row">
         <textarea
           className="agent-input"
-          placeholder="Ask about your notes… (/model to switch)"
+          placeholder="Ask or tell me what to do…"
           aria-label="Message the agent"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -658,13 +522,35 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           rows={2}
         />
         <div className="agent-actions">
-          <IconButton
-            label="Save as AETHER Note"
-            size="sm"
-            icon={<Save size={14} />}
-            onClick={() => void handleSave()}
-            disabled={!savableContent || busy}
+          <EngineMenu
+            provider={provider}
+            onProvider={setProvider}
+            model={currentModel}
+            models={providerModels}
+            onModel={handleModelChange}
+            ready={provider === "ollama" ? !!health?.ollama_online : !!health?.openrouter_configured}
+            actsReliably={supportsAgentActions(currentModel, provider)}
+            tokens={windowTokens}
+            threshold={settings.compact_threshold_tokens}
+            autoCompact={settings.auto_compact}
+            compacting={compacting}
+            onCompact={compactable ? () => void runCompaction(false) : undefined}
           />
+          <button
+            type="button"
+            className={cx("agent-chip", showContextPicker && "is-active")}
+            onClick={() => setShowContextPicker((v) => !v)}
+            title="Which notes the agent starts from"
+            aria-expanded={showContextPicker}
+          >
+            <Layers size={12} aria-hidden="true" />
+            <span className="agent-chip-text">{allNotesInContext ? "All notes" : `${activeContextPaths.length} notes`}</span>
+          </button>
+          <RelatedContextChip />
+          <span className="agent-actions-gap" />
+          {savableContent && !busy && (
+            <IconButton label="Keep the last answer" size="sm" icon={<Bookmark size={14} />} onClick={() => void handleSave()} />
+          )}
           {busy ? (
             <button type="button" className="agent-send" onClick={stop} aria-label="Stop" title="Stop (Esc)">
               <Square size={12} fill="currentColor" />

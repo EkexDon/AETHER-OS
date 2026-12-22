@@ -6,7 +6,7 @@ import { FocusSettings } from "./FocusSettings";
 
 export const homeSettingsSection: SettingsSection = {
   id: HOME_SETTINGS_ID,
-  title: "Focus & Pomodoro",
+  title: "Focus",
   icon: Timer,
   order: 58,
   component: FocusSettings,

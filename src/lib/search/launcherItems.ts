@@ -279,6 +279,9 @@ export function sectionJump(groups: LauncherGroup[], index: number, direction: 1
   return groups[next].start;
 }
 
+/** Section order when no command matches by name, only by one of its search words. */
+export const COMMANDS_LAST_ORDER: LauncherSection[] = [...SECTION_ORDER.filter((section) => section !== "commands"), "commands"];
+
 /** Section order for "Go to file" (`/`): files before notes. */
 export const FILES_FIRST_ORDER: LauncherSection[] = [
   "file",

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, FolderOpen, FolderPlus, FolderSearch } from "lucide-react";
+import { FolderOpen, FolderPlus, FolderSearch, NotebookText } from "lucide-react";
 import type { VaultInfo, VaultKind } from "../../../types";
 import { createStarterVault, detectVaults, suggestVaultPath } from "../../../lib/ipc";
 import { useAetherStore } from "../../../lib/store";
@@ -17,7 +17,7 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Step 2 — connect an existing vault, pick a folder or create a starter vault. */
+/** Use a notes folder that is there, pick another one or start with a new one. */
 export function VaultStep() {
   const toast = useToast();
   const vaultPath = useAetherStore((s) => s.vaultPath);
@@ -49,7 +49,7 @@ export function VaultStep() {
     setFormError(null);
     try {
       await connectVault(path);
-      toast.success("Vault connected", { description: label ?? path });
+      toast.success("Notes connected", { description: label ?? path });
       setMode("idle");
     } catch (e) {
       setFormError(errorText(e));
@@ -76,7 +76,7 @@ export function VaultStep() {
     try {
       const info = await createStarterVault(newPath);
       await connectVault(info.path);
-      toast.success("Starter vault created", { description: `${info.note_count} notes in ${info.name}` });
+      toast.success("Your notes folder is ready", { description: `${info.note_count} notes in ${info.name}` });
       setMode("idle");
     } catch (e) {
       setFormError(errorText(e));
@@ -101,88 +101,74 @@ export function VaultStep() {
   const busy = busyPath !== null;
 
   return (
-    <div className="ob-step-stack">
-      {vaultPath && (
-        <div className="ob-connected">
-          <CircleCheck size={16} className="ob-connected-icon" />
-          <div className="ob-connected-text">
-            <span className="ob-connected-title">
-              Connected to <strong>{folderName(vaultPath)}</strong>
+    <>
+      {vaultPath && !detected?.some((v) => v.path === vaultPath) && (
+        <ul className="ob-rows">
+          <li className="ob-row is-on">
+            <NotebookText size={18} aria-hidden="true" />
+            <span className="ob-row-text">
+              <strong>{folderName(vaultPath)}</strong>
+              <span title={vaultPath}>{noteCount} notes</span>
             </span>
-            <span className="ob-connected-path mono" title={vaultPath}>
-              {vaultPath}
-            </span>
-          </div>
-          <Badge>{noteCount} notes</Badge>
-        </div>
+            <Badge variant="success">In use</Badge>
+          </li>
+        </ul>
       )}
 
-      <section className="ob-section" aria-labelledby="ob-found-title">
-        <h3 id="ob-found-title" className="ui-section-label">
-          Found on this computer
-        </h3>
-        {detected === null ? (
-          <div className="ob-loading">
-            <Spinner size={14} /> Looking for vaults in Documents and your home folder…
-          </div>
-        ) : detected.length === 0 ? (
-          <EmptyState
-            size="sm"
-            icon={FolderSearch}
-            title="No existing vaults found"
-            description={detectError ?? "Choose a folder yourself or start with a fresh starter vault."}
-          />
-        ) : (
-          <ul className="ob-vault-list">
-            {detected.map((v) => {
-              const current = v.path === vaultPath;
-              return (
-                <li key={v.path} className={cx("ob-vault-row", current && "is-current")}>
-                  <div className="ob-vault-text">
-                    <span className="ob-vault-name">
-                      {v.name}
-                      <Badge size="sm" variant={v.kind === "plain" ? "neutral" : "info"}>
-                        {VAULT_KIND_LABEL[v.kind]}
-                      </Badge>
-                    </span>
-                    <span className="ob-vault-path mono" title={v.path}>
-                      {v.path}
-                    </span>
-                  </div>
-                  <span className="ob-vault-count tabular">{v.note_count} notes</span>
-                  {current ? (
-                    <Badge variant="success">In use</Badge>
-                  ) : (
-                    <Button size="sm" variant="secondary" loading={busyPath === v.path} disabled={busy} onClick={() => void use(v.path, v.name)}>
-                      Use
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {detected === null ? (
+        <p className="ob-loading">
+          <Spinner size={14} /> Looking for your notes…
+        </p>
+      ) : detected.length === 0 ? (
+        !vaultPath && (
+          <EmptyState size="sm" icon={FolderSearch} title="No notes found yet" description={detectError ?? "Choose a folder, or start with a fresh one."} />
+        )
+      ) : (
+        <ul className="ob-rows">
+          {detected.map((v) => {
+            const current = v.path === vaultPath;
+            return (
+              <li key={v.path} className={cx("ob-row", current && "is-on")}>
+                <NotebookText size={18} aria-hidden="true" />
+                <span className="ob-row-text">
+                  <strong>{v.name}</strong>
+                  <span title={v.path}>
+                    {v.note_count} notes · {VAULT_KIND_LABEL[v.kind]}
+                  </span>
+                </span>
+                {current ? (
+                  <Badge variant="success">In use</Badge>
+                ) : (
+                  <Button size="sm" loading={busyPath === v.path} disabled={busy} onClick={() => void use(v.path, v.name)}>
+                    Use
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <div className="ob-actions-row">
-        <Button variant="secondary" iconLeft={<FolderOpen size={14} />} onClick={() => void browse()} disabled={busy}>
-          Choose a folder…
+        <Button variant="ghost" size="sm" iconLeft={<FolderOpen size={14} />} onClick={() => void browse()} disabled={busy}>
+          Choose another folder…
         </Button>
         <Button
-          variant={vaultPath ? "ghost" : "secondary"}
+          variant="ghost"
+          size="sm"
           iconLeft={<FolderPlus size={14} />}
           onClick={() => void openCreate()}
           disabled={busy}
           aria-expanded={mode === "create"}
         >
-          Create a new vault
+          Start a new one
         </Button>
       </div>
 
       {mode === "create" && (
         <div className="ob-inline-form">
           <label className="ui-field-label" htmlFor="ob-new-vault">
-            New vault folder
+            New folder
           </label>
           <div className="ui-field-row">
             <Input
@@ -201,7 +187,7 @@ export function VaultStep() {
             </Button>
           </div>
           <span className="ui-field-hint">
-            Creates Welcome, a README on links, tags and tasks, today's daily note, and Projects/ and Resources/ folders.
+            It starts with a welcome note, a short guide and today’s note.
           </span>
         </div>
       )}
@@ -237,6 +223,6 @@ export function VaultStep() {
           {formError}
         </p>
       )}
-    </div>
+    </>
   );
 }

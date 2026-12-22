@@ -145,8 +145,8 @@ export function SystemMonitor() {
 
   if (error && !metrics) {
     return (
-      <div className="view monitor-container">
-        <ViewHeader title="System Monitor" subtitle="Live CPU, memory, disk and network usage" />
+      <div className="view is-column monitor-container">
+        <ViewHeader title="Activity" subtitle="Live CPU, memory, disk and network usage" />
         <div className="view-body">
           <EmptyState icon={Activity} title="Monitor unavailable" description={error} className="monitor-error" />
         </div>
@@ -156,8 +156,8 @@ export function SystemMonitor() {
 
   if (!metrics) {
     return (
-      <div className="view monitor-container">
-        <ViewHeader title="System Monitor" subtitle="Live CPU, memory, disk and network usage" />
+      <div className="view is-column monitor-container">
+        <ViewHeader title="Activity" subtitle="Live CPU, memory, disk and network usage" />
         <div className="view-body">
           <div className="monitor-loading view-loading">
             <Spinner size={16} />
@@ -171,9 +171,9 @@ export function SystemMonitor() {
   const memPct = metrics.memory.total > 0 ? (metrics.memory.used / metrics.memory.total) * 100 : 0;
 
   return (
-    <div className="view monitor-container">
+    <div className="view is-column monitor-container">
       <ViewHeader
-        title="System Monitor"
+        title="Activity"
         subtitle="Live CPU, memory, disk and network usage"
         actions={
           <>

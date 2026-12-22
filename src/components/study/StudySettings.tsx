@@ -59,7 +59,7 @@ export function StudySettings() {
   };
 
   return (
-    <SettingsPage title="Study" description="Flashcards from your notes, scheduled with FSRS spaced repetition.">
+    <SettingsPage title="Flashcards" description="Flashcards from your notes, scheduled with FSRS spaced repetition.">
       {!settings ? (
         <Spinner label="Loading settings" />
       ) : (

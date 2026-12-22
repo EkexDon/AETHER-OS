@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { ArrowLeft, ArrowRight, RotateCcw, ExternalLink, Star, StarOff, Globe, Shield, X, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark as BookmarksIcon, RotateCcw, ExternalLink, Search, Star, Globe, Shield, X, Plus } from "lucide-react";
 import {
   getBrowserInfo,
   browserOpen,
@@ -23,6 +23,7 @@ import type { BrowserInfo } from "../types";
 import { EmptyState, IconButton, Spinner } from "../ui";
 import { resolveBrowserInput } from "../lib/browserUrl";
 import { humanizeError } from "../lib/sync/format";
+import { useOverlayOpen } from "../shell/overlays";
 
 const BOOKMARKS_KEY = "aether-browser-bookmarks";
 const MAX_HISTORY = 50;
@@ -31,6 +32,16 @@ interface Bookmark {
   title: string;
   url: string;
 }
+
+/** Offered on the start page next to the own bookmarks. */
+const START_PAGES: Bookmark[] = [
+  { title: "GitHub", url: "https://github.com/" },
+  { title: "Stack Overflow", url: "https://stackoverflow.com/" },
+  { title: "MDN", url: "https://developer.mozilla.org/" },
+  { title: "DevDocs", url: "https://devdocs.io/" },
+  { title: "arXiv", url: "https://arxiv.org/" },
+  { title: "Wikipedia", url: "https://www.wikipedia.org/" },
+];
 
 function loadBookmarks(): Bookmark[] {
   try {
@@ -178,11 +189,14 @@ export function Browser() {
     };
   }, []);
 
-  // Show active webview / hide others; position it over the content area
+  // Show active webview / hide others; position it over the content area.
+  // While a menu or dialog is open all of them step aside: native pages are
+  // drawn above everything the app draws itself.
+  const covered = useOverlayOpen();
   useEffect(() => {
     if (!isDesktopRuntime()) return;
     for (const tab of tabs) {
-      if (tab.label === activeLabel) {
+      if (tab.label === activeLabel && !covered) {
         void updateBounds(tab.label).then(() => browserWebviewShow(tab.label));
       } else {
         void browserWebviewHide(tab.label);
@@ -191,7 +205,7 @@ export function Browser() {
     if (!activeLabel) {
       void browserWebviewHideAll();
     }
-  }, [activeLabel, tabs, updateBounds]);
+  }, [activeLabel, tabs, updateBounds, covered]);
 
   // Reposition when the content area resizes (window resize, layout changes)
   useEffect(() => {
@@ -432,7 +446,7 @@ export function Browser() {
 
         <IconButton
           label={isBookmarked ? "Remove bookmark" : "Add bookmark"}
-          icon={isBookmarked ? <Star size={16} className="browser-bookmark-active" /> : <StarOff size={16} />}
+          icon={<Star size={16} fill={isBookmarked ? "currentColor" : "none"} className={isBookmarked ? "browser-bookmark-active" : undefined} />}
           onClick={toggleBookmark}
           disabled={!activeTab}
           active={isBookmarked}
@@ -440,7 +454,7 @@ export function Browser() {
         />
         <IconButton
           label="Bookmarks"
-          icon={<Star size={16} />}
+          icon={<BookmarksIcon size={16} />}
           onClick={() => setShowBookmarks((s) => !s)}
           active={showBookmarks}
           tooltipPlacement="bottom"
@@ -484,43 +498,37 @@ export function Browser() {
 
       {error && <div className="browser-error-banner">{error}</div>}
 
-      {browserInfo && (
-        <div className="browser-status-bar">
-          <Shield size={14} />
-          <span>Embedded native browser — {browserInfo.default_browser} engine</span>
-          {browserInfo.librewolf_installed && (
-            <span className="browser-librewolf-badge">LibreWolf detected</span>
-          )}
-        </div>
-      )}
-
       <div className="browser-content" ref={contentRef}>
         {!activeLabel && (
           <div className="browser-home">
-            <span className="browser-home-icon">
-              <Globe size={18} />
-            </span>
-            <h2>AETHER-OS Browser</h2>
-            <p>Type an address or a search above and press Enter.</p>
-            <p className="browser-home-hint">
-              Pages open in the system web engine embedded in this window. Only http and https pages (and
-              about:blank) are loaded — files, scripts and app links are refused.
-            </p>
-            {bookmarks.length > 0 && (
-              <div className="browser-home-bookmarks">
-                <h3>Quick access</h3>
-                {bookmarks.map((bm) => (
-                  <button
-                    key={bm.url}
-                    className="browser-home-bookmark"
-                    onClick={() => void navigate(bm.url)}
-                  >
-                    <Globe size={16} />
-                    <span>{bm.title.slice(0, 40)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <h1>Where to?</h1>
+            <form
+              className="browser-home-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void navigate(url);
+              }}
+            >
+              <Search size={18} aria-hidden="true" />
+              <input
+                autoFocus
+                aria-label="Search the web or enter an address"
+                placeholder="Search the web or enter an address"
+                value={url}
+                spellCheck={false}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            </form>
+            <div className="browser-home-tiles">
+              {[...bookmarks, ...START_PAGES.filter((s) => !bookmarks.some((b) => b.url === s.url))].slice(0, 12).map((page) => (
+                <button key={page.url} type="button" onClick={() => void navigate(page.url)} title={page.url}>
+                  <span className="browser-home-tile" aria-hidden="true">
+                    {page.title.trim().charAt(0).toUpperCase() || "·"}
+                  </span>
+                  <span className="browser-home-name">{page.title}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

@@ -157,7 +157,7 @@ export function VaultSettings() {
 
   return (
     <SettingsPage
-      title="Vault"
+      title="Notes folder"
       description="The folder of Markdown notes AETHER-OS reads and writes. Obsidian and NoPes vaults work as they are."
     >
       <SettingsGroup>

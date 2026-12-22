@@ -150,15 +150,6 @@
   user-select: none;
 }
 
-.editor-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  color: var(--color-fg-tertiary);
-  font-size: var(--text-sm);
-}
-
 .editor-topbar-breadcrumb {
   max-width: 360px;
   overflow: hidden;
@@ -1072,8 +1063,6 @@
   color: var(--color-fg-tertiary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 .ProseMirror .editor-image.is-embed img {
@@ -1132,8 +1121,6 @@
   color: var(--color-fg-tertiary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 .ProseMirror .md-raw-block pre.md-raw-block-source {
@@ -1193,8 +1180,6 @@
   color: var(--callout, var(--color-fg-tertiary));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 /* ── `[[` autocomplete popup (components/editor/WikilinkMenu.tsx) ── */
@@ -1269,32 +1254,6 @@
 }
 
 /* Wikilink decorations (CodeMirror surfaces) */
-.cm-editor .wikilink-marker {
-  padding: 0 2px;
-  border-radius: var(--radius-xs);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  cursor: pointer;
-}
-
-.cm-editor .wiki-tooltip {
-  max-width: 240px;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-overlay);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-}
-
-.cm-editor .wiki-tooltip-title {
-  font-weight: var(--weight-semibold);
-  color: var(--color-fg-primary);
-}
-
-.cm-editor .wiki-tooltip-sub {
-  font-size: var(--text-xs);
-  color: var(--color-fg-tertiary);
-}
 
 @container (max-width: 720px) {
   .editor-body {

@@ -230,6 +230,7 @@ pub fn run() {
             commands::aether_note_commands::cmd_create_aether_note,
             commands::aether_note_commands::cmd_get_aether_notes,
             commands::aether_note_commands::cmd_delete_aether_note,
+            commands::project_commands::cmd_detect_code_folders,
             commands::project_commands::cmd_scan_projects,
             commands::project_commands::cmd_open_project,
             commands::project_commands::cmd_open_in_terminal,

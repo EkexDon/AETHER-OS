@@ -15,10 +15,10 @@ import {
 const run = (actions: WizardAction[], from: WizardState = initialWizardState()) => actions.reduce(wizardReducer, from);
 
 describe("wizard state machine", () => {
-  it("starts on the welcome step and walks all six steps in order", () => {
+  it("starts on the welcome step and walks all steps in order", () => {
     let state = initialWizardState();
     expect(currentStep(state)).toBe("welcome");
-    expect(wizardProgress(state)).toEqual({ current: 1, total: 6 });
+    expect(wizardProgress(state)).toEqual({ current: 1, total: 5 });
     const seen = [currentStep(state)];
     for (let i = 0; i < 10; i++) {
       state = wizardReducer(state, { type: "next" });
@@ -26,7 +26,7 @@ describe("wizard state machine", () => {
     }
     expect(seen).toEqual([...WIZARD_STEPS]);
     expect(isLastStep(state)).toBe(true);
-    expect(wizardProgress(state)).toEqual({ current: 6, total: 6 });
+    expect(wizardProgress(state)).toEqual({ current: 5, total: 5 });
     // "next" on the last step is a no-op.
     expect(wizardReducer(state, { type: "next" })).toBe(state);
   });
@@ -45,15 +45,15 @@ describe("wizard state machine", () => {
     expect(wizardReducer(welcome, { type: "skip" })).toBe(welcome);
 
     const state = run([{ type: "next" }, { type: "next" }, { type: "skip" }]);
-    expect(currentStep(state)).toBe("embeddings");
-    expect(state.skipped).toEqual(["ai"]);
+    expect(currentStep(state)).toBe("ai");
+    expect(state.skipped).toEqual(["code"]);
 
     const more = run([{ type: "back" }, { type: "back" }, { type: "skip" }], state);
-    expect(more.skipped).toEqual(["vault", "ai"]);
+    expect(more.skipped).toEqual(["vault", "code"]);
 
-    const done = run([{ type: "goto", step: "embeddings" }, { type: "skip" }, { type: "skip" }], more);
+    const done = run([{ type: "goto", step: "ai" }, { type: "skip" }], more);
     expect(currentStep(done)).toBe("done");
-    expect(done.skipped).toEqual(["vault", "ai", "embeddings", "tour"]);
+    expect(done.skipped).toEqual(["vault", "code", "ai"]);
     expect(canSkip(done)).toBe(false);
   });
 
@@ -67,9 +67,9 @@ describe("wizard state machine", () => {
   it("jumps only to steps already reached", () => {
     const state = run([{ type: "next" }, { type: "next" }]);
     expect(canGoTo(state, "welcome")).toBe(true);
-    expect(canGoTo(state, "ai")).toBe(true);
-    expect(canGoTo(state, "tour")).toBe(false);
-    expect(wizardReducer(state, { type: "goto", step: "tour" })).toBe(state);
+    expect(canGoTo(state, "code")).toBe(true);
+    expect(canGoTo(state, "ai")).toBe(false);
+    expect(wizardReducer(state, { type: "goto", step: "ai" })).toBe(state);
     expect(currentStep(wizardReducer(state, { type: "goto", step: "welcome" }))).toBe("welcome");
   });
 

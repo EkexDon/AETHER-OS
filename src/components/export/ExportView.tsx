@@ -141,7 +141,7 @@ export function ExportView() {
   };
 
   return (
-    <div className="view export-view">
+    <div className="view is-column export-view">
       <ViewHeader
         title="Export"
         subtitle="HTML, PDF, websites and Markdown bundles — generated on this machine, nothing is uploaded."

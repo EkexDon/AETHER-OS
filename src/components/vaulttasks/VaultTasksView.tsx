@@ -154,7 +154,7 @@ export function VaultTasksView() {
 
   const header = (
     <ViewHeader
-      title="Note Tasks"
+      title="To-dos"
       subtitle={subtitle}
       actions={
         <>
@@ -190,7 +190,7 @@ export function VaultTasksView() {
 
   if (!vaultPath) {
     return (
-      <div className="view vt-view">
+      <div className="view is-column vt-view">
         {header}
         <div className="view-body">
           <EmptyState
@@ -262,7 +262,7 @@ export function VaultTasksView() {
   }
 
   return (
-    <div className="view vt-view">
+    <div className="view is-column vt-view">
       {header}
       <div className="view-body vt-body">
         <div className="vt-toolbar">

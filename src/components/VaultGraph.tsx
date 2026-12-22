@@ -217,7 +217,7 @@ export function VaultGraph() {
   if (graph.nodes.length === 0) {
     return (
       <div className="view graph-shell">
-        <ViewHeader title="Knowledge Graph" subtitle="Every wikilink in your vault, as a map" />
+        <ViewHeader title="Graph" subtitle="Every wikilink in your vault, as a map" />
         <div className="view-body vault-graph-empty">
           <EmptyState
             icon={Waypoints}
@@ -234,7 +234,7 @@ export function VaultGraph() {
       <ViewHeader
         compact
         bordered
-        title="Knowledge Graph"
+        title="Graph"
         subtitle={
           <span className="graph-stats">
             {filteredData.nodes.length} notes, {filteredData.links.length} connections

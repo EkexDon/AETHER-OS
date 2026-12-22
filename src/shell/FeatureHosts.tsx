@@ -7,6 +7,7 @@ import { StudyDialogs } from "../components/study/StudyDialogs";
 import { QuitConfirmHost } from "./QuitConfirmHost";
 import { FilesHost } from "../components/files/FilesHost";
 import { CreateHost } from "./CreateHost";
+import { ConfirmHost } from "../ui";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 
 /** A feature component that must live for the whole session but has no place in the layout. */
@@ -29,6 +30,7 @@ export const FEATURE_HOSTS: FeatureHost[] = [
   { id: "templates.dialogs", component: TemplatesDialogs },
   { id: "study.dialogs", component: StudyDialogs },
   { id: "shell.create", component: CreateHost },
+  { id: "shell.confirm", component: ConfirmHost },
   { id: "shell.quitConfirm", component: QuitConfirmHost },
   { id: "files.host", component: FilesHost },
 ];

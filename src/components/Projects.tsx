@@ -167,7 +167,7 @@ export function Projects() {
   }, [contextMenu]);
 
   return (
-    <div className="view projects-view">
+    <div className="view is-column projects-view">
       <ViewHeader
         title="Projects"
         subtitle={

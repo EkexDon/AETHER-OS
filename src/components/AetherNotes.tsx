@@ -29,7 +29,7 @@ export function AetherNotes() {
   return (
     <div className="view aether-notes-view">
       <ViewHeader
-        title="AI Notes"
+        title="Saved answers"
         subtitle={`${aetherNotes.length} saved agent answer${aetherNotes.length === 1 ? "" : "s"}`}
       />
       <div className="view-body aether-notes">

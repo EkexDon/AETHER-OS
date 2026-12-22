@@ -143,14 +143,7 @@
 
 /* The Terminal view stays mounted across view switches (see ViewHost);
    the IDE's embedded terminal stays mounted while its panel is closed. */
-.terminal-keepalive {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
 
-.terminal-keepalive-hidden,
 .ide-terminal-panel-hidden {
   display: none;
 }

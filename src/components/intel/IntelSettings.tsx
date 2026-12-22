@@ -108,7 +108,7 @@ export function IntelSettings() {
 
   return (
     <SettingsPage
-      title="AI Intelligence"
+      title="Agent"
       description="Conversation memory, writing suggestions and what the agent may do on its own."
     >
       <SettingsGroup
