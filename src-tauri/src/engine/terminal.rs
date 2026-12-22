@@ -37,6 +37,31 @@ impl SessionHandle {
         front.is_some_and(|front| self.shell_pid.is_some_and(|shell| front as u32 != shell))
     }
 
+    /// End the shell and what runs in it. Closing our side of the terminal is
+    /// not enough: the reader still holds it, and a server started in it
+    /// would run on unseen.
+    #[cfg(unix)]
+    fn end(&self) {
+        let groups = [
+            self.master.process_group_leader(),
+            self.shell_pid.map(|pid| pid as i32),
+        ];
+        for group in groups.into_iter().flatten().filter(|group| *group > 1) {
+            // SAFETY: plain system call; a group that is gone is no problem.
+            unsafe { libc::kill(-group, libc::SIGHUP) };
+        }
+    }
+
+    #[cfg(windows)]
+    fn end(&self) {
+        let Some(pid) = self.shell_pid else { return };
+        let _ = crate::engine::desktop::hide_console(&mut std::process::Command::new("taskkill"))
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+
     #[cfg(windows)]
     fn busy(&self) -> bool {
         self.shell_pid
@@ -116,7 +141,7 @@ impl TerminalManager {
             cmd.env("LSCOLORS", "GxFxCxDxBxegedabagaced");
         }
 
-        let slave = pair
+        let mut child = pair
             .slave
             .spawn_command(cmd)
             .map_err(|e| AetherError::InvalidInput(format!("Failed to spawn shell: {e}")))?;
@@ -132,6 +157,7 @@ impl TerminalManager {
         let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let alive_clone = Arc::clone(&alive);
         let thread_id = id.clone();
+        let shell_pid = child.process_id();
 
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
@@ -166,6 +192,8 @@ impl TerminalManager {
             alive_clone.store(false, std::sync::atomic::Ordering::Relaxed);
             // An empty chunk tells the UI that the shell has ended.
             on_output(&thread_id, &[]);
+            // Take note of its end, or the system keeps an entry for it.
+            let _ = child.wait();
         });
 
         let session_info = TerminalSession {
@@ -182,7 +210,7 @@ impl TerminalManager {
             shell,
             cwd,
             alive,
-            shell_pid: slave.process_id(),
+            shell_pid,
         };
 
         self.sessions
@@ -252,18 +280,7 @@ impl TerminalManager {
             handle
                 .alive
                 .store(false, std::sync::atomic::Ordering::Relaxed);
-            #[cfg(windows)]
-            if let Some(pid) = handle.shell_pid {
-                // Closing the console alone leaves PowerShell and what it
-                // started running.
-                let _ = crate::engine::desktop::hide_console(&mut std::process::Command::new(
-                    "taskkill",
-                ))
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-            }
+            handle.end();
             drop(handle.master);
             Ok(())
         } else {
