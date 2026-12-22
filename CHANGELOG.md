@@ -8,6 +8,25 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-22
+
+AETHER on Windows now does what it does on a Mac.
+
+### Windows
+
+- Starts the apps of your Start menu, with their icons, and controls
+  volume and Wi-Fi, keeps the computer awake and takes screenshots.
+- **Files** shows your drives, and finds Documents and Desktop when
+  OneDrive keeps them.
+- The file tree of the code editor, export, history and search work with
+  every folder. A new notes folder can lie on any drive.
+- **Run** speaks PowerShell, and "Show in Explorer" opens the right folder.
+
+### Fixed
+
+- Closing a terminal ends what still runs in it, on every system.
+- Formulas on a line of their own stand in the middle, without a gap below.
+
 ## 0.4.0 — 2026-12-22
 
 A new AETHER: calmer, simpler to find your way in, and useful for a whole

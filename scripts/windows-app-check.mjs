@@ -36,25 +36,34 @@ writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: tr
 // The debugging port is part of this build (`--config` above).
 const app = spawn(exe, [], { stdio: "inherit" });
 let browser;
+let page;
 let reason = "";
-for (let i = 0; i < 60 && !browser && app.exitCode === null; i++) {
+for (let i = 0; i < 60 && !page && app.exitCode === null; i++) {
   await wait(1000);
   browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => void (reason = e.message.split("\n")[0]));
+  page = browser?.contexts().flatMap((c) => c.pages())[0];
+  // The port opens a moment before the window has its page.
+  if (browser && !page) await browser.close().catch(() => undefined);
 }
-if (!browser) {
+if (!page) {
   const running = execSync("tasklist", { encoding: "utf8" }).split("\n").filter((l) => /aether|webview/i.test(l));
   console.log(`exit code: ${app.exitCode}\n${reason}\n${running.join("\n")}`);
   const picture = join(process.cwd(), shots, "desktop.png").replaceAll("\\", "\\\\");
   execSync(`powershell -NoProfile -Command "Add-Type -A System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 1024,768; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${picture}')"`);
   throw new Error("the app did not start");
 }
-const page = browser.contexts()[0].pages()[0];
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 const call = (cmd, args) =>
   page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then((value) => ({ value }), (e) => ({ error: typeof e === "string" ? e : JSON.stringify(e) })), [cmd, args]);
 const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
+
+process.on("unhandledRejection", (e) => {
+  console.log(`FAIL the check itself · ${e?.stack ?? e}`);
+  app.kill();
+  process.exit(1);
+});
 
 await wait(4000);
 await shot("01-first-start");
@@ -72,10 +81,10 @@ check("note created", existsSync(join(notes, "Uni", "Lecture 1.md")), note);
 check("paths have slashes", !String(note.value).includes("\\"), note.value);
 
 // ── files ──
-const places = (await call("cmd_fm_places")).value;
+const places = (await call("cmd_fm_places")).value ?? [];
 check("places with drives", places.some((p) => p.icon === "volume" && /C:/.test(p.name)), places.map((p) => `${p.name}=${p.path}`));
 const listing = await call("cmd_fm_list", { path: places.find((p) => p.name === "Documents")?.path ?? home, hidden: false });
-check("a folder opens", listing.value?.entries.some((e) => e.name === "AETHER Notes"), listing.error ?? listing.value.trail.map((t) => t.name));
+check("a folder opens", listing.value?.entries.some((e) => e.name === "AETHER Notes"), listing.error ?? listing.value.entries.map((e) => e.name));
 check("system folders stay closed", Boolean((await call("cmd_fm_list", { path: "C:/Windows", hidden: false })).error));
 
 // ── projects and code ──
@@ -85,7 +94,7 @@ check("code folder", !(await call("cmd_add_project_dir", { dir: code })).error);
 const project = await call("cmd_create_project", { parent: code, name: "Wetter App", template: "python" });
 check("project created", !project.error, project);
 const found = await call("cmd_scan_projects", { directories: (await call("cmd_get_project_dirs")).value });
-check("project found", found.value?.length === 1, found.error ?? found.value.map((p) => p.path));
+check("project found", found.value?.length === 1, found.error ?? found.value?.map((p) => p.path) ?? "nothing");
 
 // ── what Windows itself does ──
 const apps = (await call("cmd_search_apps", { force: true })).value ?? (await call("cmd_search_apps")).value;
@@ -101,8 +110,8 @@ check("stay awake", (await call("cmd_controls_state")).value.awake === true);
 await call("cmd_controls_set_awake", { on: false });
 
 // ── the window with all of it ──
-const state = (await call("cmd_onboarding_get_state")).value;
-await call("cmd_onboarding_set_state", { onboarding: { ...state, completed_version: state.current_version ?? "0.4.0", completed: true, completed_at: new Date().toISOString() } });
+const seen = await call("cmd_onboarding_set_state", { onboarding: { completed_at: new Date().toISOString(), version_seen: "9.9.9", skipped_steps: [] } });
+check("first start marked as done", !seen.error, seen.error ?? "");
 await page.reload();
 await wait(5000);
 for (const name of ["Skip setup", "Skip", "Do this later", "Set up later", "Later", "Start", "Get started", "Close"]) {

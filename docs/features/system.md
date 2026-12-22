@@ -2,7 +2,7 @@
 
 ## Use
 
-- **Apps**: everything installed, with search; Enter starts the first hit (Mac).
+- **Apps**: everything installed, with search; Enter starts the first hit (Mac and Windows).
 - **Tools**
   - *Calculator* reads what you would write on paper: `200 + 19%`, `sqrt(2)`, `2pi`, `0xff * 2`, `5!`. Results stay on a tape. Sums work in search (⌘K) as well.
   - *Timer and stopwatch* go by the clock, so they are right after sleep and restarts. A running timer sits in the toolbar and rings anywhere in the app.

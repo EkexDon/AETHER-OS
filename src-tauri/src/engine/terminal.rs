@@ -343,12 +343,9 @@ mod tests {
     /// PowerShell takes a while to start.
     const PATIENCE: Duration = Duration::from_secs(if cfg!(windows) { 40 } else { 5 });
 
-    /// Type `line` and press Enter, once the shell is ready for it. The
-    /// console of Windows first asks where the cursor is and waits for the
-    /// answer, which xterm.js gives by itself.
+    /// Type `line` and press Enter, once the shell is ready for it.
     fn type_line(manager: &TerminalManager, id: &str, line: &str) {
         if cfg!(windows) {
-            manager.write(id, "\x1b[1;1R").expect("answer");
             std::thread::sleep(Duration::from_secs(6));
         }
         manager.write(id, &format!("{line}\r")).expect("type");

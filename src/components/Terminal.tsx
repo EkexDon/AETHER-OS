@@ -22,8 +22,7 @@ import type { TerminalSession } from "../types";
 
 /**
  * Call `then` once the shell shows its prompt: something stands on the screen
- * and nothing more came for a moment. PowerShell takes seconds to start and
- * loses what is typed earlier.
+ * and nothing more came for a moment. PowerShell takes seconds to start.
  */
 export function whenPrompted(term: Pick<XTerm, "buffer" | "onWriteParsed">, then: () => void): void {
   let timer = window.setTimeout(done, 10_000);
