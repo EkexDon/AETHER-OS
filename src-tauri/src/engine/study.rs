@@ -14,6 +14,7 @@
 pub mod fsrs;
 pub mod parser;
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -889,7 +890,7 @@ impl StudyEngine {
             }
             None => {
                 let shown = Path::new(&vault_path).join(DEFAULT_NOTE);
-                let shown = shown.to_string_lossy().into_owned();
+                let shown = shown.ui();
                 if std::fs::symlink_metadata(&shown).is_ok() {
                     let target = resolve_existing_note(&root, DEFAULT_NOTE, &[])?;
                     let text = std::fs::read_to_string(&target)?;
@@ -905,10 +906,7 @@ impl StudyEngine {
             (Some(text), None) => append_block(text, &block),
             (Some(text), Some(_)) => insert_under_heading(text, &block),
         };
-        let name = target
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = target.file_stem().map(|s| s.ui()).unwrap_or_default();
         // Refuse to write cards nobody would ever see (excluded note, open
         // code fence, unclosed comment).
         let before = existing

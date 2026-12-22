@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -150,7 +151,10 @@ impl VaultReader {
         if path.exists() {
             if let Ok(content) = std::fs::read_to_string(&path) {
                 if let Ok(config) = serde_json::from_str::<VaultConfig>(&content) {
-                    return config;
+                    // Older versions stored it with backslashes on Windows.
+                    return VaultConfig {
+                        vault_path: config.vault_path.map(|path| path.ui()),
+                    };
                 }
             }
         }
@@ -197,10 +201,7 @@ impl VaultReader {
             if !path.is_file() {
                 continue;
             }
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
+            let name = path.file_name().map(|n| n.ui()).unwrap_or_default();
             if !name.to_lowercase().ends_with(".md") {
                 continue;
             }
@@ -222,7 +223,7 @@ impl VaultReader {
                 .unwrap_or(0);
 
             notes.push(VaultNote {
-                path: path.to_string_lossy().to_string(),
+                path: path.ui(),
                 name: name.trim_end_matches(".md").to_owned(),
                 mtime,
             });
@@ -237,7 +238,7 @@ impl VaultReader {
         let vault_path = self
             .detect_vault_path()
             .ok_or_else(|| AetherError::Vault("no vault path configured".into()))?;
-        std::fs::canonicalize(&vault_path)
+        crate::engine::fs_guard::canonicalize(&vault_path)
             .map_err(|e| AetherError::Vault(format!("vault canonicalize: {e}")))
     }
 
@@ -245,7 +246,7 @@ impl VaultReader {
     /// inside the vault root; anything else is rejected.
     pub fn read_note(&self, note_path: &str) -> Result<String, AetherError> {
         let root = self.vault_root()?;
-        let canonical = std::fs::canonicalize(note_path)
+        let canonical = crate::engine::fs_guard::canonicalize(note_path)
             .map_err(|e| AetherError::Vault(format!("failed to read {note_path}: {e}")))?;
         if !canonical.starts_with(&root) {
             return Err(AetherError::Vault(format!(
@@ -264,14 +265,14 @@ impl VaultReader {
         // `symlink_metadata` also sees dangling links: those must be
         // resolved (and fail) instead of being written through.
         let canonical = if std::fs::symlink_metadata(path).is_ok() {
-            std::fs::canonicalize(path)
+            crate::engine::fs_guard::canonicalize(path)
                 .map_err(|e| AetherError::Vault(format!("note canonicalize: {e}")))?
         } else {
             // New file: canonicalize the parent and join the file name.
             let parent = path
                 .parent()
                 .ok_or_else(|| AetherError::Vault("note path has no parent".into()))?;
-            let parent = std::fs::canonicalize(parent)
+            let parent = crate::engine::fs_guard::canonicalize(parent)
                 .map_err(|e| AetherError::Vault(format!("parent canonicalize: {e}")))?;
             parent.join(
                 path.file_name()
@@ -314,7 +315,7 @@ impl VaultReader {
         } else {
             root.join(requested)
         };
-        let canonical = std::fs::canonicalize(&candidate)
+        let canonical = crate::engine::fs_guard::canonicalize(&candidate)
             .map_err(|_| AetherError::InvalidInput(format!("asset not found: {trimmed}")))?;
         let rel = canonical.strip_prefix(&root).map_err(|_| {
             AetherError::InvalidInput(format!("asset is outside the vault: {trimmed}"))
@@ -390,16 +391,12 @@ impl VaultReader {
         let folder = self.vault_root()?.join("attachments");
         std::fs::create_dir_all(&folder)?;
         // A link in the notes folder must not lead the file somewhere else.
-        if !std::fs::canonicalize(&folder)?.starts_with(self.vault_root()?) {
+        if !crate::engine::fs_guard::canonicalize(&folder)?.starts_with(self.vault_root()?) {
             return Err(say("The attachments folder leads out of the notes folder."));
         }
         let target = free_name(&folder, name);
         std::fs::write(&target, bytes)?;
-        Ok(target
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string())
+        Ok(target.file_name().unwrap_or_default().ui())
     }
 
     /// Create a new note inside the vault. `rel_path` is relative to the
@@ -409,7 +406,7 @@ impl VaultReader {
             .detect_vault_path()
             .ok_or_else(|| AetherError::Vault("no vault path configured".into()))?;
         let rel = sanitize_rel_path(rel_path)?;
-        let root = std::fs::canonicalize(&vault_path)
+        let root = crate::engine::fs_guard::canonicalize(&vault_path)
             .map_err(|e| AetherError::Vault(format!("vault canonicalize: {e}")))?;
         let abs = Path::new(&vault_path).join(&rel);
         if let Some(parent) = abs.parent() {
@@ -420,7 +417,7 @@ impl VaultReader {
         // Avoid clobbering an existing note — append a counter if needed.
         let abs = unique_path(&abs);
         std::fs::write(&abs, content)?;
-        Ok(abs.to_string_lossy().to_string())
+        Ok(abs.ui())
     }
 
     /// Append a line (plus trailing newline) to an existing note.
@@ -510,7 +507,7 @@ impl VaultReader {
             .unwrap_or_else(|| format!("# {heading}\n\n"));
             self.create_note(&rel, &content)?;
         }
-        Ok(abs.to_string_lossy().to_string())
+        Ok(abs.ui())
     }
 
     /// Append a timestamped bullet to today's daily note.
@@ -632,7 +629,7 @@ pub fn validate_vault_dir(path: &str) -> Result<String, AetherError> {
             "the vault folder must be an absolute path (got \"{trimmed}\")"
         )));
     }
-    let canonical = std::fs::canonicalize(candidate).map_err(|_| {
+    let canonical = crate::engine::fs_guard::canonicalize(candidate).map_err(|_| {
         AetherError::InvalidInput(format!("the vault folder does not exist: {trimmed}"))
     })?;
     if !canonical.is_dir() {
@@ -682,14 +679,8 @@ fn unique_path(path: &Path) -> PathBuf {
     if !is_taken(path) {
         return path.to_path_buf();
     }
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.ui()).unwrap_or_default();
+    let ext = path.extension().map(|e| e.ui()).unwrap_or_default();
     let parent = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     for i in 2..1000 {
         let candidate = parent.join(format!("{stem} {i}.{ext}"));
@@ -734,7 +725,7 @@ mod tests {
         assert!(reader.vault_root().is_err());
 
         let vault = tempdir().expect("vault");
-        let path = vault.path().to_string_lossy().to_string();
+        let path = vault.path().ui();
         reader.set_vault_path(&path).expect("configure");
         assert_eq!(reader.detect_vault_path(), Some(path.clone()));
 
@@ -990,7 +981,7 @@ mod tests {
 
         let config_dir = tempdir().expect("config dir");
         let reader = VaultReader::new(config_dir.path()).expect("reader");
-        let vault_path = dir.path().to_string_lossy().to_string();
+        let vault_path = dir.path().ui();
 
         let graph = reader.build_graph(&vault_path).expect("graph");
         assert_eq!((graph.nodes.len(), graph.edges.len()), (2, 2));
@@ -1014,8 +1005,8 @@ mod tests {
         let nopes_dir = dir.path().join(".nopes");
         fs::create_dir(&nopes_dir).expect("mkdir");
 
-        let alpha_path = dir.path().join("alpha.md").to_string_lossy().to_string();
-        let beta_path = dir.path().join("beta.md").to_string_lossy().to_string();
+        let alpha_path = dir.path().join("alpha.md").ui();
+        let beta_path = dir.path().join("beta.md").ui();
 
         let index_json = format!(
             r#"{{"version":2,"notes":[{{"path":"{alpha}","mtime":1,"tags":[],"wikilinks":["beta"],"tasks":[],"frontmatter":{{}},"word_count":5,"cards":[]}},{{"path":"{beta}","mtime":1,"tags":[],"wikilinks":[],"tasks":[],"frontmatter":{{}},"word_count":2,"cards":[]}}]}}"#,
@@ -1027,7 +1018,7 @@ mod tests {
         let config_dir = tempdir().expect("config dir");
         let reader = VaultReader::new(config_dir.path()).expect("reader");
 
-        let vault_path = dir.path().to_string_lossy().to_string();
+        let vault_path = dir.path().ui();
         let graph = reader.build_graph(&vault_path).expect("graph");
         assert_eq!(graph.nodes.len(), 2);
         assert!(graph

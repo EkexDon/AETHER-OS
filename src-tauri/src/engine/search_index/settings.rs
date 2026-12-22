@@ -1,6 +1,7 @@
 //! User settings of the search feature, persisted in
 //! `<data_dir>/search/settings.json`.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -103,7 +104,7 @@ impl SearchSettings {
                     "file index folder must be an absolute path: {trimmed}"
                 )));
             }
-            let canonical = std::fs::canonicalize(path).map_err(|_| {
+            let canonical = crate::engine::fs_guard::canonicalize(path).map_err(|_| {
                 AetherError::InvalidInput(format!("file index folder does not exist: {trimmed}"))
             })?;
             if !canonical.is_dir() {
@@ -116,7 +117,7 @@ impl SearchSettings {
                     "indexing the whole disk is not supported; pick a folder".to_owned(),
                 ));
             }
-            let normalized = canonical.to_string_lossy().to_string();
+            let normalized = canonical.ui();
             if !roots.contains(&normalized) {
                 roots.push(normalized);
             }
@@ -222,7 +223,7 @@ mod tests {
     #[test]
     fn validation_normalises_kinds_and_roots() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let root = dir.path().to_string_lossy().to_string();
+        let root = dir.path().ui();
         let settings = SearchSettings {
             global_shortcut_enabled: true,
             global_shortcut: "  Alt+Space ".into(),

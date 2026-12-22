@@ -1273,9 +1273,9 @@ fn vault_root(vault: &VaultReader) -> Result<String, AetherError> {
 
 /// Reject note paths outside the vault, hidden files and non-Markdown files.
 fn ensure_note_in_vault(root: &str, note_path: &str) -> Result<(), AetherError> {
-    let root = std::fs::canonicalize(root)
+    let root = crate::engine::fs_guard::canonicalize(root)
         .map_err(|e| AetherError::Vault(format!("vault canonicalize: {e}")))?;
-    let canonical = std::fs::canonicalize(note_path)
+    let canonical = crate::engine::fs_guard::canonicalize(note_path)
         .map_err(|e| AetherError::Vault(format!("note not found: {note_path} ({e})")))?;
     let rel = canonical.strip_prefix(&root).map_err(|_| {
         AetherError::Vault(format!("refusing to edit outside the vault: {note_path}"))
@@ -1556,6 +1556,7 @@ pub fn parse_due_arg(value: Option<&str>) -> Result<Option<NaiveDate>, AetherErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::fs_guard::UiPath as _;
     use std::fs;
     use tempfile::{tempdir, TempDir};
 
@@ -2143,7 +2144,7 @@ mod tests {
                 fs::create_dir_all(parent).expect("mkdir");
             }
             fs::write(&path, content).expect("write note");
-            path.to_string_lossy().to_string()
+            path.ui()
         }
 
         fn engine(&self) -> VaultTasksEngine {
@@ -2177,6 +2178,8 @@ mod tests {
         let file = fs::File::options().write(true).open(&a).expect("open");
         file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
             .expect("set mtime");
+        // Windows deletes a file only once nobody has it open.
+        drop(file);
         let (tasks, parsed) = engine.scan_inner(&fx.reader, false).expect("rescan");
         assert_eq!(parsed, 1);
         assert!(tasks.iter().any(|t| t.text_raw == "alphA"));

@@ -68,3 +68,5 @@ pub mod study;
 pub mod line_buffer;
 pub mod link_index;
 // @anchor:engine:planner
+#[cfg(windows)]
+pub mod windows_shell;

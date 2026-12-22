@@ -185,7 +185,7 @@ export function ClipboardView() {
       <EmptyState
         icon={ClipboardList}
         title="Nothing copied yet"
-        description="Copy text, links, code, colors or images anywhere on your Mac — they show up here. Passwords and API keys are skipped automatically."
+        description="Copy text, links, code, colors or images anywhere on your computer — they show up here. Passwords and API keys are skipped automatically."
       />
     );
   } else {

@@ -18,6 +18,54 @@ fn invalid(msg: impl Into<String>) -> AetherError {
     AetherError::InvalidInput(msg.into())
 }
 
+/// [`std::fs::canonicalize`] without the `\\\\?\\` prefix Windows puts in front.
+/// That prefix makes a path unequal to the same path written normally, and
+/// no other program expects it. (The standard library adds it by itself
+/// where a path is too long without.)
+pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let real = std::fs::canonicalize(path)?;
+    if cfg!(windows) {
+        if let Some(plain) = real.to_str().and_then(without_verbatim) {
+            return Ok(PathBuf::from(plain));
+        }
+    }
+    Ok(real)
+}
+
+/// `\\\\?\\C:\\x` → `C:\\x`, `\\\\?\\UNC\\server\\share` → `\\\\server\\share`.
+fn without_verbatim(path: &str) -> Option<String> {
+    let rest = path.strip_prefix(r"\\?\")?;
+    if let Some(share) = rest.strip_prefix(r"UNC\") {
+        return Some(format!(r"\\{share}"));
+    }
+    let drive = rest.as_bytes();
+    (drive.len() > 1 && drive[0].is_ascii_alphabetic() && drive[1] == b':').then(|| rest.to_owned())
+}
+
+/// How a path looks to the webview, on every system: with `/` between its
+/// parts and without Windows' `\\\\?\\`. Windows takes such paths back as they
+/// are, so the rest of the app needs to know only one way to write them.
+pub trait UiPath {
+    fn ui(&self) -> String;
+}
+
+impl<T: AsRef<OsStr> + ?Sized> UiPath for T {
+    fn ui(&self) -> String {
+        let text = self.as_ref().to_string_lossy();
+        if cfg!(windows) {
+            ui_text(&text)
+        } else {
+            text.into_owned()
+        }
+    }
+}
+
+fn ui_text(path: &str) -> String {
+    without_verbatim(path)
+        .unwrap_or_else(|| path.to_owned())
+        .replace('\\', "/")
+}
+
 /// Canonicalize a path that may not exist yet: the deepest existing
 /// ancestor is canonicalized and the missing tail is re-appended. `.` and
 /// `..` in the missing tail are rejected (they would be resolved lexically
@@ -35,7 +83,7 @@ pub fn canonicalize_lenient(path: &Path) -> Result<PathBuf, AetherError> {
             return Err(invalid(format!("invalid path: {}", path.display())));
         }
     }
-    let mut out = std::fs::canonicalize(&existing)
+    let mut out = canonicalize(&existing)
         .map_err(|_| invalid(format!("path cannot be resolved: {}", path.display())))?;
     for part in tail.iter().rev() {
         if part == OsStr::new("..") || part == OsStr::new(".") {
@@ -69,7 +117,7 @@ pub fn resolve_within(root: &Path, path: &Path) -> Result<PathBuf, AetherError> 
 pub fn create_dir_all_within(root: &Path, dir: &Path) -> Result<PathBuf, AetherError> {
     resolve_within(root, dir)?;
     std::fs::create_dir_all(dir)?;
-    let canonical = std::fs::canonicalize(dir)?;
+    let canonical = canonicalize(dir)?;
     if !canonical.starts_with(root) {
         return Err(invalid(format!(
             "folder resolves outside the allowed folder: {}",
@@ -129,10 +177,31 @@ pub fn is_system_location(canonical: &Path) -> bool {
         "/sys",
         "/Library",
         "/Applications",
-        "C:\\Windows",
-        "C:\\Program Files",
     ];
+    if cfg!(windows) {
+        return is_windows_system(canonical);
+    }
     SYSTEM.iter().any(|s| canonical.starts_with(s))
+}
+
+/// Folders Windows keeps for itself at the top of a drive. Windows does not
+/// tell upper from lower case, so neither does this.
+fn is_windows_system(path: &Path) -> bool {
+    const SYSTEM: &[&str] = &[
+        "windows",
+        "program files",
+        "program files (x86)",
+        "programdata",
+        "$recycle.bin",
+        "system volume information",
+        "recovery",
+    ];
+    path.components()
+        .find_map(|c| match c {
+            Component::Normal(first) => Some(first.to_string_lossy().to_lowercase()),
+            _ => None,
+        })
+        .is_some_and(|first| SYSTEM.contains(&first.as_str()))
 }
 
 /// Validate a file destination the user picked (save dialog or typed
@@ -161,7 +230,7 @@ pub fn user_destination_file(input: &str) -> Result<PathBuf, AetherError> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid(format!("invalid destination: {trimmed}")))?;
-    let parent = std::fs::canonicalize(parent).map_err(|_| {
+    let parent = canonicalize(parent).map_err(|_| {
         invalid(format!(
             "destination folder does not exist: {}",
             parent.display()
@@ -202,8 +271,8 @@ pub fn user_source_file(input: &str, max_bytes: u64) -> Result<PathBuf, AetherEr
             "choose an absolute file path (got \"{trimmed}\")"
         )));
     }
-    let canonical = std::fs::canonicalize(path)
-        .map_err(|_| invalid(format!("file does not exist: {trimmed}")))?;
+    let canonical =
+        canonicalize(path).map_err(|_| invalid(format!("file does not exist: {trimmed}")))?;
     let meta = std::fs::metadata(&canonical)?;
     if !meta.is_file() {
         return Err(invalid(format!("not a file: {trimmed}")));
@@ -221,8 +290,39 @@ pub fn user_source_file(input: &str, max_bytes: u64) -> Result<PathBuf, AetherEr
 mod tests {
     use super::*;
 
+    #[test]
+    fn writes_windows_paths_the_common_way() {
+        for (from, to) in [
+            (r"\\?\C:\Users\Ada\note.md", "C:/Users/Ada/note.md"),
+            (r"C:\Users\Ada", "C:/Users/Ada"),
+            (r"\\?\UNC\nas\share\x", "//nas/share/x"),
+            (r"D:/mixed\x", "D:/mixed/x"),
+            ("note.md", "note.md"),
+        ] {
+            assert_eq!(ui_text(from), to);
+        }
+        assert_eq!(without_verbatim(r"\\?\Volume{1}\x"), None);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let real = canonicalize(dir.path()).expect("canonicalize");
+        assert!(!real.ui().contains('\\') && !real.ui().contains('?'));
+        assert_eq!(canonicalize(Path::new(&real.ui())).expect("again"), real);
+    }
+
     fn canonical(dir: &tempfile::TempDir) -> PathBuf {
-        std::fs::canonicalize(dir.path()).expect("canonicalize")
+        canonicalize(dir.path()).expect("canonicalize")
+    }
+
+    #[test]
+    fn knows_the_folders_of_windows() {
+        for (path, system) in [
+            ("/Windows/System32", true),
+            ("/PROGRAM FILES/Git", true),
+            ("/ProgramData", true),
+            ("/Users/Ada/Windows", false),
+            ("/dev", false),
+        ] {
+            assert_eq!(is_windows_system(Path::new(path)), system, "{path}");
+        }
     }
 
     #[test]
@@ -239,7 +339,8 @@ mod tests {
             (root.join("sub/new.md"), true),
             (root.join("sub/a/b/new.md"), true),
             (root.join("sub/../../etc/passwd"), false),
-            (root.join("sub/missing/../x.md"), false),
+            // Windows takes `..` away by name alone, so this is `sub/x.md`.
+            (root.join("sub/missing/../x.md"), cfg!(windows)),
             (PathBuf::from("/etc/passwd"), false),
             #[cfg(unix)]
             (root.join("escape/new.md"), false),
@@ -299,6 +400,7 @@ mod tests {
         assert!(!has_git_component(Path::new("/v/notes/git.md")));
     }
 
+    #[cfg(unix)]
     #[test]
     fn system_locations_are_refused() {
         assert!(is_system_location(Path::new("/")));

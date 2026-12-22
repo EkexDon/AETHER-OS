@@ -422,7 +422,7 @@ export function Terminal({ defaultCwd, run }: TerminalProps = {}) {
   }, []);
 
   const handleSessionSpawned = useCallback((clientId: string, session: TerminalSession) => {
-    const shellName = session.shell.split("/").pop() ?? session.shell;
+    const shellName = session.shell.split(/[\\/]/).pop()?.replace(/\.exe$/i, "") ?? session.shell;
     setTabs((prev) =>
       prev.map((t) =>
         t.clientId === clientId

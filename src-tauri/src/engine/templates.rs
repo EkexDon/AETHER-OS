@@ -5,6 +5,7 @@
 //! renderer here exists for daily notes, which are created in Rust. Both are
 //! checked against `src/lib/templates/__fixtures__`.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -132,7 +133,7 @@ fn read_template(root: &Path, rel: &str) -> Result<String, AetherError> {
     if !rel.to_lowercase().ends_with(".md") {
         return Err(invalid("a template must be a Markdown file"));
     }
-    let root = std::fs::canonicalize(root)?;
+    let root = crate::engine::fs_guard::canonicalize(root)?;
     let path = fs_guard::resolve_within(&root, &root.join(&rel))?;
     let meta =
         std::fs::metadata(&path).map_err(|_| invalid(format!("template not found: {rel}")))?;
@@ -252,10 +253,7 @@ pub fn daily_content(
 ) -> Option<String> {
     let template = read_settings(config_dir).daily_template?;
     let source = read_template(vault, &template).ok()?;
-    let title = Path::new(note_rel)
-        .file_stem()?
-        .to_string_lossy()
-        .into_owned();
+    let title = Path::new(note_rel).file_stem()?.ui();
     let now = day.and_time(chrono::Local::now().time());
     debug_assert_eq!(now.day(), day.day());
     let text = render(&source, &title, now);
@@ -307,7 +305,7 @@ impl TemplatesEngine {
             .vault
             .detect_vault_path()
             .ok_or_else(|| AetherError::Vault("no vault path configured".into()))?;
-        Ok(std::fs::canonicalize(vault)?)
+        Ok(crate::engine::fs_guard::canonicalize(vault)?)
     }
 
     /// Every template, sorted by name. An absent folder is an empty list.
@@ -397,7 +395,7 @@ fn collect(
         if out.len() >= MAX_TEMPLATES {
             return;
         }
-        let file_name = entry.file_name().to_string_lossy().into_owned();
+        let file_name = entry.file_name().ui();
         if file_name.starts_with('.') {
             continue;
         }

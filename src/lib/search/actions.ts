@@ -13,7 +13,7 @@ import type { SearchHit } from "../../types";
 import { browserOpen, copyClip, createNote, getVaultNotes, ideReadFile, launchApp, openProject, recordSearchRecent } from "../ipc";
 import { useIntelStore } from "../intelStore";
 import { useAetherStore } from "../store";
-import { isDirty, useIdeStore } from "../ideStore";
+import { useIdeStore } from "../ideStore";
 import { runCommand } from "../commands/registry";
 import { useShellStore } from "../../shell/shellStore";
 import { toast } from "../../ui/Toast";

@@ -1,6 +1,7 @@
 //! Projects beyond the local disk: clone, fetch, pull, push, GitHub, plus
 //! starting a new project and searching one.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Emitter, State};
@@ -32,7 +33,7 @@ fn work_tree(state: &State<'_, AppState>, path: &str) -> Result<PathBuf, AetherE
     let dir = GitRepo::open(&ws.resolve_existing(path)?)?
         .workdir()?
         .to_path_buf();
-    let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+    let dir = crate::engine::fs_guard::canonicalize(&dir).unwrap_or(dir);
     if !ws.roots().iter().any(|root| dir.starts_with(root)) {
         return Err(AetherError::InvalidInput(format!(
             "repository root is outside the allowed project directories: {}",
@@ -74,7 +75,7 @@ pub async fn cmd_git_clone(
     let target = git_remote::clone_target(&url, &parent)?;
     let jobs = state.git_jobs.clone();
     blocking(move || {
-        let folder = target.to_string_lossy().to_string();
+        let folder = target.ui();
         // git removes what it created when it is stopped or fails.
         jobs.run(
             &id,
@@ -185,7 +186,7 @@ pub async fn cmd_create_project(
 ) -> Result<String, AetherError> {
     let parent = workspace(&state).resolve_existing(&parent)?;
     let dir = projects::create_project(&parent, &name, &template)?;
-    Ok(dir.to_string_lossy().to_string())
+    Ok(dir.ui())
 }
 
 /// Search the text of a project.

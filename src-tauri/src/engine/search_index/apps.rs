@@ -1,10 +1,12 @@
-//! macOS application discovery for the launcher.
+//! Application discovery for the launcher and the Apps view. Windows lists its
+//! Start menu (`engine/windows_shell.rs`); what follows is for macOS.
 //!
 //! Scans the standard application folders for `.app` bundles (one level of
 //! sub-folders deep, e.g. `/Applications/Utilities`), reads each bundle's
 //! `Contents/Info.plist` (XML or binary) and names the app after
 //! `CFBundleDisplayName` → `CFBundleName` → the bundle's file stem.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -17,7 +19,7 @@ use crate::engine::error::AetherError;
 pub struct AppEntry {
     /// Display name.
     pub name: String,
-    /// Absolute path of the `.app` bundle.
+    /// Absolute path of the `.app` bundle, `shell:AppsFolder\…` on Windows.
     pub path: String,
     /// `CFBundleIdentifier`, when the bundle declares one.
     pub bundle_id: Option<String>,
@@ -37,6 +39,9 @@ struct InfoPlist {
 /// `/Applications`, `~/Applications`, `/System/Applications` (+ their
 /// `Utilities` sub-folders via the one-level descent in [`discover_apps`]).
 pub fn default_app_roots() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return vec![PathBuf::from("shell:AppsFolder")];
+    }
     let mut roots = vec![PathBuf::from("/Applications")];
     if let Some(home) = std::env::var_os("HOME") {
         roots.push(PathBuf::from(home).join("Applications"));
@@ -64,7 +69,7 @@ fn is_app_bundle(path: &Path) -> bool {
 }
 
 fn read_app(path: &Path) -> Option<AppEntry> {
-    let stem = path.file_stem()?.to_string_lossy().to_string();
+    let stem = path.file_stem()?.ui();
     if stem.is_empty() {
         return None;
     }
@@ -75,7 +80,7 @@ fn read_app(path: &Path) -> Option<AppEntry> {
     };
     Some(AppEntry {
         name,
-        path: path.to_string_lossy().to_string(),
+        path: path.ui(),
         bundle_id,
     })
 }
@@ -90,10 +95,15 @@ fn is_hidden(path: &Path) -> bool {
 /// de-duplicated by canonical path and sorted by name (case-insensitive).
 /// Missing or unreadable roots are skipped.
 pub fn discover_apps(roots: &[PathBuf]) -> Vec<AppEntry> {
+    #[cfg(windows)]
+    if roots == default_app_roots() {
+        return crate::engine::windows_shell::installed_apps();
+    }
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut apps = Vec::new();
     let mut consider = |path: &Path, apps: &mut Vec<AppEntry>| {
-        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let canonical =
+            crate::engine::fs_guard::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if !seen.insert(canonical) {
             return;
         }
@@ -139,7 +149,7 @@ pub fn resolve_app_path(path: &str, roots: &[PathBuf]) -> Result<PathBuf, Aether
     if trimmed.is_empty() {
         return Err(AetherError::InvalidInput("app path is required".to_owned()));
     }
-    let canonical = std::fs::canonicalize(trimmed)
+    let canonical = crate::engine::fs_guard::canonicalize(trimmed)
         .map_err(|_| AetherError::InvalidInput(format!("application not found: {trimmed}")))?;
     if !is_app_bundle(&canonical) {
         return Err(AetherError::InvalidInput(format!(
@@ -147,7 +157,7 @@ pub fn resolve_app_path(path: &str, roots: &[PathBuf]) -> Result<PathBuf, Aether
         )));
     }
     let allowed = roots.iter().any(|root| {
-        std::fs::canonicalize(root)
+        crate::engine::fs_guard::canonicalize(root)
             .map(|r| canonical.starts_with(&r))
             .unwrap_or(false)
     });

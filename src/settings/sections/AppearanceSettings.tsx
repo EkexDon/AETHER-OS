@@ -15,7 +15,7 @@ export function AppearanceSettings() {
       <SettingsGroup>
         <SettingsRow
           label="Theme"
-          hint="System follows your macOS appearance."
+          hint="System follows the light or dark look of your computer."
           control={
             <SegmentedControl<ThemePreference>
               aria-label="Theme"

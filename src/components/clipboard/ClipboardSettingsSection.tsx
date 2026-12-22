@@ -70,7 +70,7 @@ export function ClipboardSettingsSection() {
   return (
     <SettingsPage
       title="Clipboard"
-      description="Everything you copy on this Mac — text, links, code, colors and images — searchable in one place. The history never leaves this machine."
+      description="Everything you copy on this computer — text, links, code, colors and images — searchable in one place. The history never leaves this machine."
     >
       <SettingsGroup title="Capture">
         <SettingsRow
@@ -152,7 +152,7 @@ export function ClipboardSettingsSection() {
           hint={
             stats
               ? `${stats.total.toLocaleString("en-US")} clips · ${stats.pinned} pinned · ${formatBytes(stats.bytes)} on disk`
-              : "Delete every clip from this Mac."
+              : "Delete every clip from this computer."
           }
           control={
             <Button variant="danger" size="sm" iconLeft={<Trash2 size={14} />} disabled={!stats || stats.total === 0} onClick={() => setClearOpen(true)}>

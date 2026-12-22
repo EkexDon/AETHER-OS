@@ -3,7 +3,7 @@
  * sections: connect a vault (and refresh everything that depends on it),
  * pick a folder with the native dialog, re-check provider health.
  */
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../dialog";
 import type { SystemHealth } from "../../types";
 import {
   getHealth,

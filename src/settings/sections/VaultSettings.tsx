@@ -16,6 +16,7 @@ import { canPickFolder, connectVault, folderName, pickFolder } from "../../lib/o
 import { Badge, Button, EmptyState, Input, Spinner, useToast } from "../../ui";
 import { previewDailyName } from "../../lib/home/daily";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
+import { fileManagerName } from "../../lib/paths";
 
 const KIND_LABEL: Record<VaultInfo["kind"], string> = { nopes: "NoPes", obsidian: "Obsidian", plain: "Markdown" };
 
@@ -204,7 +205,7 @@ export function VaultSettings() {
           }
         />
         <SettingsRow
-          label="Show in Finder"
+          label={`Show in ${fileManagerName()}`}
           hint={vaultPath ? folderName(vaultPath) : "Choose a notes folder first."}
           control={
             <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void reveal()}>

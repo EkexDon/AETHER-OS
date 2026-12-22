@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
@@ -52,12 +53,12 @@ impl BrowserManager {
 
         for path in &candidates {
             if path.is_file() {
-                return Some(path.to_string_lossy().into_owned());
+                return Some(path.ui());
             }
         }
 
         // Anywhere on PATH (Flatpak / Nix / custom installs).
-        crate::engine::lsp::find_in_path("librewolf").map(|p| p.to_string_lossy().into_owned())
+        crate::engine::lsp::find_in_path("librewolf").map(|p| p.ui())
     }
 
     pub fn info(&self) -> BrowserInfo {

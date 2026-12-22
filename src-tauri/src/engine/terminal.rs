@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -25,8 +26,7 @@ struct SessionHandle {
     shell: String,
     cwd: String,
     alive: Arc<std::sync::atomic::AtomicBool>,
-    /// To tell the shell from what runs in it; only `busy` on Unix asks.
-    #[cfg_attr(not(unix), allow(dead_code))]
+    /// To tell the shell from what runs in it.
     shell_pid: Option<u32>,
 }
 
@@ -37,9 +37,10 @@ impl SessionHandle {
         front.is_some_and(|front| self.shell_pid.is_some_and(|shell| front as u32 != shell))
     }
 
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     fn busy(&self) -> bool {
-        false
+        self.shell_pid
+            .is_some_and(crate::engine::windows_shell::runs_something)
     }
 }
 
@@ -67,7 +68,7 @@ impl TerminalManager {
         crate::engine::shell_env::home_dir()
             .filter(|home| home.is_dir())
             .or_else(|| std::env::current_dir().ok())
-            .map(|dir| dir.to_string_lossy().to_string())
+            .map(|dir| dir.ui())
             .unwrap_or_else(|| "/".to_string())
     }
 
@@ -101,6 +102,10 @@ impl TerminalManager {
 
         let mut cmd = CommandBuilder::new(&shell);
         cmd.cwd(&cwd);
+        if crate::engine::shell_env::is_powershell(&shell) {
+            // No copyright notice and advertisement in every new terminal.
+            cmd.arg("-NoLogo");
+        }
 
         if cfg!(target_os = "windows") {
             cmd.env("TERM", "xterm-256color");
@@ -306,13 +311,21 @@ mod tests {
 
     /// A GUI launch has `/` as working directory; new tabs must still open
     /// in the home folder, with a shell that exists on this machine.
+    /// PowerShell takes a while to start.
+    const PATIENCE: Duration = Duration::from_secs(if cfg!(windows) { 40 } else { 5 });
+
+    /// What the window sends when a person types `line` and presses Enter.
+    /// The console of Windows first asks where the cursor is and waits for
+    /// the answer, which xterm.js gives by itself.
+    fn typed(line: &str) -> String {
+        let cursor = if cfg!(windows) { "\x1b[1;1R" } else { "" };
+        format!("{cursor}{line}\r")
+    }
+
     #[test]
     fn defaults_are_the_home_folder_and_an_existing_shell() {
         if let Some(home) = crate::engine::shell_env::home_dir().filter(|h| h.is_dir()) {
-            assert_eq!(
-                TerminalManager::default_cwd(),
-                home.to_string_lossy().to_string()
-            );
+            assert_eq!(TerminalManager::default_cwd(), home.ui());
         }
         let shell = TerminalManager::default_shell();
         if cfg!(unix) {
@@ -335,11 +348,11 @@ mod tests {
         assert!(session.alive);
 
         manager
-            .write(&session.id, "echo aether_test_42\n")
+            .write(&session.id, &typed("echo aether_test_42"))
             .expect("write should succeed");
 
         let mut combined = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
                 combined.extend_from_slice(&chunk);
@@ -365,6 +378,8 @@ mod tests {
     /// can render as text) arrives unmodified instead of being mangled into
     /// replacement characters. This is what used to produce rows of "tofu"
     /// glyphs for the user.
+    // The console of Windows draws the text anew, so bytes never pass as they are.
+    #[cfg(unix)]
     #[test]
     fn output_is_byte_exact_for_binary() {
         let manager = TerminalManager::new();
@@ -383,7 +398,7 @@ mod tests {
             .expect("write should succeed");
 
         let mut combined = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
                 combined.extend_from_slice(&chunk);
@@ -483,13 +498,17 @@ mod tests {
         manager
             .write(
                 &session.id,
-                "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'\n",
+                &typed(if cfg!(windows) {
+                    "echo ('MARKER_START' + [char]0x2714 + [char]0x2192 + [char]::ConvertFromUtf32(0x1F680) + 'MARKER_END')"
+                } else {
+                    "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'"
+                }),
             )
             .expect("write should succeed");
 
         let expected = "MARKER_START\u{2714}\u{2192}\u{1F680}MARKER_END";
         let mut combined: Vec<u8> = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if combined
                 .windows(expected.len())
@@ -538,15 +557,15 @@ mod tests {
             .expect("spawn b should succeed");
 
         manager
-            .write(&session_a.id, "echo AAA_MARKER\n")
+            .write(&session_a.id, &typed("echo AAA_MARKER"))
             .expect("write a should succeed");
         manager
-            .write(&session_b.id, "echo BBB_MARKER\n")
+            .write(&session_b.id, &typed("echo BBB_MARKER"))
             .expect("write b should succeed");
 
         let mut combined_a: Vec<u8> = Vec::new();
         let mut combined_b: Vec<u8> = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if combined_a.windows(10).any(|w| w == b"AAA_MARKER")
                 && combined_b.windows(10).any(|w| w == b"BBB_MARKER")

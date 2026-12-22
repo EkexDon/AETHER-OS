@@ -145,7 +145,7 @@ jobs:
   # branches (PATHEXT lookup, rundll32/explorer hand-offs, console flags)
   # compiling and warning-free on every push.
   windows-check:
-    name: Windows (check · clippy)
+    name: Windows (check · clippy · test)
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -180,3 +180,12 @@ jobs:
       - name: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
         run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      # Reads the Start menu, icons, volume and Wi-Fi of a real Windows.
+      - name: cargo test (Windows itself)
+        working-directory: src-tauri
+        run: cargo test --lib windows_shell -- --ignored --nocapture

@@ -978,6 +978,7 @@ impl SearchIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::fs_guard::UiPath as _;
     use crate::engine::memory_store::ChatMessageRecord;
 
     struct Fixture {
@@ -1035,7 +1036,7 @@ mod tests {
 
     fn sources(f: &Fixture) -> IndexSources<'_> {
         IndexSources {
-            vault: Some((&f.reader, f.vault.to_string_lossy().to_string())),
+            vault: Some((&f.reader, f.vault.ui())),
             project_dirs: vec![f.root.join("code")],
             memory: &f.memory,
             calendar: &f.calendar,
@@ -1059,7 +1060,7 @@ mod tests {
     }
 
     fn vault_root(f: &Fixture) -> String {
-        f.vault.to_string_lossy().to_string()
+        f.vault.ui()
     }
 
     #[test]
@@ -1166,8 +1167,8 @@ mod tests {
         f.index
             .sync_vault(&f.reader, &vault_root(&f), false)
             .expect("sync");
-        let rust_path = f.vault.join("Rust.md").to_string_lossy().to_string();
-        let garden_path = f.vault.join("Garden.md").to_string_lossy().to_string();
+        let rust_path = f.vault.join("Rust.md").ui();
+        let garden_path = f.vault.join("Garden.md").ui();
         let hits = f
             .index
             .query(&SearchRequest {
@@ -1249,7 +1250,7 @@ mod tests {
                 Some("Open settings".into()),
             )
             .expect("cmd");
-        let garden = format!("note:{}", f.vault.join("Garden.md").display());
+        let garden = format!("note:{}", f.vault.join("Garden.md").ui());
         f.index.record_recent(&garden, "note", None).expect("note");
         f.index
             .record_recent("note:/gone.md", "note", None)
@@ -1447,10 +1448,7 @@ mod tests {
     fn missing_vault_reports_an_error_for_notes_only() {
         let f = fixture();
         let mut src = sources(&f);
-        src.vault = Some((
-            &f.reader,
-            f.root.join("no-such-vault").to_string_lossy().to_string(),
-        ));
+        src.vault = Some((&f.reader, f.root.join("no-such-vault").ui()));
         let report = f.index.reindex(
             &src,
             &[SearchKind::Note, SearchKind::Memory],

@@ -1,5 +1,6 @@
 //! The file manager (`engine/file_manager.rs`).
 
+use crate::engine::fs_guard::UiPath as _;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, State};
@@ -193,7 +194,7 @@ pub async fn cmd_fm_allow_media(
     app.asset_protocol_scope()
         .allow_file(&path)
         .map_err(|e| AetherError::Message(format!("The file cannot be shown: {e}")))?;
-    Ok(path.to_string_lossy().to_string())
+    Ok(path.ui())
 }
 
 /// Open a file with its usual app.

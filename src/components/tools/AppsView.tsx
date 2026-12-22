@@ -56,7 +56,7 @@ export function AppsView() {
         ) : !apps ? (
           <Spinner size={18} label="Looking for your apps" />
         ) : shown.length === 0 ? (
-          <EmptyState title={query ? `No app named “${query}”` : "No apps found"} description={query ? undefined : "Starting apps works on a Mac so far."} />
+          <EmptyState title={query ? `No app named “${query}”` : "No apps found"} description={query ? undefined : "Starting apps works on Mac and Windows so far."} />
         ) : (
           <div className="apps-grid">
             {shown.map((app) => (

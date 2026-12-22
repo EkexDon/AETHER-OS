@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::fs;
 use std::path::PathBuf;
 
@@ -17,7 +18,7 @@ impl Fixture {
     fn new(files: &[(&str, &str)]) -> Self {
         let config = tempfile::tempdir().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(dir.path()).unwrap();
+        let root = crate::engine::fs_guard::canonicalize(dir.path()).unwrap();
         let vault = VaultReader::new(config.path()).unwrap();
         vault.set_vault_path(root.to_str().unwrap()).unwrap();
         let f = Self {
@@ -55,7 +56,7 @@ impl Fixture {
     }
 
     fn abs(&self, rel: &str) -> String {
-        self.root.join(rel).to_string_lossy().into_owned()
+        self.root.join(rel).ui()
     }
 }
 

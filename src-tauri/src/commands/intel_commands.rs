@@ -7,6 +7,7 @@
 //! actions routed through other commands are recorded by the frontend via
 //! `cmd_intel_audit_record` right after they ran.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -45,7 +46,7 @@ fn vault_root(state: &AppState) -> Result<PathBuf, AetherError> {
         .vault
         .detect_vault_path()
         .ok_or_else(|| AetherError::Vault("No vault path configured.".to_owned()))?;
-    std::fs::canonicalize(&path)
+    crate::engine::fs_guard::canonicalize(&path)
         .map_err(|e| AetherError::Vault(format!("vault path is not accessible: {e}")))
 }
 
@@ -249,7 +250,10 @@ fn semantic_suggestions(
             if !path.is_file() {
                 return false;
             }
-            match (exclude_canonical, std::fs::canonicalize(path)) {
+            match (
+                exclude_canonical,
+                crate::engine::fs_guard::canonicalize(path),
+            ) {
                 (Some(ex), Ok(canonical)) => canonical != ex,
                 _ => true,
             }
@@ -258,7 +262,7 @@ fn semantic_suggestions(
         .map(|m| {
             let name = Path::new(&m.id)
                 .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
+                .map(|s| s.ui())
                 .unwrap_or_else(|| m.id.clone());
             let score = (m.score.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
             Suggestion {
@@ -293,7 +297,7 @@ pub async fn cmd_intel_suggest_related(
         .as_deref()
         .map(str::trim)
         .filter(|p| !p.is_empty());
-    let exclude_canonical = exclude.and_then(|p| std::fs::canonicalize(p).ok());
+    let exclude_canonical = exclude.and_then(|p| crate::engine::fs_guard::canonicalize(p).ok());
 
     if state.vectors.dimension().is_some() {
         if let Ok(embedding) = state
@@ -416,7 +420,7 @@ fn add_tag(state: &AppState, path: &str, tag: &str) -> Result<AddTagResult, Aeth
     let root = vault_root(state)?;
     let notes = vault_notes(state)?;
     let note = approvals::resolve_existing_note(&root, path, &notes)?;
-    let note_str = note.to_string_lossy().into_owned();
+    let note_str = note.ui();
     let content = std::fs::read_to_string(&note)?;
     let (updated, changed) = suggestions::add_tag_to_content(&content, &tag)?;
     if changed {
@@ -504,8 +508,7 @@ fn delete_note(state: &AppState, path: &str) -> Result<TrashedNote, AetherError>
         trash_path: root
             .join(approvals::TRASH_DIR)
             .join(trashed.trash_name)
-            .to_string_lossy()
-            .into_owned(),
+            .ui(),
     })
 }
 
@@ -708,7 +711,7 @@ fn toggle_vault_task(
     let note = approvals::resolve_existing_note(&root, note_path, &notes)?;
     let content = std::fs::read_to_string(&note)?;
     let (updated, checked, text) = approvals::toggle_task_line(&content, line)?;
-    let path = note.to_string_lossy().into_owned();
+    let path = note.ui();
     state.vault.write_note(&path, &updated)?;
     Ok(ToggledTask {
         path,
@@ -750,7 +753,7 @@ fn fill_preview(
             let ws = workspace(state);
             let vault = vault_root(state).ok();
             let dir = shell_exec::resolve_cwd(ws.roots(), vault.as_deref(), cwd.as_deref())?;
-            preview.target = Some(dir.to_string_lossy().into_owned());
+            preview.target = Some(dir.ui());
             preview.details.push(format!(
                 "Runs in a login shell (sh -lc), stops after {} s",
                 state.intel.settings().command_timeout_secs
@@ -759,7 +762,7 @@ fn fill_preview(
         AgentAction::DeleteNote { path } => {
             let root = vault_root(state)?;
             let note = approvals::resolve_existing_note(&root, path, &vault_notes(state)?)?;
-            preview.target = Some(note.to_string_lossy().into_owned());
+            preview.target = Some(note.ui());
             preview.details.push(format!(
                 "Moves the note to {}/{} — restore it by moving it back",
                 root.display(),
@@ -769,7 +772,7 @@ fn fill_preview(
         AgentAction::MoveNote { from, to } => {
             let root = vault_root(state)?;
             let source = approvals::resolve_existing_note(&root, from, &vault_notes(state)?)?;
-            preview.target = Some(source.to_string_lossy().into_owned());
+            preview.target = Some(source.ui());
             let target = approvals::resolve_move_target(&root, &source, to)?;
             preview
                 .details
@@ -780,7 +783,7 @@ fn fill_preview(
         }
         AgentAction::GitCommit { project_path, .. } => {
             let repo = open_repo(state, project_path)?;
-            preview.target = Some(repo.workdir()?.to_string_lossy().into_owned());
+            preview.target = Some(repo.workdir()?.ui());
             let (files, staged_all, branch) = approvals::commit_candidates(&repo)?;
             preview.details.push(format!(
                 "Branch {branch}: {} file(s){}",
@@ -803,7 +806,7 @@ fn fill_preview(
         AgentAction::ToggleVaultTask { note_path, line } => {
             let root = vault_root(state)?;
             let note = approvals::resolve_existing_note(&root, note_path, &vault_notes(state)?)?;
-            preview.target = Some(note.to_string_lossy().into_owned());
+            preview.target = Some(note.ui());
             let content = std::fs::read_to_string(&note)?;
             match approvals::task_line_text(&content, *line) {
                 Some((checked, text)) => preview.details.push(format!(

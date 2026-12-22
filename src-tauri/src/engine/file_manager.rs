@@ -5,6 +5,7 @@
 //! folders of the home folder, the system's `Library` / `AppData`, or
 //! AETHER's own data. Deleting always means the system trash.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -15,6 +16,7 @@ use walkdir::WalkDir;
 
 use crate::engine::error::AetherError;
 use crate::engine::fs_guard;
+use crate::engine::shell_env::user_folder;
 
 /// Entries of one folder that are listed.
 const MAX_ENTRIES: usize = 5000;
@@ -175,6 +177,10 @@ impl FileManager {
     /// Hidden folders of the home folder and the system's own ones in it:
     /// keys, passwords and app data live there.
     fn is_private(&self, path: &Path) -> bool {
+        // The system's own folders on the drives of Windows.
+        if cfg!(windows) && path.parent().is_some() && fs_guard::is_system_location(path) {
+            return true;
+        }
         if path.starts_with(&self.data_dir) {
             return true;
         }
@@ -194,6 +200,12 @@ impl FileManager {
         }
     }
 
+    #[cfg(windows)]
+    fn volumes(&self) -> Vec<PathBuf> {
+        crate::engine::windows_shell::drives()
+    }
+
+    #[cfg(not(windows))]
     fn volumes(&self) -> Vec<PathBuf> {
         let roots: &[&str] = if cfg!(target_os = "macos") {
             &["/Volumes"]
@@ -205,7 +217,10 @@ impl FileManager {
             .filter_map(|r| std::fs::read_dir(r).ok())
             .flat_map(|dir| dir.filter_map(|e| e.ok()).map(|e| e.path()))
             // The system volume shows up here as a link to `/`.
-            .filter(|p| p.is_dir() && std::fs::canonicalize(p).is_ok_and(|c| c.parent().is_some()))
+            .filter(|p| {
+                p.is_dir()
+                    && crate::engine::fs_guard::canonicalize(p).is_ok_and(|c| c.parent().is_some())
+            })
             .collect()
     }
 
@@ -218,7 +233,7 @@ impl FileManager {
         if !path.is_absolute() {
             return Err(AetherError::InvalidInput("not an absolute path".into()));
         }
-        let Ok(real) = std::fs::canonicalize(path) else {
+        let Ok(real) = crate::engine::fs_guard::canonicalize(path) else {
             return say(format!(
                 "“{}” is not there any more.",
                 file_name(path).unwrap_or_default()
@@ -277,7 +292,7 @@ impl FileManager {
     pub fn places(&self) -> Vec<Place> {
         let place = |name: &str, path: PathBuf, icon: &str| Place {
             name: name.to_owned(),
-            path: path.to_string_lossy().to_string(),
+            path: path.ui(),
             icon: icon.to_owned(),
         };
         let mut places = vec![place("Home", self.home.clone(), "home")];
@@ -287,10 +302,16 @@ impl FileManager {
             ("Downloads", "downloads"),
             ("Pictures", "pictures"),
             ("Music", "music"),
-            ("Movies", "movies"),
-            ("Videos", "movies"),
+            (
+                if cfg!(target_os = "macos") {
+                    "Movies"
+                } else {
+                    "Videos"
+                },
+                "movies",
+            ),
         ] {
-            let path = self.home.join(name);
+            let path = user_folder(&self.home, name);
             if path.is_dir() {
                 places.push(place(name, path, icon));
             }
@@ -312,22 +333,18 @@ impl FileManager {
             }
         }
         for path in self.volumes() {
-            places.push(place(
-                &file_name(&path).unwrap_or_default(),
-                path.clone(),
-                "volume",
-            ));
+            places.push(place(&volume_name(&path), path.clone(), "volume"));
         }
         places
     }
 
     /// Add a folder outside the home folder to the sidebar.
     pub fn add_place(&self, path: &str) -> Result<(), AetherError> {
-        let real = std::fs::canonicalize(path)?;
+        let real = crate::engine::fs_guard::canonicalize(path)?;
         if !real.is_dir() || fs_guard::is_system_location(&real) || self.is_private(&real) {
             return say("This folder cannot be added.");
         }
-        let path = real.to_string_lossy().to_string();
+        let path = real.ui();
         self.change(|s| {
             if !s.places.contains(&path) {
                 s.places.push(path);
@@ -357,10 +374,11 @@ impl FileManager {
                 break;
             }
             let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
+            let name = entry.file_name().ui();
             if (!hidden && name.starts_with('.'))
                 || name == ".DS_Store"
                 || name == "Icon\r"
+                || (!hidden && is_marked_hidden(&entry))
                 || self.is_private(&path)
             {
                 continue;
@@ -376,7 +394,7 @@ impl FileManager {
         });
         Ok(Listing {
             trail: self.trail(&dir),
-            path: dir.to_string_lossy().to_string(),
+            path: dir.ui(),
             entries,
             truncated,
         })
@@ -401,8 +419,8 @@ impl FileManager {
         {
             path.push(part);
             trail.push(Place {
-                name: part.as_os_str().to_string_lossy().to_string(),
-                path: path.to_string_lossy().to_string(),
+                name: part.as_os_str().ui(),
+                path: path.ui(),
                 icon: "folder".into(),
             });
         }
@@ -415,14 +433,14 @@ impl FileManager {
             return say(format!("“{}” is already there.", name.trim()));
         }
         std::fs::create_dir(&target)?;
-        Ok(target.to_string_lossy().to_string())
+        Ok(target.ui())
     }
 
     /// A new, empty file. Nothing that is already there is touched.
     pub fn create_file(&self, parent: &str, name: &str) -> Result<String, AetherError> {
         let target = self.folder(parent)?.join(valid_name(name)?);
         match std::fs::File::create_new(&target) {
-            Ok(_) => Ok(target.to_string_lossy().to_string()),
+            Ok(_) => Ok(target.ui()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 say(format!("“{}” is already there.", name.trim()))
             }
@@ -449,7 +467,7 @@ impl FileManager {
         self.write_zip(file, &items).inspect_err(|_| {
             let _ = std::fs::remove_file(&target);
         })?;
-        Ok(target.to_string_lossy().to_string())
+        Ok(target.ui())
     }
 
     fn write_zip(&self, file: std::fs::File, items: &[PathBuf]) -> Result<(), AetherError> {
@@ -489,7 +507,7 @@ impl FileManager {
             return say(format!("“{}” is already there.", name.trim()));
         }
         std::fs::rename(&item, &target)?;
-        Ok(target.to_string_lossy().to_string())
+        Ok(target.ui())
     }
 
     /// Move items into a folder. Nothing there is replaced: an item whose
@@ -522,7 +540,7 @@ impl FileManager {
                 })?;
                 remove(&item)?;
             }
-            moved.push(target.to_string_lossy().to_string());
+            moved.push(target.ui());
         }
         Ok(moved)
     }
@@ -541,7 +559,7 @@ impl FileManager {
             copy_all(&item, &target).inspect_err(|_| {
                 let _ = remove(&target);
             })?;
-            copies.push(target.to_string_lossy().to_string());
+            copies.push(target.ui());
         }
         Ok(copies)
     }
@@ -722,11 +740,11 @@ impl FileManager {
 }
 
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    crate::engine::fs_guard::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn file_name(path: &Path) -> Option<String> {
-    path.file_name().map(|n| n.to_string_lossy().to_string())
+    path.file_name().map(|n| n.ui())
 }
 
 fn is_bundle(name: &str) -> bool {
@@ -753,6 +771,31 @@ fn is_executable(_path: &Path) -> bool {
     false
 }
 
+/// What a drive is called in the sidebar.
+fn volume_name(path: &Path) -> String {
+    #[cfg(windows)]
+    return crate::engine::windows_shell::drive_name(path);
+    #[cfg(not(windows))]
+    file_name(path).unwrap_or_default()
+}
+
+/// Windows hides files by a mark of their own, not by a dot in front.
+fn is_marked_hidden(entry: &std::fs::DirEntry) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
+        entry
+            .metadata()
+            .is_ok_and(|m| m.file_attributes() & HIDDEN_OR_SYSTEM != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = entry;
+        false
+    }
+}
+
 fn describe(path: &Path) -> Option<FileEntry> {
     let meta = std::fs::metadata(path)
         .or_else(|_| path.symlink_metadata())
@@ -771,7 +814,7 @@ fn describe(path: &Path) -> Option<FileEntry> {
             .ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs() as i64),
-        path: path.to_string_lossy().to_string(),
+        path: path.ui(),
         name,
     })
 }
@@ -907,7 +950,7 @@ mod tests {
 
     impl Desk {
         fn at(&self, path: &str) -> String {
-            self.home.join(path).to_string_lossy().to_string()
+            self.home.join(path).ui()
         }
         fn names(&self, path: &str) -> Vec<String> {
             let listing = self.files.list(&self.at(path), false).expect("list");
@@ -919,7 +962,7 @@ mod tests {
     fn a_new_file_and_a_zip_never_replace_anything() {
         let d = desk();
         let docs = d.home.join("Documents");
-        let dir = docs.to_string_lossy().to_string();
+        let dir = docs.ui();
         let made = d.files.create_file(&dir, "main.py").expect("create");
         assert_eq!(std::fs::read(&made).expect("read"), b"");
         assert!(d.files.create_file(&dir, "note.md").is_err());
@@ -928,7 +971,7 @@ mod tests {
             b"content"
         );
 
-        let uni = docs.join("Uni").to_string_lossy().to_string();
+        let uni = docs.join("Uni").ui();
         let first = d.files.compress(std::slice::from_ref(&uni)).expect("zip");
         let second = d
             .files
@@ -994,7 +1037,9 @@ mod tests {
         assert_eq!(trail, vec!["Documents", "Uni"]);
         assert_eq!(listing.entries[0].kind, FileKind::Pdf);
         assert_eq!(listing.entries[0].size, 7);
-        let names: Vec<_> = d.files.places().into_iter().map(|p| p.name).collect();
+        // Besides whatever drives this computer has.
+        let places = d.files.places().into_iter().filter(|p| p.icon != "volume");
+        let names: Vec<_> = places.map(|p| p.name).collect();
         assert_eq!(names, vec!["Home", "Documents", "Downloads", "Pictures"]);
     }
 
@@ -1120,14 +1165,19 @@ mod tests {
         let d = desk();
         let extra = tempfile::tempdir().expect("extra");
         write(&extra.path().join("a.txt"), "x");
-        let path = canonical(extra.path()).to_string_lossy().to_string();
-        assert!(d.files.list(&path, false).is_err());
+        let path = canonical(extra.path()).ui();
+        // On Windows every drive is there from the start.
+        let reachable = cfg!(windows);
+        assert_eq!(d.files.list(&path, false).is_ok(), reachable);
         d.files.add_place(&path).expect("add");
         assert_eq!(d.files.list(&path, false).expect("list").entries.len(), 1);
         assert!(d.files.trashable(std::slice::from_ref(&path)).is_err());
         d.files.remove_place(&path).expect("remove");
-        assert!(d.files.list(&path, false).is_err());
-        assert!(d.files.add_place("/usr").is_err());
+        assert_eq!(d.files.list(&path, false).is_ok(), reachable);
+        assert!(d
+            .files
+            .add_place(if cfg!(windows) { "C:/Windows" } else { "/usr" })
+            .is_err());
         assert!(d.files.add_place(&d.at(".ssh")).is_err());
     }
 }

@@ -352,22 +352,23 @@ impl Diagnostics {
 /// desktop's default handler via `xdg-open`). Does not wait for the
 /// file manager to exit.
 pub fn open_in_file_manager(path: &Path) -> Result<(), AetherError> {
-    #[cfg(target_os = "macos")]
-    let program = "open";
-    #[cfg(target_os = "windows")]
-    let program = "explorer";
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let program = "xdg-open";
-
-    std::process::Command::new(program)
-        .arg(path)
-        .spawn()
-        .map_err(|e| {
-            AetherError::Io(std::io::Error::other(format!(
-                "failed to run {program}: {e}"
-            )))
-        })?;
-    Ok(())
+    #[cfg(windows)]
+    let (program, started) = ("explorer", crate::engine::desktop::explorer(path, false));
+    #[cfg(not(windows))]
+    let (program, started) = {
+        let program = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let started = std::process::Command::new(program).arg(path).spawn();
+        (program, started.map(|_| ()))
+    };
+    started.map_err(|e| {
+        AetherError::Io(std::io::Error::other(format!(
+            "failed to run {program}: {e}"
+        )))
+    })
 }
 
 fn describe_os() -> String {

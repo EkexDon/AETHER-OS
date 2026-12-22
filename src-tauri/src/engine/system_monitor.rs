@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -130,8 +131,8 @@ impl SystemMonitor {
             .list()
             .iter()
             .map(|d| DiskInfo {
-                name: d.name().to_string_lossy().to_string(),
-                mount_point: d.mount_point().to_string_lossy().to_string(),
+                name: d.name().ui(),
+                mount_point: d.mount_point().ui(),
                 total: d.total_space(),
                 used: d.total_space() - d.available_space(),
                 available: d.available_space(),
@@ -206,7 +207,7 @@ impl SystemMonitor {
             .filter(|(_, p)| p.thread_kind().is_none())
             .map(|(pid, p)| ProcessInfo {
                 pid: pid.as_u32(),
-                name: p.name().to_string_lossy().to_string(),
+                name: p.name().ui(),
                 cpu_usage: p.cpu_usage(),
                 memory: p.memory(),
             })

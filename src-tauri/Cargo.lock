@@ -54,6 +54,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "chrono",
+ "dirs",
  "futures-util",
  "git2",
  "gtk",
@@ -65,6 +66,7 @@ dependencies = [
  "notify",
  "notify-debouncer-mini",
  "plist",
+ "png 0.18.1",
  "portable-pty",
  "pulldown-cmark",
  "pulldown-latex",
@@ -90,6 +92,7 @@ dependencies = [
  "url",
  "uuid 1.26.1",
  "walkdir",
+ "windows 0.61.3",
  "zeroize",
  "zip",
 ]

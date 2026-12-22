@@ -26,6 +26,7 @@
 //! The vault path can change at runtime: every operation resolves it anew and
 //! the cached repository handle is reopened when the root differs.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -610,7 +611,7 @@ impl NoteHistory {
     /// disconnected). Runs on the watcher thread only.
     fn reconcile_watch(&self, active: &mut Option<ActiveWatch>, tx: &Sender<WatchMsg>) {
         let desired = if self.is_enabled() {
-            (self.vault_path)().and_then(|raw| std::fs::canonicalize(raw).ok())
+            (self.vault_path)().and_then(|raw| crate::engine::fs_guard::canonicalize(raw).ok())
         } else {
             None
         };
@@ -777,7 +778,7 @@ fn short(oid: &Oid) -> String {
 }
 
 fn canonical_root(vault_path: &str) -> Result<PathBuf, AetherError> {
-    let root = std::fs::canonicalize(vault_path).map_err(|e| {
+    let root = crate::engine::fs_guard::canonicalize(vault_path).map_err(|e| {
         AetherError::Vault(format!("vault path is not accessible: {vault_path}: {e}"))
     })?;
     if !root.is_dir() {
@@ -800,7 +801,7 @@ pub fn open_vault_repo(
             let workdir = repo.workdir().ok_or_else(|| {
                 AetherError::InvalidInput("the vault repository is bare (it has no files)".into())
             })?;
-            let workdir = std::fs::canonicalize(workdir)?;
+            let workdir = crate::engine::fs_guard::canonicalize(workdir)?;
             if workdir != root {
                 return Err(AetherError::InvalidInput(format!(
                     "the vault repository's work tree is elsewhere: {}",
@@ -982,7 +983,7 @@ fn note_rel(vault_path: &str, root: &Path, path: &str) -> Result<String, AetherE
         tail.push(name);
         existing = existing.parent().ok_or_else(outside)?;
     }
-    let mut resolved = std::fs::canonicalize(existing).map_err(|_| outside())?;
+    let mut resolved = crate::engine::fs_guard::canonicalize(existing).map_err(|_| outside())?;
     for name in tail.into_iter().rev() {
         resolved.push(name);
     }
@@ -1234,10 +1235,7 @@ fn activity_for(
             };
             let rel = file.path()?.to_str()?.replace('\\', "/");
             Some(HistoryFileChange {
-                path: Path::new(vault_path)
-                    .join(&rel)
-                    .to_string_lossy()
-                    .to_string(),
+                path: Path::new(vault_path).join(&rel).ui(),
                 rel_path: rel,
                 change: delta_kind(delta.status()),
             })
@@ -1429,7 +1427,7 @@ fn repo_summary(
         }
         None => (0, None),
     };
-    Ok((root.to_string_lossy().to_string(), branch, count, last))
+    Ok((root.ui(), branch, count, last))
 }
 
 #[cfg(test)]
@@ -1463,7 +1461,7 @@ mod tests {
         }
 
         fn vault_path(&self) -> String {
-            self.vault.path().to_string_lossy().to_string()
+            self.vault.path().ui()
         }
 
         fn write(&self, rel: &str, content: &str) {
@@ -1530,11 +1528,8 @@ mod tests {
         assert_eq!(status.commit_count, 1);
         assert_eq!(status.branch.as_deref(), Some("main"));
         assert!(status.last_error.is_none(), "{:?}", status.last_error);
-        let canonical = fs::canonicalize(fx.vault.path()).expect("canonical");
-        assert_eq!(
-            status.repo_path.as_deref(),
-            Some(canonical.to_string_lossy().as_ref())
-        );
+        let canonical = crate::engine::fs_guard::canonicalize(fx.vault.path()).expect("canonical");
+        assert_eq!(status.repo_path.as_deref(), Some(canonical.ui().as_str()));
 
         let gitignore = fs::read_to_string(fx.vault.path().join(".gitignore")).expect("gitignore");
         assert!(gitignore.contains(".obsidian/workspace*.json"));
@@ -1627,7 +1622,7 @@ mod tests {
         assert_eq!(activity.file_count, 1);
         assert_eq!(activity.files[0].rel_path, "Daily.md");
         assert_eq!(activity.files[0].change, ChangeKind::Modified);
-        assert_eq!(activity.files[0].path, note.to_string_lossy().to_string());
+        assert_eq!(activity.files[0].path, note.ui());
 
         assert!(history
             .commit_now(&vault, None)
@@ -2000,7 +1995,7 @@ mod tests {
         fs::create_dir(&vault).expect("mkdir");
         fs::write(vault.join("a.md"), "a").expect("write");
         let storage = tempfile::tempdir().expect("storage");
-        let vault_str = vault.to_string_lossy().to_string();
+        let vault_str = vault.ui();
         let provider = vault_str.clone();
         let history =
             NoteHistory::new(storage.path(), move || Some(provider.clone())).expect("history");

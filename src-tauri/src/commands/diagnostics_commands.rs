@@ -1,6 +1,7 @@
 //! Tauri commands for local crash reports, the frontend error sink and
 //! basic app information. See `engine/diagnostics.rs`.
 
+use crate::engine::fs_guard::UiPath as _;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -83,6 +84,6 @@ pub async fn cmd_get_app_info(
         tauri_version: tauri::VERSION.to_owned(),
         os: std::env::consts::OS.to_owned(),
         arch: std::env::consts::ARCH.to_owned(),
-        data_dir: state.diagnostics.data_dir().to_string_lossy().to_string(),
+        data_dir: state.diagnostics.data_dir().ui(),
     })
 }

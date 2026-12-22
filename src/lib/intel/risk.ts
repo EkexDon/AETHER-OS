@@ -8,6 +8,7 @@
  *   "always allow" rules for it only last until the app restarts.
  */
 import type { ActionRisk, AgentAction, AgentActionKind } from "../../types";
+import { isAbsolutePath } from "../paths";
 
 /**
  * Risk class of every action kind the agent may emit. A parity test
@@ -119,7 +120,7 @@ export function ruleMatches(rule: AllowRule, action: AgentAction): boolean {
   if (action.action !== "run_command") return true;
   const scope = rule.scope ?? "";
   const cwd = normalizeScope(action.cwd);
-  if (scope === "" || !scope.startsWith("/")) return cwd === scope;
+  if (scope === "" || !isAbsolutePath(scope)) return cwd === scope;
   return cwd === scope || cwd.startsWith(scope === "/" ? "/" : `${scope}/`);
 }
 

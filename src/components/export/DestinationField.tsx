@@ -1,10 +1,11 @@
 import { useId } from "react";
 import { FolderOpen } from "lucide-react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "../../lib/dialog";
 import { Button, Input, Switch } from "../../ui";
 import { isTauriRuntime } from "../../lib/ipc";
 import { isInsideVault, parentDir } from "../../lib/export/scope";
 import type { ExportFlow } from "../../types";
+import { isAbsolutePath } from "../../lib/paths";
 
 export interface DestinationFieldProps {
   flow: ExportFlow;
@@ -39,7 +40,7 @@ export function DestinationField({
   const id = useId();
   const native = isTauriRuntime();
   const inside = isInsideVault(value, vaultRoot);
-  const invalid = value.trim() !== "" && !value.trim().startsWith("/");
+  const invalid = value.trim() !== "" && !isAbsolutePath(value);
 
   const choose = async () => {
     try {

@@ -42,6 +42,7 @@ import { ContextMenu, type MenuItem, type MenuState } from "../files/ContextMenu
 import { useNow } from "../home/hooks";
 import { FileIcon } from "./FileIcon";
 import { Thumb } from "./Thumb";
+import { fileManagerName } from "../../lib/paths";
 
 const DRAG_TYPE = "application/x-aether-files";
 const ICONS: Record<string, LucideIcon> = {
@@ -249,7 +250,7 @@ function FolderPane() {
     } else {
       items.push({ label: "Open with its app", icon: <ExternalLink size={14} />, onSelect: () => void openFile(entry.path).catch(report("Could not open it")) });
     }
-    items.push({ label: mac ? "Show in Finder" : "Show in the file manager", icon: <Folder size={14} />, onSelect: () => void revealFile(entry.path).catch(report("Could not show it")) });
+    items.push({ label: `Show in ${fileManagerName()}`, icon: <Folder size={14} />, onSelect: () => void revealFile(entry.path).catch(report("Could not show it")) });
     if (selection.length <= 1) items.push({ label: "Rename", icon: <PencilLine size={14} />, shortcut: "f2", separated: true, onSelect: () => act.setRenaming(entry.path) });
     items.push(
       { label: "Duplicate", icon: <CopyPlus size={14} />, shortcut: "mod+d", onSelect: () => void act.duplicate() },

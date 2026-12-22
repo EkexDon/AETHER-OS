@@ -28,7 +28,6 @@ import type { Backlink, VaultNote } from "../types";
 import { useShellStore } from "../shell/shellStore";
 import { setActiveNoteEditor, takePendingCursor } from "../lib/writing/editorBridge";
 import { placeCaretInBody } from "../lib/writing/editorOps";
-import { useWritingStore } from "../lib/writing/store";
 import { WritingTools } from "./writing/WritingTools";
 
 /**

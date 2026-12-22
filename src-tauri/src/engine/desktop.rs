@@ -40,6 +40,25 @@ pub fn hide_console_async(cmd: &mut tokio::process::Command) -> &mut tokio::proc
     cmd
 }
 
+/// Show `path` in the Explorer, or open it like a double click. The Explorer
+/// reads its command line in a way of its own: backslashes only, and quotes
+/// around the path alone (not around `/select,…` as a whole).
+#[cfg(windows)]
+pub fn explorer(path: &Path, reveal: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let native = path.to_string_lossy().replace('/', "\\");
+    if native.contains('"') {
+        return Err(std::io::Error::other("not a file name"));
+    }
+    let argument = if reveal {
+        format!("/select,\"{native}\"")
+    } else {
+        format!("\"{native}\"")
+    };
+    Command::new("explorer.exe").raw_arg(argument).spawn()?;
+    Ok(())
+}
+
 /// Open an already validated `http`/`https`/`mailto` URL in the system's
 /// default handler. No shell is involved on any platform, so characters
 /// like `&` in a query string are never interpreted.

@@ -23,6 +23,7 @@
 //! paused or disabled the clipboard is not even read; whatever was copied in
 //! the meantime is adopted silently on resume instead of being recorded.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -778,7 +779,7 @@ impl ClipboardEngine {
         let clip = NewClip {
             id: id.clone(),
             kind: ClipKind::Image,
-            content: path.to_string_lossy().into_owned(),
+            content: path.ui(),
             preview: format!("{width}x{height}"),
             byte_len: png.len() as i64,
             hash: hash.to_owned(),
@@ -1240,10 +1241,7 @@ impl ClipboardEngine {
             std::fs::copy(self.image_path(&item.id, false), &target).map_err(|e| {
                 AetherError::InvalidInput(format!("image file for clip {id} is missing: {e}"))
             })?;
-            let file_name = target
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let file_name = target.file_name().map(|n| n.ui()).unwrap_or_default();
             format!("![{title}]({ATTACHMENT_FOLDER}/{file_name})\n")
         } else {
             note_body(&item)
@@ -2819,8 +2817,9 @@ mod tests {
             "x\ny",
         ] {
             let path = engine.save_as_note(&vault, &text.id, title).expect("save");
-            let canonical = std::fs::canonicalize(&path).expect("canonical");
-            let clipboard = std::fs::canonicalize(vault_dir.join("clipboard")).expect("dir");
+            let canonical = crate::engine::fs_guard::canonicalize(&path).expect("canonical");
+            let clipboard =
+                crate::engine::fs_guard::canonicalize(vault_dir.join("clipboard")).expect("dir");
             assert_eq!(
                 canonical.parent(),
                 Some(clipboard.as_path()),

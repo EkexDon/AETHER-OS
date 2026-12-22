@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -34,19 +33,14 @@ const SEMANTIC_TOP_K: usize = 30;
 pub const SEMANTIC_INDEX_MISSING: &str =
     "Semantic search needs the vault index. Run \"Index vault\" first, then try again.";
 
-#[derive(Deserialize)]
-struct ProjectDirsConfig {
-    directories: Vec<String>,
-}
-
 /// Project directories configured in the Projects view
 /// (`<data_dir>/project_dirs.json`, written by `project_commands.rs`).
 fn read_project_dirs(config_dir: &Path) -> Vec<PathBuf> {
-    std::fs::read_to_string(config_dir.join("project_dirs.json"))
-        .ok()
-        .and_then(|raw| serde_json::from_str::<ProjectDirsConfig>(&raw).ok())
-        .map(|c| c.directories.into_iter().map(PathBuf::from).collect())
+    crate::commands::project_commands::stored_project_dirs(config_dir)
         .unwrap_or_default()
+        .into_iter()
+        .map(PathBuf::from)
+        .collect()
 }
 
 fn map_err<E: std::fmt::Display>(e: E) -> String {
@@ -259,10 +253,26 @@ pub async fn cmd_search_apps(state: State<'_, AppState>) -> Result<Vec<AppEntry>
         .map_err(map_err)
 }
 
-/// Launch an application bundle. The path must be a `.app` inside one of
-/// the application folders (paths from the UI are untrusted).
+/// Launch an application. The path must be one of [`cmd_search_apps`]: a
+/// `.app` inside the application folders, or an entry of the Start menu
+/// (paths from the UI are untrusted).
 #[tauri::command]
-pub async fn cmd_launch_app(path: String) -> Result<(), String> {
+pub async fn cmd_launch_app(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    if cfg!(windows) {
+        let search = state.search.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            let known = search
+                .apps(&default_app_roots(), false)
+                .iter()
+                .any(|app| app.path == path);
+            if !known {
+                return Err(format!("application not found: {path}"));
+            }
+            launch(Path::new(&path))
+        })
+        .await
+        .map_err(map_err)?;
+    }
     let resolved = resolve_app_path(&path, &default_app_roots()).map_err(map_err)?;
     launch(&resolved)
 }
@@ -281,10 +291,15 @@ fn launch(app: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn launch(app: &Path) -> Result<(), String> {
+    crate::engine::windows_shell::launch_app(&app.to_string_lossy()).map_err(map_err)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn launch(app: &Path) -> Result<(), String> {
     Err(format!(
-        "Launching applications is only supported on macOS ({}).",
+        "Launching applications is only supported on macOS and Windows ({}).",
         app.display()
     ))
 }

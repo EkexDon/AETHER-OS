@@ -5,7 +5,7 @@
  * knows about. Elsewhere they resolve to `null` (the user can still type a
  * path into the field next to the button).
  */
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../dialog";
 import { isMockRuntime, isTauriRuntime } from "../ipc/core";
 
 /** What a folder is picked for (selects the preview fallback). */

@@ -3,6 +3,7 @@
  * convenience in `localStorage`; the Rust side has its own defaults).
  */
 import type { ExportFlow, ExportOptions, ExportTheme } from "../../types";
+import { isAbsolutePath } from "../paths";
 
 /** Same defaults as `ExportOptions::default()` in Rust. */
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
@@ -68,7 +69,7 @@ export function saveFlowOptions(flow: ExportFlow, options: ExportOptions): void 
 export function loadLastDir(flow: ExportFlow): string | null {
   try {
     const dir = window.localStorage.getItem(DEST_KEY(flow));
-    return dir && dir.startsWith("/") ? dir : null;
+    return dir && isAbsolutePath(dir) ? dir : null;
   } catch {
     return null;
   }

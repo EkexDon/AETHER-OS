@@ -29,6 +29,7 @@ pub mod crypto;
 pub mod folder_sync;
 pub mod snapshot;
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -610,18 +611,14 @@ impl SyncEngine {
             s.sync_dir = if dir.trim().is_empty() {
                 None
             } else {
-                Some(self.validate_sync_dir(&dir)?.to_string_lossy().to_string())
+                Some(self.validate_sync_dir(&dir)?.ui())
             };
         }
         if let Some(dir) = patch.backup_dir {
             s.backup_dir = if dir.trim().is_empty() {
                 None
             } else {
-                Some(
-                    self.validate_dir(&dir, "backup folder")?
-                        .to_string_lossy()
-                        .to_string(),
-                )
+                Some(self.validate_dir(&dir, "backup folder")?.ui())
             };
         }
         if let Some(name) = patch.device_name {
@@ -714,9 +711,9 @@ impl SyncEngine {
         if !path.is_dir() {
             return Err(invalid(format!("the {label} does not exist: {trimmed}")));
         }
-        let canonical = std::fs::canonicalize(path)?;
+        let canonical = crate::engine::fs_guard::canonicalize(path)?;
         check_safe_location(&canonical, label)?;
-        if let Ok(data) = std::fs::canonicalize(&self.data_dir) {
+        if let Ok(data) = crate::engine::fs_guard::canonicalize(&self.data_dir) {
             if canonical.starts_with(&data) {
                 return Err(invalid(format!(
                     "the {label} cannot be inside the AETHER-OS data folder"
@@ -731,7 +728,7 @@ impl SyncEngine {
         if let Some(vault) = self
             .vault
             .detect_vault_path()
-            .and_then(|v| std::fs::canonicalize(v).ok())
+            .and_then(|v| crate::engine::fs_guard::canonicalize(v).ok())
         {
             if canonical.starts_with(&vault) {
                 return Err(invalid(
@@ -752,7 +749,7 @@ impl SyncEngine {
         let info = store.read_keyinfo()?;
         let device_count = store.list("devices", ".json")?.len() as u32;
         Ok(SyncFolderInfo {
-            path: canonical.to_string_lossy().to_string(),
+            path: canonical.ui(),
             initialized: info.is_some(),
             device_count,
             created_at: info.as_ref().map(|i| rfc3339(i.created_at)),
@@ -1373,7 +1370,7 @@ impl SyncEngine {
         if !is_backup(p) {
             return Err(invalid("not an .aetherbak backup file"));
         }
-        let canonical = std::fs::canonicalize(p)?;
+        let canonical = crate::engine::fs_guard::canonicalize(p)?;
         // A symlink named `*.aetherbak` must still point at a backup file.
         if !is_backup(&canonical) || !canonical.is_file() {
             return Err(invalid("not an .aetherbak backup file"));
@@ -1466,7 +1463,7 @@ impl SyncEngine {
         let live_vault = self
             .vault
             .detect_vault_path()
-            .and_then(|v| std::fs::canonicalize(v).ok());
+            .and_then(|v| crate::engine::fs_guard::canonicalize(v).ok());
         let is_live = live_vault.as_ref() == Some(&target);
         // Replacing moves the folder aside; only allow it where that is
         // clearly intended (the live vault or an empty / new folder), so a
@@ -1507,7 +1504,7 @@ impl SyncEngine {
             if !path.is_dir() {
                 return Err(invalid("the restore target is not a folder"));
             }
-            std::fs::canonicalize(path)?
+            crate::engine::fs_guard::canonicalize(path)?
         } else {
             let parent = path
                 .parent()
@@ -1516,10 +1513,10 @@ impl SyncEngine {
             let name = path
                 .file_name()
                 .ok_or_else(|| invalid("the restore folder needs a name"))?;
-            std::fs::canonicalize(parent)?.join(name)
+            crate::engine::fs_guard::canonicalize(parent)?.join(name)
         };
         check_safe_location(&canonical, "restore folder")?;
-        if let Ok(data) = std::fs::canonicalize(&self.data_dir) {
+        if let Ok(data) = crate::engine::fs_guard::canonicalize(&self.data_dir) {
             if canonical.starts_with(&data) {
                 return Err(invalid(
                     "the restore folder cannot be inside the AETHER-OS data folder",
@@ -1670,10 +1667,7 @@ fn migrate_store(
     let new_salt = new.salt_hex();
     let issue = |report: &mut PassphraseChangeReport, path: &Path, msg: String| {
         report.issues.push(SyncIssue {
-            path: path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default(),
+            path: path.file_name().map(|n| n.ui()).unwrap_or_default(),
             message: msg,
         });
     };
@@ -1869,7 +1863,7 @@ fn check_safe_location(canonical: &Path, label: &str) -> Result<(), AetherError>
         return Err(invalid(format!("the {label} cannot be a filesystem root")));
     }
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
-        if let Ok(home) = std::fs::canonicalize(home) {
+        if let Ok(home) = crate::engine::fs_guard::canonicalize(home) {
             if canonical == home {
                 return Err(invalid(format!(
                     "the {label} cannot be your home folder itself — pick a sub-folder"
@@ -1934,7 +1928,7 @@ mod tests {
         fn new(sync_dir: &Path, name: &str) -> Self {
             let data = tempfile::tempdir().unwrap();
             let vault_dir = tempfile::tempdir().unwrap();
-            let vault = std::fs::canonicalize(vault_dir.path()).unwrap();
+            let vault = crate::engine::fs_guard::canonicalize(vault_dir.path()).unwrap();
             let reader = VaultReader::new(data.path()).unwrap();
             reader.set_vault_path(vault.to_str().unwrap()).unwrap();
             let engine = Arc::new(
@@ -1942,7 +1936,7 @@ mod tests {
             );
             engine
                 .update_settings(SyncSettingsPatch {
-                    sync_dir: Some(sync_dir.to_string_lossy().to_string()),
+                    sync_dir: Some(sync_dir.ui()),
                     device_name: Some(name.to_owned()),
                     include_app_data: Some(false),
                     enabled: Some(true),
@@ -1980,13 +1974,7 @@ mod tests {
                 .into_iter()
                 .filter_map(Result::ok)
                 .filter(|e| e.file_type().is_file())
-                .map(|e| {
-                    e.path()
-                        .strip_prefix(&self.vault)
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string()
-                })
+                .map(|e| e.path().strip_prefix(&self.vault).unwrap().ui())
                 .filter(|p| !p.starts_with(".trash"))
                 .collect();
             out.sort();
@@ -2012,7 +2000,7 @@ mod tests {
     }
 
     fn store_of(sync: &TempDir) -> SyncStore {
-        SyncStore::new(&std::fs::canonicalize(sync.path()).unwrap())
+        SyncStore::new(&crate::engine::fs_guard::canonicalize(sync.path()).unwrap())
     }
 
     #[test]
@@ -2203,7 +2191,7 @@ mod tests {
         let engine = SyncEngine::with_kdf(data.path(), Arc::new(reader), strong).unwrap();
         engine
             .update_settings(SyncSettingsPatch {
-                sync_dir: Some(sync.path().to_string_lossy().to_string()),
+                sync_dir: Some(sync.path().ui()),
                 enabled: Some(true),
                 ..SyncSettingsPatch::default()
             })
@@ -2254,7 +2242,7 @@ mod tests {
             .into_iter()
             .filter_map(Result::ok)
         {
-            let name = entry.file_name().to_string_lossy().to_string();
+            let name = entry.file_name().ui();
             assert!(
                 !name.contains("Confession") && !name.contains("Diary"),
                 "{name}"
@@ -2393,7 +2381,7 @@ mod tests {
         let err = a
             .engine
             .update_settings(SyncSettingsPatch {
-                sync_dir: Some(inside_vault.to_string_lossy().to_string()),
+                sync_dir: Some(inside_vault.ui()),
                 ..SyncSettingsPatch::default()
             })
             .unwrap_err();
@@ -2425,7 +2413,7 @@ mod tests {
         let other = tempfile::tempdir().unwrap();
         a.engine
             .update_settings(SyncSettingsPatch {
-                sync_dir: Some(other.path().to_string_lossy().to_string()),
+                sync_dir: Some(other.path().ui()),
                 ..SyncSettingsPatch::default()
             })
             .unwrap();
@@ -2442,7 +2430,7 @@ mod tests {
         let other = tempfile::tempdir().unwrap();
         a.engine
             .update_settings(SyncSettingsPatch {
-                sync_dir: Some(other.path().to_string_lossy().to_string()),
+                sync_dir: Some(other.path().ui()),
                 ..SyncSettingsPatch::default()
             })
             .unwrap();
@@ -2456,7 +2444,7 @@ mod tests {
         let (_sync, a, _b) = pair();
         a.write("n.md", "note", now() - 60_000);
         let backups = tempfile::tempdir().unwrap();
-        let dir = backups.path().to_string_lossy().to_string();
+        let dir = backups.path().ui();
         let manual = a.engine.backup_create(&dir, false).unwrap();
         assert_eq!(manual.files, 1);
         a.engine
