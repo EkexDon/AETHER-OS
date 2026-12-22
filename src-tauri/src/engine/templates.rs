@@ -473,6 +473,8 @@ mod tests {
     }
 
     #[test]
+    // The part with links only runs on Unix.
+    #[cfg_attr(not(unix), allow(unused_variables))]
     fn rejects_paths_and_names_that_leave_the_vault() {
         let (tmp, vault, engine, _) = setup();
         std::fs::write(tmp.path().join("secret.md"), "secret").expect("write");
