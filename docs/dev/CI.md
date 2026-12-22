@@ -1,6 +1,6 @@
 # Continuous integration
 
-Two GitHub Actions workflows live in `.github/workflows/`.
+Three GitHub Actions workflows live in `.github/workflows/`.
 
 ## `ci.yml` — every push and pull request
 
@@ -9,7 +9,14 @@ Two GitHub Actions workflows live in `.github/workflows/`.
 | `frontend` | `ubuntu-latest`, Node 22 | `npm ci` → `tsc --noEmit` → `vitest run` → `vite build` → assert `dist/` contains no mock backend |
 | `rust` | `macos-latest`, stable Rust | `npm ci` → generate icons → `cargo fmt --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test` |
 | `linux-build-check` | `ubuntu-22.04`, stable Rust | Tauri 2 system packages (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libssl-dev`, `libxdo-dev`, `build-essential`, `pkg-config`) → generate icons → `cargo check --all-targets` → `cargo clippy --all-targets -- -D warnings` → `cargo test --no-run` |
-| `windows-check` | `windows-latest`, stable Rust | generate icons → `cargo check --all-targets` → `cargo clippy --all-targets -- -D warnings` (keeps the Windows `cfg` branches compiling and warning-free) |
+| `windows-check` | `windows-latest`, stable Rust | generate icons → `cargo check --all-targets` → `cargo clippy --all-targets -- -D warnings` → `cargo test --lib`, then the tests that need a real Windows (Start menu, volume, Wi-Fi, power) |
+
+## `windows-app.yml` — pull requests that touch the Rust side, and by hand
+
+Builds the app on `windows-latest` with an open debugging port, starts it and
+uses it with `scripts/windows-app-check.mjs`: notes folder, drives, a project,
+Start menu, every view, and a command typed into PowerShell. The pictures of
+every view are attached to the run as `shots`.
 
 Notes:
 

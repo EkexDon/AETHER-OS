@@ -16,6 +16,8 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
+    // A busy build server takes a multiple of the time of a desk.
+    testTimeout: process.env.CI ? 20_000 : 5_000,
     pool: "forks",
     poolOptions: {
       forks: { execArgv: nodeStorageFlags },

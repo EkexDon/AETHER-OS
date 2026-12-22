@@ -1,11 +1,15 @@
 # Starts the real app on Windows and uses it (scripts/windows-app-check.mjs).
-# By hand before a release, and whenever the check itself changes.
+# On pull requests that touch the Rust side, and by hand. The pictures it takes
+# of every view are attached to the run ("shots").
 name: Windows app
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/windows"]
+  pull_request:
+    paths:
+      - "src-tauri/**"
+      - "scripts/windows-app-check.mjs"
+      - ".github/workflows/windows-app.yml"
 
 permissions:
   contents: read
