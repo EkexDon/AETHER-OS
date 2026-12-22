@@ -7,12 +7,15 @@ use std::path::PathBuf;
 use tauri::{AppHandle, State};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::engine::calendar::{CalendarEvent, EventPatch};
+use crate::engine::calendar::CalendarEvent;
+use crate::engine::calendar::EventPatch;
 use crate::engine::calendar_ics::{
-    export_calendar, import_calendar, IcsExportOptions, IcsImportOptions, IcsImportResult,
+    apply_import, export_calendar, import_calendar, IcsExportOptions, IcsImportOptions,
+    IcsImportResult,
 };
 use crate::engine::calendar_notifier::ReminderSettings;
 use crate::engine::fs_guard;
+use crate::engine::recurrence::Recurrence;
 use crate::AppState;
 
 #[tauri::command]
@@ -45,22 +48,29 @@ pub async fn cmd_create_calendar_event(
     attendees: Vec<String>,
     location: Option<String>,
     source_note_path: Option<String>,
+    recurrence: Option<Recurrence>,
+    exceptions: Option<Vec<String>>,
+    recurring_event_id: Option<String>,
 ) -> Result<CalendarEvent, String> {
     let event = state
         .calendar
-        .create(
-            &title,
-            &description,
+        .insert(CalendarEvent {
+            title,
+            description,
             all_day,
-            &start,
-            &end,
+            start,
+            end,
             due,
-            &color,
+            color,
             tags,
             attendees,
             location,
             source_note_path,
-        )
+            recurrence,
+            exceptions: exceptions.unwrap_or_default(),
+            recurring_event_id,
+            ..CalendarEvent::default()
+        })
         .map_err(|e| e.to_string())?;
     state.notifier.reschedule();
     Ok(event)
@@ -169,70 +179,16 @@ pub async fn cmd_import_calendar_ics(
     };
     let (parsed, mut result) = import_calendar(&content, &opts).map_err(|e| e.to_string())?;
 
-    for imported in parsed {
-        let existing = state
-            .calendar
-            .get_by_uid(&imported.uid)
-            .map_err(|e| e.to_string())?;
-        if let Some(existing) = existing {
-            if !opts.overwrite_existing {
-                result.skipped += 1;
-                continue;
-            }
-            let patch = build_update_patch(&imported.event);
-            let updated = state
-                .calendar
-                .update(&existing.id, patch)
-                .map_err(|e| e.to_string())?;
-            let _ = updated; // returned via state mutation
-            result.updated += 1;
-        } else {
-            // Use the engine's `create` to enforce validation + write
-            // a fresh event; the imported event's generated id is
-            // discarded.
-            let e = imported.event;
-            let _ = state
-                .calendar
-                .create(
-                    &e.title,
-                    &e.description,
-                    e.all_day,
-                    &e.start,
-                    &e.end,
-                    e.due,
-                    &e.color,
-                    e.tags,
-                    e.attendees,
-                    e.location,
-                    e.source_note_path,
-                )
-                .map_err(|err| {
-                    result
-                        .errors
-                        .push(format!("create failed for {}: {err}", e.uid));
-                });
-            result.added += 1;
-        }
-    }
+    apply_import(
+        &state.calendar,
+        parsed,
+        opts.overwrite_existing,
+        &mut result,
+    )
+    .map_err(|e| e.to_string())?;
 
     state.notifier.reschedule();
     Ok(result)
-}
-
-fn build_update_patch(event: &CalendarEvent) -> EventPatch {
-    EventPatch {
-        title: Some(event.title.clone()),
-        description: Some(event.description.clone()),
-        all_day: Some(event.all_day),
-        start: Some(event.start.clone()),
-        end: Some(event.end.clone()),
-        due: Some(event.due.clone()),
-        color: Some(event.color.clone()),
-        tags: Some(event.tags.clone()),
-        attendees: Some(event.attendees.clone()),
-        location: Some(event.location.clone()),
-        source_note_path: Some(event.source_note_path.clone()),
-    }
 }
 
 #[tauri::command]

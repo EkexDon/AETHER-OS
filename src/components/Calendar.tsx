@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, X,
+  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, X, Repeat,
 } from "lucide-react";
 import {
   format, parseISO, startOfWeek, endOfWeek, addDays, subDays, addMonths, subMonths,
@@ -10,8 +10,9 @@ import { useAetherStore } from "../lib/store";
 import { listCalendarEvents, deleteCalendarEvent } from "../lib/ipc";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarView as CalendarViewType } from "../types";
-import { Button, IconButton, SegmentedControl } from "../ui";
-import { EventEditorModal } from "./EventEditorModal";
+import { Button, IconButton, SegmentedControl, useToast } from "../ui";
+import { expandEvents } from "../lib/calendar/recurrence";
+import { EventEditorModal, SeriesScopeDialog, deleteOccurrence } from "./EventEditorModal";
 import { CalendarImportExportDialog } from "./CalendarImportExportDialog";
 import { ReminderSettingsDialog } from "./ReminderSettingsDialog";
 
@@ -121,6 +122,12 @@ function computeTimedEventLayouts(
   }
 
   return layouts;
+}
+
+/** Small repeat icon in front of the title of a series occurrence. */
+function RepeatMark({ event }: { event: CalendarEvent }) {
+  if (!event.series_id) return null;
+  return <Repeat size={14} className="calendar-repeat-mark" role="img" aria-label="Repeating" />;
 }
 
 function parseEventStart(event: CalendarEvent): Date {
@@ -238,6 +245,19 @@ export function Calendar() {
   }, [setCalendarEvents]);
 
   const focusedDate = useMemo(() => parseISO(calendarDate), [calendarDate]);
+  const toast = useToast();
+  const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
+
+  // The month grid around the focused day also covers its week and the day.
+  const events = useMemo(
+    () =>
+      expandEvents(
+        calendarEvents,
+        format(startOfWeek(startOfMonth(focusedDate), { weekStartsOn: 1 }), "yyyy-MM-dd"),
+        format(endOfWeek(endOfMonth(focusedDate), { weekStartsOn: 1 }), "yyyy-MM-dd")
+      ),
+    [calendarEvents, focusedDate]
+  );
 
   const openCreateForDate = (dateStr: string) => {
     setEditingEvent(null);
@@ -255,12 +275,17 @@ export function Calendar() {
     setEditorOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (event: CalendarEvent) => {
+    if (event.series_id) {
+      setDeleting(event);
+      return;
+    }
+    if (!window.confirm("Delete this event?")) return;
     try {
-      await deleteCalendarEvent(id);
-      removeCalendarEvent(id);
-    } catch {
-      // swallow — UI doesn't surface individual errors for delete yet
+      await deleteCalendarEvent(event.id);
+      removeCalendarEvent(event.id);
+    } catch (error) {
+      toast.error("Could not delete the event", { description: String(error) });
     }
   };
 
@@ -281,7 +306,7 @@ export function Calendar() {
           {calendarView === "month" && (
             <CalendarMonthGrid
               date={focusedDate}
-              events={calendarEvents}
+              events={events}
               onSelectDay={(d) => setCalendarDate(formatDateInputValue(d))}
               onEditEvent={handleEdit}
               onCreateForDay={(d) => openCreateForDate(formatDateInputValue(d))}
@@ -290,7 +315,7 @@ export function Calendar() {
           {calendarView === "week" && (
             <CalendarWeekGrid
               date={focusedDate}
-              events={calendarEvents}
+              events={events}
               onEditEvent={handleEdit}
               onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
             />
@@ -298,7 +323,7 @@ export function Calendar() {
           {calendarView === "day" && (
             <CalendarDayGrid
               date={focusedDate}
-              events={calendarEvents}
+              events={events}
               onEditEvent={handleEdit}
               onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
             />
@@ -306,9 +331,9 @@ export function Calendar() {
         </div>
         <CalendarEventList
           date={calendarDate}
-          events={eventsForDay(calendarEvents, focusedDate)}
+          events={eventsForDay(events, focusedDate)}
           onEditEvent={handleEdit}
-          onDeleteEvent={(id) => void handleDelete(id)}
+          onDeleteEvent={(event) => void handleDelete(event)}
           onNewEvent={openCreateForToday}
         />
       </div>
@@ -317,6 +342,18 @@ export function Calendar() {
           event={editingEvent}
           prefilledDate={prefilledDate}
           onClose={() => setEditorOpen(false)}
+        />
+      )}
+      {deleting && (
+        <SeriesScopeDialog
+          action="delete"
+          onCancel={() => setDeleting(null)}
+          onChoose={(scope) => {
+            setDeleting(null);
+            void deleteOccurrence(deleting, scope).catch((error) =>
+              toast.error("Could not delete the event", { description: String(error) })
+            );
+          }}
         />
       )}
       {calendarImportExportOpen && (
@@ -476,7 +513,8 @@ function CalendarMonthGrid({
                     }}
                     title={ev.title}
                   >
-                    {ev.title}
+                    <RepeatMark event={ev} />
+                  {ev.title}
                   </button>
                 ))}
                 {dayEvents.length > MAX_DOTS_PER_CELL && (
@@ -587,7 +625,8 @@ function CalendarWeekGrid({
                     onClick={() => onEditEvent(ev)}
                     title={ev.title}
                   >
-                    {ev.title}
+                    <RepeatMark event={ev} />
+                  {ev.title}
                   </button>
                 ))}
               </div>
@@ -667,7 +706,10 @@ function CalendarWeekGrid({
                       }}
                       title={`${ev.title} (${eventTimeRange(ev)})`}
                     >
-                      <span className="calendar-event-block-title">{ev.title}</span>
+                      <span className="calendar-event-block-title">
+                        <RepeatMark event={ev} />
+                        {ev.title}
+                      </span>
                       <span className="calendar-event-block-time">{timeDisplay}</span>
                     </button>
                   );
@@ -732,6 +774,7 @@ function CalendarDayGrid({
               onClick={() => onEditEvent(ev)}
               title={ev.title}
             >
+              <RepeatMark event={ev} />
               {ev.title}
             </button>
           ))}
@@ -797,7 +840,10 @@ function CalendarDayGrid({
                   }}
                   title={`${ev.title} (${eventTimeRange(ev)})`}
                 >
-                  <span className="calendar-event-block-title">{ev.title}</span>
+                  <span className="calendar-event-block-title">
+                        <RepeatMark event={ev} />
+                        {ev.title}
+                      </span>
                   <span className="calendar-event-block-time">{timeDisplay}</span>
                 </button>
               );
@@ -819,7 +865,7 @@ function CalendarEventList({
   date: string;
   events: CalendarEvent[];
   onEditEvent: (e: CalendarEvent) => void;
-  onDeleteEvent: (id: string) => void;
+  onDeleteEvent: (e: CalendarEvent) => void;
   onNewEvent: () => void;
 }) {
   const headingDate = useMemo(() => {
@@ -829,10 +875,6 @@ function CalendarEventList({
       return date;
     }
   }, [date]);
-
-  const handleDeleteClick = (id: string) => {
-    if (window.confirm("Delete this event?")) onDeleteEvent(id);
-  };
 
   return (
     <div className="calendar-event-list">
@@ -854,7 +896,10 @@ function CalendarEventList({
             >
               <span className="calendar-event-row-color-stripe" style={{ background: ev.color }} />
               <div className="calendar-event-row-body">
-                <div className="calendar-event-row-title">{ev.title}</div>
+                <div className="calendar-event-row-title">
+                  <RepeatMark event={ev} />
+                  {ev.title}
+                </div>
                 <div className="calendar-event-row-time">{eventTimeRange(ev)}</div>
                 {ev.location && (
                   <div className="calendar-event-row-meta">
@@ -887,7 +932,7 @@ function CalendarEventList({
                   className="btn btn-icon btn-icon-danger"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleDeleteClick(ev.id);
+                    onDeleteEvent(ev);
                   }}
                   title="Delete event"
                 >

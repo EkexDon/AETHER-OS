@@ -638,3 +638,49 @@
     display: none;
   }
 }
+
+/* Repeating events */
+.calendar-repeat-mark {
+  flex-shrink: 0;
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+  opacity: 0.75;
+}
+
+.series-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.event-editor-number {
+  width: 88px;
+}
+
+.event-editor-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.event-editor-weekday {
+  min-width: 42px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.event-editor-weekday[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-fill-subtle);
+  color: var(--color-accent);
+}
+
+.event-editor-repeat-error {
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+}

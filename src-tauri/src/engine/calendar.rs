@@ -16,9 +16,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::AetherError;
+use crate::engine::recurrence::{parse_date, Recurrence};
 
 /// A single calendar event. See `docs/CALENDAR_PLAN.md` §1.1.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct CalendarEvent {
     /// Internal AETHER id (uuid v4).
     pub id: String,
@@ -46,6 +47,15 @@ pub struct CalendarEvent {
     pub source_note_path: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// Repeat rule; `None` for a single event.
+    #[serde(default)]
+    pub recurrence: Option<Recurrence>,
+    /// Occurrence dates (`YYYY-MM-DD`) of a series that are skipped.
+    #[serde(default)]
+    pub exceptions: Vec<String>,
+    /// Set on a single occurrence that was edited apart from its series.
+    #[serde(default)]
+    pub recurring_event_id: Option<String>,
 }
 
 /// Patch struct: every field optional, with `#[serde(default)]` so the
@@ -63,7 +73,7 @@ pub struct EventPatch {
     #[serde(default)]
     pub end: Option<String>,
     /// Tri-state: `None` = leave alone, `Some(None)` = clear, `Some(Some(s))` = set.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub due: Option<Option<String>>,
     #[serde(default)]
     pub color: Option<String>,
@@ -72,11 +82,25 @@ pub struct EventPatch {
     #[serde(default)]
     pub attendees: Option<Vec<String>>,
     /// Tri-state (see `due`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub location: Option<Option<String>>,
     /// Tri-state (see `due`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable")]
     pub source_note_path: Option<Option<String>>,
+    /// Tri-state (see `due`): `null` stops the repetition.
+    #[serde(default, deserialize_with = "nullable")]
+    pub recurrence: Option<Option<Recurrence>>,
+    #[serde(default)]
+    pub exceptions: Option<Vec<String>>,
+}
+
+/// Keeps an explicit JSON `null` (`Some(None)`) apart from an absent key.
+fn nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 /// App accent teal (mirrors `src/lib/calendarColors.ts`). Only applied to
@@ -126,18 +150,8 @@ impl Calendar {
         location: Option<String>,
         source_note_path: Option<String>,
     ) -> Result<CalendarEvent, AetherError> {
-        validate_title(title)?;
-        validate_color(color)?;
-        validate_range(all_day, start, end)?;
-
-        let id = uuid::Uuid::new_v4().to_string();
-        let uid = format!("{id}@aether-os.local");
-        let now = chrono::Utc::now().to_rfc3339();
-
-        let event = CalendarEvent {
-            id: id.clone(),
-            uid,
-            title: title.trim().to_owned(),
+        self.insert(CalendarEvent {
+            title: title.to_owned(),
             description: description.to_owned(),
             all_day,
             start: start.to_owned(),
@@ -148,10 +162,22 @@ impl Calendar {
             attendees,
             location,
             source_note_path,
-            created_at: now.clone(),
-            updated_at: now,
-        };
+            ..CalendarEvent::default()
+        })
+    }
 
+    /// Validate and store a new event. `id` and the timestamps are assigned
+    /// here; a non-empty `uid` (from an import) is kept.
+    pub fn insert(&self, mut event: CalendarEvent) -> Result<CalendarEvent, AetherError> {
+        event.title = event.title.trim().to_owned();
+        validate_event(&mut event)?;
+        event.id = uuid::Uuid::new_v4().to_string();
+        if event.uid.trim().is_empty() {
+            event.uid = format!("{}@aether-os.local", event.id);
+        }
+        let now = chrono::Utc::now().to_rfc3339();
+        event.created_at = now.clone();
+        event.updated_at = now;
         self.write(&event)?;
         Ok(event)
     }
@@ -160,7 +186,13 @@ impl Calendar {
         let path = self.path_for(&event.id)?;
         let json = serde_json::to_string_pretty(event)
             .map_err(|e| AetherError::Vault(format!("calendar event serialize: {e}")))?;
-        std::fs::write(path, json)?;
+        // Temp file + rename: a crash never leaves a half-written event.
+        let tmp = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&tmp, json)?;
+        if let Err(e) = std::fs::rename(&tmp, &path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.into());
+        }
         Ok(())
     }
 
@@ -266,9 +298,17 @@ impl Calendar {
             None => {}
         }
 
-        validate_title(&event.title)?;
-        validate_color(&event.color)?;
-        validate_range(event.all_day, &event.start, &event.end)?;
+        if let Some(recurrence) = patch.recurrence {
+            if recurrence.is_none() {
+                event.exceptions.clear();
+            }
+            event.recurrence = recurrence;
+        }
+        if let Some(exceptions) = patch.exceptions {
+            event.exceptions = exceptions;
+        }
+
+        validate_event(&mut event)?;
 
         event.updated_at = chrono::Utc::now().to_rfc3339();
         self.write(&event)?;
@@ -289,6 +329,24 @@ fn validate_title(title: &str) -> Result<(), AetherError> {
     if title.trim().is_empty() {
         return Err(AetherError::InvalidInput("title is required".to_owned()));
     }
+    Ok(())
+}
+
+/// Full check of an event; also brings the repeat fields into canonical form.
+fn validate_event(event: &mut CalendarEvent) -> Result<(), AetherError> {
+    validate_title(&event.title)?;
+    validate_color(&event.color)?;
+    validate_range(event.all_day, &event.start, &event.end)?;
+    if let Some(rule) = event.recurrence.as_mut() {
+        rule.normalize()?;
+    }
+    if event.exceptions.iter().any(|d| parse_date(d).is_none()) {
+        return Err(AetherError::InvalidInput(
+            "exception dates must be YYYY-MM-DD".to_owned(),
+        ));
+    }
+    event.exceptions.sort();
+    event.exceptions.dedup();
     Ok(())
 }
 
@@ -594,5 +652,48 @@ mod tests {
         assert_eq!(found.id, event.id);
         let missing = cal.get_by_uid("nope@nope.local").expect("lookup");
         assert!(missing.is_none());
+    }
+
+    #[test]
+    fn files_without_repeat_fields_still_load() {
+        let (cal, dir) = store();
+        let legacy = r##"{"id":"old","uid":"old@x","title":"Old","description":"","all_day":true,
+            "start":"2026-01-01","end":"2026-01-01","due":null,"color":"#0f9d8a","tags":[],
+            "attendees":[],"location":null,"source_note_path":null,
+            "created_at":"a","updated_at":"a"}"##;
+        std::fs::write(dir.path().join("events/old.json"), legacy).expect("write");
+        let event = cal.get("old").expect("load");
+        assert!(event.recurrence.is_none() && event.exceptions.is_empty());
+    }
+
+    #[test]
+    fn a_null_in_the_patch_clears_and_an_absent_key_keeps() {
+        let (cal, _dir) = store();
+        let event = cal
+            .insert(CalendarEvent {
+                title: "Gym".to_owned(),
+                all_day: true,
+                start: "2026-01-05".to_owned(),
+                end: "2026-01-05".to_owned(),
+                color: "#0f9d8a".to_owned(),
+                location: Some("Hall".to_owned()),
+                recurrence: serde_json::from_str(r#"{"freq":"weekly"}"#).expect("rule"),
+                exceptions: vec!["2026-01-12".to_owned()],
+                ..CalendarEvent::default()
+            })
+            .expect("insert");
+        let kept = cal
+            .update(&event.id, serde_json::from_str("{}").expect("patch"))
+            .expect("update");
+        assert!(kept.recurrence.is_some() && kept.location.is_some());
+        let set = serde_json::from_str(r#"{"due":"2026-01-04"}"#).expect("patch");
+        let with_due = cal.update(&event.id, set).expect("update");
+        assert_eq!(with_due.due.as_deref(), Some("2026-01-04"));
+        let unset = serde_json::from_str(r#"{"due":null}"#).expect("patch");
+        assert!(cal.update(&event.id, unset).expect("update").due.is_none());
+        let patch = serde_json::from_str(r#"{"recurrence":null,"location":null}"#).expect("patch");
+        let cleared = cal.update(&event.id, patch).expect("update");
+        assert!(cleared.recurrence.is_none() && cleared.exceptions.is_empty());
+        assert!(cleared.location.is_none());
     }
 }
