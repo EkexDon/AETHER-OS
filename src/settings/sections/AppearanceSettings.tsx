@@ -1,7 +1,7 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useThemeStore, type ThemePreference } from "../../lib/theme";
 import { ACCENTS, useAppearanceStore, type AccentId, type Density } from "../../lib/appearance";
-import { SegmentedControl, Switch, cx } from "../../ui";
+import { SegmentedControl, cx } from "../../ui";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
 /** Theme, accent, density and navigation-label preferences. */

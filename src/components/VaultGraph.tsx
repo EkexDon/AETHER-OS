@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from "react";
 import ForceGraph2D from "react-force-graph-2d";
 import { useAetherStore } from "../lib/store";
-import { getVaultGraph, getNoteContent, createNote, getVaultNotes } from "../lib/ipc";
+import { getVaultGraph, createNote, getVaultNotes } from "../lib/ipc";
 import { Waypoints } from "lucide-react";
 import { useTokens, withAlpha } from "../lib/tokens";
 import { EmptyState, ViewHeader, cx } from "../ui";

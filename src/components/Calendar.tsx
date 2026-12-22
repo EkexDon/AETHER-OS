@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, X, Repeat,
+  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, Repeat,
 } from "lucide-react";
 import {
   format, parseISO, startOfWeek, endOfWeek, addDays, subDays, addMonths, subMonths,
@@ -123,7 +123,6 @@ export function Calendar() {
     setCalendarImportExportOpen,
     calendarRemindersOpen,
     setCalendarRemindersOpen,
-    upsertCalendarEvent,
     removeCalendarEvent,
   } = useAetherStore();
 
@@ -457,7 +456,6 @@ function CalendarWeekGrid({
   onCreateAt: (d: Date) => void;
 }) {
   const weekStart = startOfWeek(date, { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(date, { weekStartsOn: 1 });
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const today = new Date();
   const scrollRef = useRef<HTMLDivElement>(null);

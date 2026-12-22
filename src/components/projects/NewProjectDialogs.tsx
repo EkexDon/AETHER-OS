@@ -153,7 +153,7 @@ function NewProjectDialog() {
         </label>
         <div className="project-templates" role="radiogroup" aria-label="Start with">
           {TEMPLATES.map((t) => {
-            const sign = languageSign(t.language);
+            const sign = languageSign(t.language, t.label);
             return (
               <button
                 key={t.id}

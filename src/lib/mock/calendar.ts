@@ -4,7 +4,7 @@
  * iCalendar export/import, `.ics` "files" in memory and reminder settings.
  */
 import type { CalendarEvent, CalendarEventPatch, IcsImportResult, Recurrence, ReminderSettings } from "../../types";
-import { expandOccurrences, ruleDates, weekdayOf, localDay } from "../calendar/recurrence";
+import { expandOccurrences, weekdayOf, localDay } from "../calendar/recurrence";
 import {
   argBool,
   argObject,

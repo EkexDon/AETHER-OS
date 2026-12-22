@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { GraduationCap, Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { useAetherStore } from "../../lib/store";
 import { useStudyStore } from "../../lib/studyStore";
 import { Button, ViewHeader } from "../../ui";

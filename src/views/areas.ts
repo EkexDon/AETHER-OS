@@ -113,7 +113,8 @@ export const useAreaStore = create<AreaState>((set, get) => ({
   last: loadLast(),
   remember: (mode) => {
     const area = areaOf(mode);
-    if (!area || get().last[area.id] === mode) return;
+    // Rare views are visits; the next one starts at a tab again.
+    if (!area?.tabs.includes(mode) || get().last[area.id] === mode) return;
     const last = { ...get().last, [area.id]: mode };
     set({ last });
     try {

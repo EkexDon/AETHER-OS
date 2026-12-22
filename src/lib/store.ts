@@ -5,7 +5,6 @@ import type {
   CalendarView,
   Conversation,
   GraphData,
-  IcsImportResult,
   MemoryFact,
   Project,
   ReminderSettings,

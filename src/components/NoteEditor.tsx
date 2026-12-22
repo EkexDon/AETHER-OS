@@ -3,8 +3,7 @@ import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import {
   Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, Link as LinkIcon,
   List, ListOrdered, Quote, Code, Minus, FileText, Underline as UnderlineIcon,
-  Palette, Plus, X, Save, Edit3, FilePlus, Link2, ArrowLeft,
-  Grid3x3, CheckSquare, ListPlus, Sparkles,
+  Palette, X, Edit3, FilePlus, Link2, Grid3x3, CheckSquare, ListPlus, Sparkles,
 } from "lucide-react";
 import { relativeFolder, relativeTime } from "../lib/home/format";
 import { recentNotes } from "../lib/home/recent";

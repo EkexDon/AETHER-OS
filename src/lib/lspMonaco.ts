@@ -81,7 +81,7 @@ export async function connectLanguage(options: SessionOptions): Promise<(() => v
   };
 
   try {
-    const capabilities = await conn.sendRequest("initialize", {
+    await conn.sendRequest("initialize", {
       processId: null,
       rootUri: pathToUri(rootPath),
       workspaceFolders: [

@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  FolderKanban, Plus, Search, Filter, LayoutGrid, List, MoreVertical,
-  CheckCircle2, Circle, Clock, Flame, AlertCircle, ArrowUpCircle,
-  Tag, Calendar as CalendarIcon, CheckSquare, Settings2, Trash2,
-} from "lucide-react";
+  FolderKanban, Plus, Search, LayoutGrid, List, Clock, CheckSquare, Settings2, } from "lucide-react";
 import { useAetherStore } from "../lib/store";
 import { Button, EmptyState, IconButton } from "../ui";
 import {
@@ -11,9 +8,8 @@ import {
   listTasks,
   createTask,
   updateTask,
-  createTaskProject,
-} from "../lib/ipc";
-import type { TaskItem, TaskProject, TaskStatus, TaskPriority } from "../types";
+  } from "../lib/ipc";
+import type { TaskItem, TaskStatus } from "../types";
 import { ProjectModal } from "./ProjectModal";
 import {
   TaskDetailModal,

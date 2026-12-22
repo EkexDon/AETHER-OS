@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   X, CheckSquare, Trash2, Calendar as CalendarIcon, Tag, AlertCircle,
-  Clock, CheckCircle2, Circle, ArrowUpCircle, Flame, Plus, Check,
-} from "lucide-react";
+  Circle, ArrowUpCircle, Flame, Plus, } from "lucide-react";
 import { useAetherStore } from "../lib/store";
 import { createTask, updateTask, deleteTask } from "../lib/ipc";
 import type { TaskItem, TaskPriority, TaskStatus } from "../types";

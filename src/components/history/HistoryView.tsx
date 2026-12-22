@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Columns2, FolderOpen, History, NotebookPen, Settings2 } from "lucide-react";
+import { Camera, Columns2, FolderOpen, NotebookPen, Settings2 } from "lucide-react";
 import { countLabel, relativeTime } from "../../lib/history/format";
 import { initHistorySync, useHistoryStore } from "../../lib/historyStore";
 import { useAetherStore } from "../../lib/store";
