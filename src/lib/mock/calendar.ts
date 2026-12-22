@@ -3,7 +3,8 @@
  * spread over the current month, CRUD with the engine's validation rules,
  * iCalendar export/import, `.ics` "files" in memory and reminder settings.
  */
-import type { CalendarEvent, CalendarEventPatch, IcsImportResult, ReminderSettings } from "../../types";
+import type { CalendarEvent, CalendarEventPatch, IcsImportResult, Recurrence, ReminderSettings } from "../../types";
+import { expandOccurrences, ruleDates, weekdayOf, localDay } from "../calendar/recurrence";
 import {
   argBool,
   argObject,
@@ -57,7 +58,26 @@ function seedEvents(now: Date): CalendarEvent[] {
     { ...base, title: "Lunch with Jonas", all_day: false, start: at(20, 12, 30), end: at(20, 13, 30), color: "#06b6d4", location: "Markthalle Neun" },
     { ...base, title: "Weekly review", all_day: false, start: at(26, 17), end: at(26, 18), color: "#64748b", tags: ["review"] },
     { ...base, title: "Workshop: Local-first sync", all_day: true, start: date(23), end: date(24), color: "#8b5cf6", tags: ["sync"], description: "Two-day workshop, bring laptop." },
+    ...recurringSeed(now, base),
   ].map(makeEvent);
+}
+
+/** A weekly standup and a yearly birthday, to show series out of the box. */
+function recurringSeed(
+  now: Date,
+  base: Pick<CalendarEvent, "description" | "due" | "tags" | "attendees" | "location" | "source_note_path">
+) {
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  // First Monday of the previous month.
+  const monday = 1 + ((8 - new Date(y, m - 1, 1).getDay()) % 7);
+  const weekly: Recurrence = { freq: "weekly", interval: 1, by_weekday: [0, 2], until: null, count: null };
+  const yearly: Recurrence = { freq: "yearly", interval: 1, by_weekday: [], until: null, count: null };
+  const birthday = localDate(new Date(y - 3, m, 14));
+  return [
+    { ...base, title: "Weekly standup", all_day: false, start: localRfc3339(new Date(y, m - 1, monday, 9, 30)), end: localRfc3339(new Date(y, m - 1, monday, 9, 45)), color: "#0f9d8a", recurrence: weekly, exceptions: [] as string[] },
+    { ...base, title: "Mara's birthday", all_day: true, start: birthday, end: birthday, color: "#f43f5e", recurrence: yearly, exceptions: [] as string[] },
+  ];
 }
 
 function seed(): CalendarState {
@@ -105,6 +125,31 @@ function validateRange(allDay: boolean, start: string, end: string): void {
   if (Date.parse(end) < Date.parse(start)) throw new Error(`invalid input: end ${end} is before start ${start}`);
 }
 
+/** `Recurrence::normalize` of the engine. */
+function normalizeRule(rule: Recurrence | null | undefined): Recurrence | null {
+  if (!rule) return null;
+  const interval = rule.interval ?? 1;
+  const weekdays = rule.by_weekday ?? [];
+  if (!["daily", "weekly", "monthly", "yearly"].includes(rule.freq)) throw new Error("invalid args `recurrence` for command: unknown freq");
+  if (!Number.isInteger(interval) || interval < 1 || interval > 1000) throw new Error("invalid input: repeat interval must be between 1 and 1000");
+  if (weekdays.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new Error("invalid input: repeat weekday must be between 0 (Monday) and 6 (Sunday)");
+  if (rule.until && !DATE_RE.test(rule.until)) throw new Error("invalid input: repeat end date must be YYYY-MM-DD");
+  if (rule.count != null && (rule.count < 1 || rule.count > 10000)) throw new Error("invalid input: repeat count must be between 1 and 10000");
+  if (rule.until && rule.count != null) throw new Error("invalid input: a repeat rule ends either on a date or after a number of times");
+  return {
+    freq: rule.freq,
+    interval,
+    by_weekday: rule.freq === "weekly" ? [...new Set(weekdays)].sort((a, b) => a - b) : [],
+    until: rule.until ?? null,
+    count: rule.count ?? null,
+  };
+}
+
+function normalizeExceptions(dates: string[] | undefined): string[] {
+  if (dates?.some((d) => !DATE_RE.test(d))) throw new Error("invalid input: exception dates must be YYYY-MM-DD");
+  return [...new Set(dates ?? [])].sort();
+}
+
 function sorted(): CalendarEvent[] {
   return [...state.events].sort((a, b) => a.start.localeCompare(b.start));
 }
@@ -136,6 +181,9 @@ function createFromArgs(args: MockArgs): CalendarEvent {
     attendees: argStringArray(args, "attendees"),
     location: argOptString(args, "location"),
     source_note_path: argOptString(args, "sourceNotePath"),
+    recurrence: normalizeRule(args.recurrence as Recurrence | null | undefined),
+    exceptions: normalizeExceptions(args.exceptions as string[] | undefined),
+    recurring_event_id: argOptString(args, "recurringEventId"),
   });
   state.events.push(event);
   return event;
@@ -147,7 +195,10 @@ function applyPatch(event: CalendarEvent, patch: Partial<CalendarEventPatch>): C
     const value = patch[key];
     if (value !== undefined) (next as unknown as Record<string, unknown>)[key] = value;
   };
-  (["title", "description", "all_day", "start", "end", "due", "color", "tags", "attendees", "location"] as const).forEach(set);
+  (["title", "description", "all_day", "start", "end", "due", "color", "tags", "attendees", "location", "recurrence", "exceptions"] as const).forEach(set);
+  if (patch.recurrence === null) next.exceptions = patch.exceptions ?? [];
+  next.recurrence = normalizeRule(next.recurrence);
+  next.exceptions = normalizeExceptions(next.exceptions);
   validateTitle(next.title);
   validateColor(next.color);
   validateRange(next.all_day, next.start, next.end);
@@ -171,18 +222,54 @@ function toIcsStamp(value: string, allDay: boolean): string {
   return `:${new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`;
 }
 
+const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+
+/** Floating local time, so that a series keeps its wall-clock time. */
+function floating(value: string | Date): string {
+  const d = new Date(value);
+  const time = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
+  return `${localDay(d).replace(/-/g, "")}T${time}`;
+}
+
+/** DTSTART/DTEND/RRULE/EXDATE lines of a series. */
+function seriesLines(e: CalendarEvent, rule: Recurrence): string[] {
+  const compact = (d: string) => d.replace(/-/g, "");
+  const first = expandOccurrences({ ...e, exceptions: [] }, e.all_day ? e.start : localDay(new Date(e.start)), "9999-12-31")[0];
+  if (!first) return [];
+  const lines = e.all_day
+    ? [`DTSTART;VALUE=DATE:${compact(first.start)}`, `DTEND;VALUE=DATE:${compact(first.end)}`]
+    : [`DTSTART:${floating(first.start)}`, `DTEND:${floating(first.end)}`];
+  let value = `FREQ=${rule.freq.toUpperCase()}`;
+  if (rule.interval > 1) value += `;INTERVAL=${rule.interval}`;
+  if (rule.by_weekday.length) value += `;BYDAY=${rule.by_weekday.map((d) => WEEKDAYS[d]).join(",")}`;
+  if (rule.until) value += `;UNTIL=${compact(rule.until)}${e.all_day ? "" : "T235959"}`;
+  if (rule.count != null) value += `;COUNT=${rule.count}`;
+  lines.push(`RRULE:${value}`);
+  if (e.exceptions?.length) {
+    const time = e.all_day ? "" : floating(e.start).slice(8);
+    lines.push(`EXDATE${e.all_day ? ";VALUE=DATE" : ""}:${e.exceptions.map((d) => compact(d) + time).join(",")}`);
+  }
+  return lines;
+}
+
 /** Serialise events (optionally within `from`..`to`) as iCalendar. */
 export function exportIcs(events: CalendarEvent[], from: string | null, to: string | null, name: string): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//AETHER-OS//Calendar//EN", `X-WR-CALNAME:${icsEscape(name)}`];
   for (const e of events) {
-    if (from && e.end.slice(0, 10) < from.slice(0, 10)) continue;
-    if (to && e.start.slice(0, 10) > to.slice(0, 10)) continue;
+    if (e.recurrence) {
+      const lower = from?.slice(0, 10) ?? e.start.slice(0, 10);
+      if (!expandOccurrences(e, lower, to?.slice(0, 10) ?? "9999-12-31").length) continue;
+    } else {
+      if (from && e.end.slice(0, 10) < from.slice(0, 10)) continue;
+      if (to && e.start.slice(0, 10) > to.slice(0, 10)) continue;
+    }
     lines.push(
       "BEGIN:VEVENT",
       `UID:${e.uid}`,
       `SUMMARY:${icsEscape(e.title)}`,
-      `DTSTART${toIcsStamp(e.start, e.all_day)}`,
-      `DTEND${toIcsStamp(e.end, e.all_day)}`,
+      ...(e.recurrence
+        ? seriesLines(e, e.recurrence)
+        : [`DTSTART${toIcsStamp(e.start, e.all_day)}`, `DTEND${toIcsStamp(e.end, e.all_day)}`]),
       `X-AETHER-COLOR:${e.color}`
     );
     if (e.description) lines.push(`DESCRIPTION:${icsEscape(e.description)}`);
@@ -205,6 +292,32 @@ function parseIcsDate(prop: string, value: string): { allDay: boolean; value: st
   return { allDay: false, value: localRfc3339(date) };
 }
 
+/** The supported RRULE subset; throws naming the part it cannot represent. */
+function parseRrule(value: string, start: string): Recurrence {
+  const rule: Recurrence = { freq: "daily", interval: 1, by_weekday: [], until: null, count: null };
+  let freq = false;
+  const startDate = start.slice(0, 10);
+  for (const part of value.split(";").filter(Boolean)) {
+    const [name, v = ""] = part.split("=");
+    if (name === "FREQ" && ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(v)) {
+      rule.freq = v.toLowerCase() as Recurrence["freq"];
+      freq = true;
+    } else if (name === "INTERVAL") rule.interval = Number(v);
+    else if (name === "COUNT") rule.count = Number(v);
+    else if (name === "UNTIL") rule.until = parseIcsDate("", v).value.slice(0, 10);
+    else if (name === "BYDAY" && v.split(",").every((d) => WEEKDAYS.includes(d))) {
+      rule.by_weekday = v.split(",").map((d) => WEEKDAYS.indexOf(d));
+    } else if (name === "BYMONTHDAY" && Number(v) === Number(startDate.slice(8))) continue;
+    else if (name === "BYMONTH" && Number(v) === Number(startDate.slice(5, 7))) continue;
+    else if (name === "WKST" && (v === "MO" || rule.interval === 1)) continue;
+    else throw new Error(part);
+  }
+  if (!freq) throw new Error("missing FREQ");
+  if (rule.by_weekday.length && rule.freq !== "weekly") throw new Error("BYDAY outside a weekly rule");
+  if (rule.by_weekday.length === 1 && rule.by_weekday[0] === weekdayOf(startDate)) rule.by_weekday = [];
+  return normalizeRule(rule)!;
+}
+
 /** Parse and merge an iCalendar document into the store. */
 export function importIcs(content: string, overwrite: boolean, defaultColor: string): IcsImportResult {
   if (!content.includes("BEGIN:VCALENDAR")) throw new Error("invalid input: not an iCalendar file (missing BEGIN:VCALENDAR)");
@@ -220,11 +333,6 @@ export function importIcs(content: string, overwrite: boolean, defaultColor: str
       props.set(name.toUpperCase(), { params: params.join(";"), value: line.slice(idx + 1) });
     }
     const uid = props.get("UID")?.value ?? mockUuid();
-    if (props.has("RRULE")) {
-      result.skipped += 1;
-      result.errors.push(`skipped recurring event ${uid}: recurrence is not supported`);
-      continue;
-    }
     try {
       const startProp = props.get("DTSTART");
       if (!startProp) throw new Error("missing DTSTART");
@@ -232,7 +340,22 @@ export function importIcs(content: string, overwrite: boolean, defaultColor: str
       const endProp = props.get("DTEND");
       const end = endProp ? parseIcsDate(endProp.params, endProp.value) : start;
       const color = props.get("X-AETHER-COLOR")?.value ?? defaultColor;
+      let recurrence: Recurrence | null = null;
+      const rrule = props.get("RRULE")?.value;
+      if (rrule) {
+        try {
+          recurrence = parseRrule(rrule.toUpperCase(), start.allDay ? start.value : localDay(new Date(start.value)));
+        } catch (error) {
+          result.errors.push(`${uid}: unsupported repeat rule (${(error as Error).message}); imported as a single event`);
+        }
+      }
+      const exdates = recurrence ? (props.get("EXDATE")?.value.split(",") ?? []) : [];
       const fields = {
+        recurrence,
+        exceptions: exdates.map((v) => {
+          const parsed = parseIcsDate("", v);
+          return parsed.allDay ? parsed.value : localDay(new Date(parsed.value));
+        }),
         title: icsUnescape(props.get("SUMMARY")?.value ?? "Untitled event"),
         description: icsUnescape(props.get("DESCRIPTION")?.value ?? ""),
         all_day: start.allDay,

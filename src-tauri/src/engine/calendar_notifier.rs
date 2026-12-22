@@ -2,8 +2,8 @@
 //!
 //! Polls every 60s, fires a notification when an event's
 //! pre-computed reminder trigger falls in the recent past and hasn't
-//! already been delivered this session. Dedupe is by
-//! `(event_id, lead_minutes)`. See `docs/CALENDAR_PLAN.md` §8.5 for
+//! already been delivered. Dedupe is by `(event_key, lead_minutes)`, where
+//! the key is the event id, or `<id>@<date>` for one occurrence of a series. See `docs/CALENDAR_PLAN.md` §8.5 for
 //! the rationale (no leaked timers, easy to reschedule, 60s
 //! resolution is fine for a reminder).
 
@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
-use crate::engine::calendar::Calendar;
+use crate::engine::calendar::{Calendar, CalendarEvent};
 use crate::engine::error::AetherError;
+use crate::engine::recurrence;
 
 const SETTINGS_FILE: &str = "reminders.json";
 const STATE_FILE: &str = "reminders_state.json";
@@ -42,7 +43,7 @@ impl Default for ReminderSettings {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct DeliveredState {
-    /// `(event_id, lead_minutes)` tuples.
+    /// `(event_key, lead_minutes)` tuples.
     delivered: Vec<(String, u32)>,
 }
 
@@ -51,7 +52,7 @@ pub struct CalendarNotifier {
     app: AppHandle,
     settings_path: PathBuf,
     state_path: PathBuf,
-    delivered: Mutex<HashSet<(String, u32)>>,
+    delivered: Arc<Mutex<HashSet<(String, u32)>>>,
 }
 
 impl CalendarNotifier {
@@ -85,7 +86,7 @@ impl CalendarNotifier {
             app: app.clone(),
             settings_path,
             state_path,
-            delivered: Mutex::new(delivered),
+            delivered: Arc::new(Mutex::new(delivered)),
         })
     }
 
@@ -110,21 +111,18 @@ impl CalendarNotifier {
     pub fn start(&self, calendar: Arc<Calendar>) -> Result<(), AetherError> {
         let app = self.app.clone();
         let state_path = self.state_path.clone();
-        let delivered: Arc<Mutex<HashSet<(String, u32)>>> = Arc::new(Mutex::new(
-            self.delivered
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone(),
-        ));
+        let settings_path = self.settings_path.clone();
+        let delivered = Arc::clone(&self.delivered);
 
-        // Initial prune: drop delivered entries whose event no longer exists.
+        // Initial prune: drop entries of deleted events and old occurrences.
         if let Ok(events) = calendar.list() {
             let ids: HashSet<String> = events.iter().map(|e| e.id.clone()).collect();
+            let oldest = chrono::Local::now().date_naive() - chrono::Duration::days(30);
             let mut d = delivered
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let before = d.len();
-            d.retain(|(id, _)| ids.contains(id));
+            d.retain(|(key, _)| keep_delivered(key, &ids, oldest));
             if d.len() != before {
                 persist_state_inner(&state_path, &d);
             }
@@ -139,7 +137,7 @@ impl CalendarNotifier {
             loop {
                 ticker.tick().await;
 
-                let settings = match read_settings_static(&state_path) {
+                let settings = match read_settings_static(&settings_path) {
                     Ok(s) => s,
                     Err(_) => continue,
                 };
@@ -152,32 +150,27 @@ impl CalendarNotifier {
                     Err(_) => continue,
                 };
 
-                let now = chrono::Utc::now();
-                let window_start = now - chrono::Duration::seconds(60);
-                let window_end = now + chrono::Duration::seconds(5);
-
-                for event in &events {
-                    let start = match chrono::DateTime::parse_from_rfc3339(&event.start) {
-                        Ok(dt) => dt.with_timezone(&chrono::Utc),
-                        Err(_) => continue,
-                    };
-                    for &lead in &settings.lead_times_minutes {
-                        let trigger = start - chrono::Duration::minutes(lead as i64);
-                        if trigger >= window_start && trigger <= window_end {
-                            let key = (event.id.clone(), lead);
-                            let mut d = delivered
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner);
-                            if d.contains(&key) {
-                                continue;
-                            }
-                            d.insert(key);
-                            drop(d);
-                            fire_notification(&app, event, lead);
-                            persist_state(&state_path, &delivered);
-                        }
-                    }
+                let due = {
+                    let mut d = delivered
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let due = due_reminders(
+                        &events,
+                        &settings.lead_times_minutes,
+                        chrono::Utc::now(),
+                        &d,
+                        &chrono::Local,
+                    );
+                    d.extend(due.iter().map(|r| (r.key.clone(), r.lead)));
+                    due
+                };
+                if due.is_empty() {
+                    continue;
                 }
+                for reminder in &due {
+                    fire_notification(&app, reminder);
+                }
+                persist_state(&state_path, &delivered);
             }
         });
         Ok(())
@@ -193,17 +186,96 @@ impl CalendarNotifier {
             .delivered
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        d.retain(|(id, _)| id != event_id);
+        d.retain(|(key, _)| base_id(key) != event_id);
         persist_state_inner(&self.state_path, &d);
     }
 }
 
-fn fire_notification(app: &AppHandle, event: &crate::engine::calendar::CalendarEvent, lead: u32) {
-    let title = format!("Upcoming: {}", event.title);
-    let body = if lead == 0 {
-        format!("Starting now ({})", event.start)
+/// A notification that has to be shown now.
+#[derive(Debug, Clone, PartialEq)]
+struct Reminder {
+    key: String,
+    lead: u32,
+    title: String,
+    /// Local start time, `HH:MM`.
+    time: String,
+}
+
+fn base_id(key: &str) -> &str {
+    key.split_once('@').map_or(key, |(id, _)| id)
+}
+
+/// Whether a delivered entry is still needed.
+fn keep_delivered(key: &str, ids: &HashSet<String>, oldest: chrono::NaiveDate) -> bool {
+    ids.contains(base_id(key))
+        && key
+            .split_once('@')
+            .and_then(|(_, date)| recurrence::parse_date(date))
+            .map_or(true, |date| date >= oldest)
+}
+
+/// Reminders whose trigger time lies just before `now` and that were not
+/// delivered yet. Series are expanded; all-day events have no time to
+/// remind at.
+fn due_reminders<Tz>(
+    events: &[CalendarEvent],
+    leads: &[u32],
+    now: chrono::DateTime<chrono::Utc>,
+    delivered: &HashSet<(String, u32)>,
+    tz: &Tz,
+) -> Vec<Reminder>
+where
+    Tz: chrono::TimeZone,
+    Tz::Offset: std::fmt::Display,
+{
+    // Wider than the 60s tick so a late tick cannot skip a reminder.
+    let window_start = now - chrono::Duration::seconds(120);
+    let window_end = now + chrono::Duration::seconds(5);
+    let max_lead = leads.iter().copied().max().unwrap_or(0);
+    let today = now.with_timezone(tz).date_naive();
+    let from = today - chrono::Duration::days(1);
+    let to = today + chrono::Duration::days(i64::from(max_lead) / 1440 + 2);
+
+    let mut due = Vec::new();
+    for event in events.iter().filter(|e| !e.all_day) {
+        let starts: Vec<(String, String)> = if event.recurrence.is_some() {
+            recurrence::expand_in(event, from, to, tz)
+                .into_iter()
+                .map(|o| (format!("{}@{}", event.id, o.date), o.start))
+                .collect()
+        } else {
+            vec![(event.id.clone(), event.start.clone())]
+        };
+        for (key, start) in starts {
+            let Ok(start) = chrono::DateTime::parse_from_rfc3339(&start) else {
+                continue;
+            };
+            for &lead in leads {
+                let trigger =
+                    start.with_timezone(&chrono::Utc) - chrono::Duration::minutes(i64::from(lead));
+                if trigger >= window_start
+                    && trigger <= window_end
+                    && !delivered.contains(&(key.clone(), lead))
+                {
+                    due.push(Reminder {
+                        key: key.clone(),
+                        lead,
+                        title: event.title.clone(),
+                        time: start.with_timezone(tz).format("%H:%M").to_string(),
+                    });
+                }
+            }
+        }
+    }
+    due
+}
+
+fn fire_notification(app: &AppHandle, reminder: &Reminder) {
+    let title = format!("Upcoming: {}", reminder.title);
+    let body = if reminder.lead == 0 {
+        format!("Starting now ({})", reminder.time)
     } else {
-        format!("In {lead} minutes ({})", event.start)
+        format!("In {} minutes ({})", reminder.lead, reminder.time)
     };
     let _ = app
         .notification()
@@ -343,5 +415,46 @@ mod tests {
         let content = std::fs::read_to_string(&n.settings_path).expect("read");
         assert!(content.contains("60"));
         assert!(content.contains("5"));
+    }
+
+    #[test]
+    fn a_series_reminds_once_per_occurrence_and_old_state_stays_valid() {
+        use chrono::{TimeZone, Utc};
+        use std::collections::HashSet;
+
+        let event = super::CalendarEvent {
+            id: "s".to_owned(),
+            title: "Standup".to_owned(),
+            start: "2026-01-05T09:00:00+00:00".to_owned(),
+            end: "2026-01-05T09:15:00+00:00".to_owned(),
+            recurrence: serde_json::from_str(r#"{"freq":"weekly"}"#).expect("rule"),
+            exceptions: vec!["2026-01-19".to_owned()],
+            ..Default::default()
+        };
+        let events = [event];
+        let mut delivered: HashSet<(String, u32)> = HashSet::new();
+        let at = |day| {
+            Utc.with_ymd_and_hms(2026, 1, day, 8, 45, 30)
+                .single()
+                .expect("time")
+        };
+
+        for day in [5, 12] {
+            let due = super::due_reminders(&events, &[15], at(day), &delivered, &Utc);
+            assert_eq!(due.len(), 1, "day {day}");
+            assert_eq!(due[0].key, format!("s@2026-01-{day:02}"));
+            delivered.insert((due[0].key.clone(), due[0].lead));
+            assert!(super::due_reminders(&events, &[15], at(day), &delivered, &Utc).is_empty());
+        }
+        assert!(super::due_reminders(&events, &[15], at(19), &delivered, &Utc).is_empty());
+
+        // A state file written before repeats existed: plain ids.
+        let old: super::DeliveredState =
+            serde_json::from_str(r#"{"delivered":[["s",15]]}"#).expect("old state");
+        let ids: HashSet<String> = ["s".to_owned()].into();
+        let oldest = chrono::NaiveDate::from_ymd_opt(2026, 1, 10).expect("date");
+        assert!(super::keep_delivered(&old.delivered[0].0, &ids, oldest));
+        assert!(!super::keep_delivered("s@2026-01-05", &ids, oldest));
+        assert!(!super::keep_delivered("gone", &ids, oldest));
     }
 }

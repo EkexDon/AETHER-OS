@@ -3,6 +3,7 @@ import type {
   CalendarEvent,
   CalendarEventPatch,
   IcsImportResult,
+  Recurrence,
   ReminderSettings,
 } from "../../types";
 import { call } from "./core";
@@ -20,6 +21,9 @@ export interface CalendarEventInput {
   attendees: string[];
   location: string | null;
   source_note_path: string | null;
+  recurrence?: Recurrence | null;
+  exceptions?: string[];
+  recurring_event_id?: string | null;
 }
 
 /** Map an event input to the camelCase top-level args Tauri expects. */
@@ -36,6 +40,9 @@ export function calendarEventArgs(input: CalendarEventInput): Record<string, unk
     attendees: input.attendees,
     location: input.location,
     sourceNotePath: input.source_note_path,
+    recurrence: input.recurrence,
+    exceptions: input.exceptions,
+    recurringEventId: input.recurring_event_id,
   };
 }
 
@@ -61,6 +68,8 @@ export const updateCalendarEvent = (id: string, patch: CalendarEventPatch) =>
       tags: patch.tags,
       attendees: patch.attendees,
       location: patch.location,
+      recurrence: patch.recurrence,
+      exceptions: patch.exceptions,
     },
   });
 /** Delete an event. */

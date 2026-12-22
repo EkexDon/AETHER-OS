@@ -9,6 +9,7 @@ pub mod git_repo;
 pub mod local_ai;
 pub mod lsp;
 pub mod memory_store;
+pub mod recurrence;
 pub mod system_monitor;
 pub mod terminal;
 pub mod vault_reader;
