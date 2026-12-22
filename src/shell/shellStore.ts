@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useAetherStore } from "../lib/store";
 
 /**
  * State of the application shell's overlays (settings, command palette,
@@ -15,6 +16,11 @@ interface ShellState {
   newNoteOpen: boolean;
   /** The create dialog that is open, if any. */
   creating: "event" | "task" | null;
+  /** A page the browser should open in a new tab. */
+  webRequest: string | null;
+  /** Open a page in the app's own browser. */
+  openWeb: (url: string) => void;
+  takeWebRequest: () => string | null;
   openSettings: (section?: string | null) => void;
   closeSettings: () => void;
   setSettingsSection: (section: string) => void;
@@ -27,7 +33,7 @@ interface ShellState {
   setCreating: (kind: "event" | "task" | null) => void;
 }
 
-export const useShellStore = create<ShellState>((set) => ({
+export const useShellStore = create<ShellState>((set, get) => ({
   settingsOpen: false,
   settingsSection: null,
   launcherOpen: false,
@@ -35,6 +41,16 @@ export const useShellStore = create<ShellState>((set) => ({
   shortcutsOpen: false,
   newNoteOpen: false,
   creating: null,
+  webRequest: null,
+  openWeb: (webRequest) => {
+    set({ webRequest, launcherOpen: false });
+    useAetherStore.getState().setView("browser");
+  },
+  takeWebRequest: () => {
+    const { webRequest } = get();
+    if (webRequest !== null) set({ webRequest: null });
+    return webRequest;
+  },
   openSettings: (section = null) => set({ settingsOpen: true, settingsSection: section, launcherOpen: false }),
   closeSettings: () => set({ settingsOpen: false }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),

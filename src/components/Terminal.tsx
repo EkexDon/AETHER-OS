@@ -11,6 +11,8 @@ import {
   onTerminalOutput,
   isDesktopRuntime,
 } from "../lib/ipc";
+import { useIdeStore } from "../lib/ideStore";
+import { useProjectsStore } from "../lib/projects/store";
 import { base64ToBytes } from "../lib/bytes";
 import { onTokensChange, readTokens } from "../lib/tokens";
 import type { TerminalSession } from "../types";
@@ -88,6 +90,8 @@ interface Tab {
   title: string;
   cwd: string;
   shell: string;
+  /** Folder the shell starts in. */
+  startCwd?: string;
 }
 
 function makeClientId(): string {
@@ -371,6 +375,8 @@ const TerminalTabPane = memo(function TerminalTabPane({
 export function Terminal({ defaultCwd }: TerminalProps = {}) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeClientId, setActiveClientId] = useState<string | null>(null);
+  const defaultCwdRef = useRef(defaultCwd);
+  defaultCwdRef.current = defaultCwd;
   const tabsRef = useRef<Tab[]>([]);
   const termMapRef = useRef<Map<string, { term: XTerm; fitAddon: FitAddon; sessionId: string | null }>>(new Map());
   const sessionToClientMapRef = useRef<Map<string, string>>(new Map());
@@ -402,7 +408,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
     setTabs((prev) =>
       prev.map((t) =>
         t.clientId === clientId
-          ? { ...t, sessionId: session.id, pending: false, title: shellName, cwd: session.cwd, shell: session.shell }
+          ? { ...t, sessionId: session.id, pending: false, title: session.cwd.split(/[\\/]/).filter(Boolean).pop() ?? shellName, cwd: session.cwd, shell: session.shell }
           : t
       )
     );
@@ -413,8 +419,10 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
     }
   }, []);
 
-  const createTab = useCallback(() => {
+  /** New shells start in the open project unless a folder is given. */
+  const createTab = useCallback((cwd?: string) => {
     const clientId = makeClientId();
+    const startCwd = cwd ?? defaultCwdRef.current ?? useIdeStore.getState().rootPath ?? undefined;
 
     if (!isDesktopRuntime()) {
       const tab: Tab = {
@@ -437,6 +445,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
       title: "shell",
       cwd: "",
       shell: "",
+      startCwd,
     };
     setTabs((prev) => [...prev, tab]);
     setActiveClientId(clientId);
@@ -486,6 +495,18 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
   // Always keep one tab open. The ref stops React StrictMode's double effect
   // run from opening two shells before the first state update lands.
   const autoCreatedRef = useRef(false);
+
+  // "Terminal" on a project's page: a tab in its folder. The terminal inside
+  // the editor (it has a fixed folder) leaves the request to the full view.
+  const request = useProjectsStore((s) => s.terminalRequest);
+  const handledRequest = useRef(0);
+  useEffect(() => {
+    if (!request || defaultCwdRef.current !== undefined || handledRequest.current === request.id) return;
+    handledRequest.current = request.id;
+    autoCreatedRef.current = true;
+    createTab(request.cwd);
+  }, [request, createTab]);
+
   useEffect(() => {
     if (tabs.length > 0) {
       autoCreatedRef.current = false;
@@ -566,7 +587,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
             key={tab.clientId}
             tab={tab}
             isActive={activeClientId === tab.clientId}
-            defaultCwd={defaultCwd}
+            defaultCwd={tab.startCwd}
             onSessionSpawned={handleSessionSpawned}
             onRegisterTerm={handleRegisterTerm}
             onUnregisterTerm={handleUnregisterTerm}

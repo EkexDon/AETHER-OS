@@ -24,6 +24,7 @@ import { clipboardHandlers } from "./clipboard";
 import { diagnosticsHandlers } from "./diagnostics";
 import { exportHandlers } from "./export";
 import { gitHandlers } from "./git";
+import { remoteHandlers } from "./remote";
 import { historyHandlers } from "./history";
 import { homeHandlers } from "./home";
 import { ideHandlers } from "./ide";
@@ -69,6 +70,7 @@ export const mockHandlers: MockHandlerMap = {
   ...notesHandlers,
   ...ideHandlers,
   ...gitHandlers,
+  ...remoteHandlers,
   ...calendarHandlers,
   ...lspHandlers,
   ...tasksHandlers,

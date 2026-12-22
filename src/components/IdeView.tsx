@@ -3,13 +3,12 @@ import {
   AlertCircle,
   Code2,
   FileCode,
-  FolderGit2,
-  FolderOpen,
   GitBranch,
   Loader2,
   PanelBottomClose,
   PanelBottomOpen,
   Save,
+  Search,
   TerminalSquare,
   X,
 } from "lucide-react";
@@ -22,11 +21,13 @@ import {
   ideWriteFile,
   scanProjects,
 } from "../lib/ipc";
-import { EmptyState } from "../ui";
+import { Button, EmptyState, Spinner, ViewHeader } from "../ui";
 import { CodeEditor } from "./CodeEditor";
 import { IdeDiffView } from "./IdeDiffView";
 import { IdeFileTree } from "./IdeFileTree";
+import { IdeSearch } from "./IdeSearch";
 import { IdeSourceControl } from "./IdeSourceControl";
+import { ProjectCards } from "./projects/ProjectsView";
 import { Terminal } from "./Terminal";
 import { connectLanguage, type LspStatus } from "../lib/lspMonaco";
 import { setupMonaco } from "../lib/monaco";
@@ -35,8 +36,14 @@ import type { Project } from "../types";
 
 const TREE_WIDTH = 240;
 
+const PANELS = [
+  { id: "files", label: "Files", icon: FileCode },
+  { id: "search", label: "Search", icon: Search },
+  { id: "git", label: "Git", icon: GitBranch },
+] as const;
+
 export function IdeView() {
-  const { rootPath, tabs, activePath, setRoot, openFile, closeFile, setActive, updateContent, markSaved, closeAll } =
+  const { rootPath, tabs, activePath, setRoot, openFile, closeFile, setActive, updateContent, markSaved } =
     useIdeStore();
   const setView = useAetherStore((s) => s.setView);
 
@@ -56,7 +63,8 @@ export function IdeView() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<"files" | "git">("files");
+  const sidebarTab = useIdeStore((s) => s.panel);
+  const setSidebarTab = useIdeStore((s) => s.setPanel);
   const [diff, setDiff] = useState<{ file: string; staged: boolean } | null>(null);
   const [lspStatuses, setLspStatuses] = useState<Record<string, LspStatus>>({});
   const [sidebarWidth, setSidebarWidth] = useState(TREE_WIDTH);
@@ -184,6 +192,8 @@ export function IdeView() {
   // Cmd/Ctrl+S also works when focus is outside the editor (tabs, tree).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // The editor stays mounted behind other views.
+      if (useAetherStore.getState().view !== "ide") return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave();
@@ -192,11 +202,6 @@ export function IdeView() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
-
-  const handleCloseFolder = useCallback(() => {
-    closeAll();
-    setRoot(null);
-  }, [closeAll, setRoot]);
 
   // After a git mutation (branch switch, discard, commit) reload open tabs
   // whose buffer has no unsaved edits, so they reflect the working tree.
@@ -219,60 +224,42 @@ export function IdeView() {
 
   // ── Folder picker ────────────────────────────────────────────
   if (!rootPath) {
-    const openable = [
-      ...projects.map((p) => ({ name: p.name, path: p.path, language: p.language, branch: p.git_branch })),
-      ...roots
-        .filter((r) => !projects.some((p) => p.path === r))
-        .map((r) => ({
-          name: r.split("/").filter(Boolean).pop() ?? r,
-          path: r,
-          language: "folder",
-          branch: null as string | null,
-        })),
-    ];
-
+    const folders = roots.filter((r) => !projects.some((p) => p.path === r));
     return (
-      <div className="ide-picker">
-        <div className="ide-picker-inner">
-          <Code2 size={18} className="ide-picker-icon" aria-hidden="true" />
-          <h2>Open a project</h2>
-          <p className="ide-picker-sub">
-            The editor can only reach your configured project directories and the vault.
-          </p>
-
+      <div className="view is-column">
+        <ViewHeader title="Open a project" />
+        <div className="view-body">
           {error && (
-            <div className="ide-error">
-              <AlertCircle size={14} /> {error}
-            </div>
+            <p className="ui-notice ui-notice-danger" role="alert">
+              {error}
+            </p>
           )}
-
-          {scanning && (
-            <div className="ide-picker-loading">
-              <Loader2 size={16} className="spin" /> Scanning projects…
-            </div>
+          {scanning ? (
+            <Spinner label="Looking for projects" />
+          ) : projects.length === 0 ? (
+            <EmptyState
+              icon={Code2}
+              title="No projects yet"
+              description="Choose the folder your code lives in, clone a repository or start something new."
+              action={
+                <Button variant="primary" onClick={() => setView("projects")}>
+                  Go to Projects
+                </Button>
+              }
+            />
+          ) : (
+            <ProjectCards projects={projects} onOpen={setRoot} />
           )}
-
-          {!scanning && openable.length === 0 && (
-            <div className="ide-picker-empty">
-              <p>No project directories configured yet.</p>
-              <button className="btn btn-primary" onClick={() => setView("projects")}>
-                <FolderGit2 size={16} /> Add a directory
-              </button>
-            </div>
+          {folders.length > 0 && !scanning && (
+            <p className="ide-folders">
+              Or a whole folder:
+              {folders.map((folder) => (
+                <Button key={folder} size="sm" variant="ghost" title={folder} onClick={() => setRoot(folder)}>
+                  {folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}
+                </Button>
+              ))}
+            </p>
           )}
-
-          <div className="ide-picker-list">
-            {openable.map((item) => (
-              <button key={item.path} className="ide-picker-item" onClick={() => setRoot(item.path)}>
-                <FolderOpen size={16} className="ide-picker-item-icon" />
-                <div className="ide-picker-item-text">
-                  <span className="ide-picker-item-name">{item.name}</span>
-                  <span className="ide-picker-item-path">{item.path}</span>
-                </div>
-                {item.branch && <span className="ide-picker-item-branch">{item.branch}</span>}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     );
@@ -284,29 +271,30 @@ export function IdeView() {
       <div className="ide-sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
         <div className="ide-sidebar-header">
           <div className="ide-sidebar-tabs">
-            <button
-              className={`ide-side-tab${sidebarTab === "files" ? " ide-side-tab-active" : ""}`}
-              onClick={() => setSidebarTab("files")}
-              title="Files"
-            >
-              <FileCode size={14} /> Files
-            </button>
-            <button
-              className={`ide-side-tab${sidebarTab === "git" ? " ide-side-tab-active" : ""}`}
-              onClick={() => setSidebarTab("git")}
-              title="Source control"
-            >
-              <GitBranch size={14} /> Git
-            </button>
+            {PANELS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={`ide-side-tab${sidebarTab === id ? " ide-side-tab-active" : ""}`}
+                aria-pressed={sidebarTab === id}
+                onClick={() => setSidebarTab(id)}
+              >
+                <Icon size={14} /> {label}
+              </button>
+            ))}
           </div>
-          {sidebarTab === "files" && (
-            <button className="btn btn-icon" onClick={handleCloseFolder} title="Close folder">
-              <X size={14} />
-            </button>
-          )}
         </div>
         {sidebarTab === "files" ? (
           <IdeFileTree rootPath={rootPath} activePath={activePath} onOpenFile={handleOpenFile} />
+        ) : sidebarTab === "search" ? (
+          <IdeSearch
+            rootPath={rootPath}
+            onOpen={(path, line, column) => {
+              useIdeStore.getState().setReveal({ path, line, column });
+              if (tabs.some((t) => t.path === path)) setActive(path);
+              else void handleOpenFile(path);
+            }}
+          />
         ) : (
           <IdeSourceControl
             rootPath={rootPath}

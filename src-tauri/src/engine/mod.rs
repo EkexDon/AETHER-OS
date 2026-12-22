@@ -51,7 +51,10 @@ pub mod sync;
 // @anchor:engine:sync
 pub mod onboarding;
 // @anchor:engine:onboarding
+pub mod git_remote;
+pub mod github;
 pub mod note_files;
+pub mod project_search;
 pub mod projects;
 // @anchor:engine:files
 pub mod templates;

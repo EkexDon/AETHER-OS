@@ -23,7 +23,14 @@ export interface IdeState {
   rootPath: string | null;
   tabs: OpenFile[];
   activePath: string | null;
+  /** What the sidebar shows. */
+  panel: "files" | "search" | "git";
+  setPanel: (panel: IdeState["panel"]) => void;
+  /** A place to show once its file is open (from search). */
+  reveal: { path: string; line: number; column: number } | null;
+  setReveal: (reveal: IdeState["reveal"]) => void;
 
+  /** Open another folder; each folder keeps its own open files. */
   setRoot: (path: string | null) => void;
   openFile: (path: string, content: string) => void;
   closeFile: (path: string) => void;
@@ -37,12 +44,28 @@ function fileName(path: string): string {
   return path.split("/").filter(Boolean).pop() ?? path;
 }
 
+/** Open files of the folders left behind, unsaved edits included. */
+const parked = new Map<string, Pick<IdeState, "tabs" | "activePath">>();
+
 export const useIdeStore = create<IdeState>((set) => ({
   rootPath: null,
   tabs: [],
   activePath: null,
+  panel: "files",
+  setPanel: (panel) => set({ panel }),
+  reveal: null,
+  setReveal: (reveal) => set({ reveal }),
 
-  setRoot: (rootPath) => set({ rootPath }),
+  setRoot: (rootPath) =>
+    set((state) => {
+      if (rootPath === state.rootPath) return state;
+      if (state.rootPath !== null) parked.set(state.rootPath, { tabs: state.tabs, activePath: state.activePath });
+      // Without a folder before, open files (from search, say) stay where they are.
+      const back = rootPath === null ? undefined : parked.get(rootPath);
+      if (back) parked.delete(rootPath as string);
+      if (state.rootPath === null && !back) return { rootPath };
+      return { rootPath, tabs: back?.tabs ?? [], activePath: back?.activePath ?? null };
+    }),
 
   // Opening an already-open file focuses its tab instead of reloading it,
   // which would silently discard unsaved edits.

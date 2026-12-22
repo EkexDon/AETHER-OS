@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { editor as MonacoEditor, IDisposable } from "monaco-editor";
+import { useIdeStore } from "../lib/ideStore";
 import { MONACO_FONT, currentMonacoTheme, setupMonaco } from "../lib/monaco";
 
 interface CodeEditorProps {
@@ -111,6 +112,18 @@ export function CodeEditor({ path, value, language, onChange, onSave }: CodeEdit
       model.setValue(value);
     }
   }, [path, value]);
+
+  // Jump to a place asked for from outside (a search hit).
+  const reveal = useIdeStore((s) => s.reveal);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || reveal?.path !== path) return;
+    const position = { lineNumber: reveal.line, column: reveal.column };
+    editor.setPosition(position);
+    editor.revealPositionInCenter(position);
+    editor.focus();
+    useIdeStore.getState().setReveal(null);
+  }, [reveal, path]);
 
   return <div ref={containerRef} className="code-editor" />;
 }

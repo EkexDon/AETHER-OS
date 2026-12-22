@@ -7,6 +7,7 @@ import { areaOf } from "../views/areas";
 import { getView } from "../views/registry";
 import type { ViewMode } from "../views/modes";
 import { IconButton, Menu, MenuAction, MenuSeparator, Popover, cx } from "../ui";
+import { ProjectSwitcher } from "../components/projects/ProjectSwitcher";
 import { AgentOrb } from "./AgentOrb";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 import { StatusMenu } from "./StatusMenu";
@@ -14,7 +15,7 @@ import { useShellStore } from "./shellStore";
 import { useStatusItems } from "./statusbar/registry";
 
 /** What the "+" menu creates, by command id; `null` draws a line. */
-const NEW_ITEMS = ["note.new", "task.new", "calendar.newEvent", null, "capture.quick", "capture.webClip", "study.add"] as const;
+const NEW_ITEMS = ["note.new", "task.new", "calendar.newEvent", null, "capture.quick", "capture.webClip", "study.add", null, "projects.new", "projects.clone"] as const;
 
 /**
  * The strip along the top of the window: where you are and its tabs in the
@@ -44,6 +45,7 @@ export function Toolbar() {
             onClick={toggleSidebar}
           />
         )}
+        {areaOf(view)?.id === "code" && <ProjectSwitcher />}
         {!hasTabs(view) && (
           <span className="toolbar-title" data-tauri-drag-region>
             {definition?.label}

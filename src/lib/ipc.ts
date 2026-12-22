@@ -52,4 +52,5 @@ export * from "./ipc/templates";
 // @anchor:ipc:templates
 export * from "./ipc/study";
 // @anchor:ipc:study
+export * from "./ipc/remote";
 // @anchor:ipc:planner

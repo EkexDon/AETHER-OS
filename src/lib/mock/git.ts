@@ -133,6 +133,20 @@ export function repoLog(path: string, limit: number): CommitInfo[] {
     .map((c) => ({ id: c.id.slice(0, 7), summary: c.summary, author: c.author, time: c.time }));
 }
 
+/** Add a repository with these files; without a message nothing is committed yet. */
+export function addMockRepo(root: string, files: Record<string, string>, message: string | null): void {
+  mockFs.mkdir(root);
+  for (const [rel, content] of Object.entries(files)) mockFs.write(`${root}/${rel}`, content);
+  const tree = new Map(message === null ? [] : Object.entries(files));
+  const commits = message === null ? [] : [{ id: fakeSha(root), summary: message, author: "Demo User", time: nowSeconds() }];
+  repos.set(root, { root, current: "main", branches: new Map([["main", { commits, tree }]]), index: new Map(tree), ahead: 0, behind: 0 });
+}
+
+/** Set how far a repository is ahead of and behind its server. */
+export function changeMockSync(path: string, sync: { ahead?: number; behind?: number }): void {
+  Object.assign(openRepo(path), sync);
+}
+
 /** Absolute roots of all fake repositories. */
 export function repoRoots(): string[] {
   return [...repos.keys()];

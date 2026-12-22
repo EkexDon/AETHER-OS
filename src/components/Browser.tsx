@@ -24,6 +24,7 @@ import { EmptyState, IconButton, Spinner } from "../ui";
 import { resolveBrowserInput } from "../lib/browserUrl";
 import { humanizeError } from "../lib/sync/format";
 import { useOverlayOpen } from "../shell/overlays";
+import { useShellStore } from "../shell/shellStore";
 
 const BOOKMARKS_KEY = "aether-browser-bookmarks";
 const MAX_HISTORY = 50;
@@ -273,6 +274,13 @@ export function Browser() {
     },
     [measureRect]
   );
+
+  // A page another view asked for opens in its own tab.
+  const webRequest = useShellStore((s) => s.webRequest);
+  useEffect(() => {
+    const requested = webRequest && useShellStore.getState().takeWebRequest();
+    if (requested) void navigate(requested);
+  }, [webRequest, navigate]);
 
   const closeTab = useCallback(
     async (label: string) => {

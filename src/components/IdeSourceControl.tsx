@@ -1,4 +1,6 @@
 import { confirmAction } from "../ui";
+import { useProjectsStore } from "../lib/projects/store";
+import { RemoteActions } from "./projects/RemoteActions";
 import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -9,11 +11,10 @@ import {
   GitCommitHorizontal,
   Loader2,
   Plus,
-  RefreshCw,
 } from "lucide-react";
 import type { BranchInfo, CommitInfo, GitChangeKind, GitStatusEntry, RepoStatus } from "../types";
 import { gitBranches, gitCommit, gitCreateBranch, gitDiscard, gitLog, gitStage, gitStatus, gitSwitchBranch, gitUnstage } from "../lib/ipc";
-import { CHANGE_COLORS, changeLabel, describeSyncState, fileNameOf, formatRelativeTime, groupChanges } from "../lib/gitView";
+import { CHANGE_COLORS, changeLabel, fileNameOf, formatRelativeTime, groupChanges } from "../lib/gitView";
 
 interface IdeSourceControlProps {
   rootPath: string;
@@ -48,11 +49,17 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
     }
   }, [rootPath]);
 
+  // A pull brings new files: the open ones are read again.
+  const version = useProjectsStore((s) => s.version);
+  useEffect(() => {
+    if (version > 0) onChanged?.();
+  }, [version, onChanged]);
+
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, version]);
 
   const run = useCallback(
     async (fn: () => Promise<unknown>) => {
@@ -102,9 +109,6 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
       <div className="scm-toolbar">
         <span className="scm-branch" title="Current branch">
           <GitBranch size={14} /> {status.branch}
-          {describeSyncState(status.ahead, status.behind) && (
-            <span className="scm-sync">{describeSyncState(status.ahead, status.behind)}</span>
-          )}
           <button
             className="btn btn-icon btn-sm"
             onClick={() => setShowBranches((v) => !v)}
@@ -113,9 +117,7 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
             <ChevronDown size={14} style={{ transform: showBranches ? "none" : "rotate(-90deg)" }} />
           </button>
         </span>
-        <button className="btn btn-icon btn-sm" onClick={() => void refresh()} title="Refresh status">
-          <RefreshCw size={14} />
-        </button>
+        <RemoteActions path={rootPath} status={status} compact />
       </div>
 
       {showBranches && (

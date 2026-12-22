@@ -2,8 +2,9 @@
  *  under the demo project directory, with git info from the git mock. */
 import type { CodeFolder, Project } from "../../types";
 import { FIXTURE_REPOS, MOCK_PROJECTS_ROOT } from "./fixtures/workspace";
-import { repoLog, repoStatus } from "./git";
-import { argString, argStringArray, isWithin, normalizePath, registerReset, sleep, type MockHandlerMap } from "./runtime";
+import { mockFs } from "./fsStore";
+import { repoLog, repoRoots, repoStatus } from "./git";
+import { basename, argString, argStringArray, isWithin, normalizePath, registerReset, sleep, type MockHandlerMap } from "./runtime";
 import { editorNameProblem } from "../editors";
 
 let projectDirs: string[] = [MOCK_PROJECTS_ROOT];
@@ -32,19 +33,18 @@ export function scanMockProjects(directories: string[]): Project[] {
   const seen = new Set<string>();
   const projects: Project[] = [];
   for (const dir of directories.map((d) => normalizePath(d))) {
-    for (const repo of FIXTURE_REPOS) {
-      const path = `${MOCK_PROJECTS_ROOT}/${repo.name}`;
+    for (const path of repoRoots()) {
       if (!isWithin(path, dir) || seen.has(path)) continue;
       seen.add(path);
       const [last] = repoLog(path, 1);
       projects.push({
-        name: repo.name,
+        name: basename(path),
         path,
         git_branch: repoStatus(path).branch,
         git_status: describeStatus(path),
         last_commit_msg: last?.summary ?? null,
         last_commit_date: last?.time ?? null,
-        language: repo.language,
+        language: FIXTURE_REPOS.find((r) => `${MOCK_PROJECTS_ROOT}/${r.name}` === path)?.language ?? (mockFs.isFile(`${path}/Cargo.toml`) ? "rust" : "unknown"),
       });
     }
   }

@@ -27,6 +27,9 @@ pub enum AetherError {
     /// material, unsupported KDF parameters, failed (de)encryption.
     #[error("crypto error: {0}")]
     Crypto(String),
+    /// A full sentence for the person in front of the screen, shown as it is.
+    #[error("{0}")]
+    Message(String),
 }
 
 impl Serialize for AetherError {

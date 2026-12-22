@@ -19,7 +19,7 @@ import { TodayView } from "../components/today/TodayView";
 import { NoteEditor } from "../components/NoteEditor";
 import { AetherNotes } from "../components/AetherNotes";
 import { MemoryPanel } from "../components/MemoryPanel";
-import { Projects } from "../components/Projects";
+import { ProjectsView } from "../components/projects/ProjectsView";
 import { TaskBoard } from "../components/TaskBoard";
 import { SystemMonitor } from "../components/SystemMonitor";
 import { Browser } from "../components/Browser";
@@ -132,13 +132,14 @@ export const VIEWS: ViewDefinition[] = [
     label: "Editor",
     icon: CodeXml,
     component: IdeView,
+    keepAlive: true,
     description: "Edit code with Git and language support",
   },
   {
     mode: "projects",
     label: "Projects",
     icon: FolderGit2,
-    component: Projects,
+    component: ProjectsView,
     description: "Git projects on this machine",
   },
   {

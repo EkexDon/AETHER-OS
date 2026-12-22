@@ -9,6 +9,7 @@ pub mod lsp_commands;
 pub mod memory_commands;
 pub mod note_commands;
 pub mod project_commands;
+pub mod remote_commands;
 pub mod system_commands;
 pub mod task_commands;
 pub mod terminal_commands;

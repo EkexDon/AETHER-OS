@@ -5,6 +5,8 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::engine::error::AetherError;
+
 /// Files that make a folder a project, with the language they stand for.
 /// Earlier entries win when a folder has several.
 const MANIFESTS: &[(&str, &str)] = &[
@@ -156,6 +158,113 @@ pub fn detect_code_folders(home: &Path) -> Vec<CodeFolder> {
     folders
 }
 
+/// Starter files per kind of project: (file, content). `{name}` is the
+/// project's name. Every project gets a README and a `.gitignore` as well.
+fn starter_files(template: &str) -> Option<(&'static str, Vec<(&'static str, &'static str)>)> {
+    Some(match template {
+        "empty" => ("", vec![]),
+        "python" => (
+            "__pycache__/\n.venv/\n*.pyc\n",
+            vec![(
+                "main.py",
+                "def main():\n    print(\"Hello from {name}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+            ), ("requirements.txt", "")],
+        ),
+        "web" => (
+            "node_modules/\ndist/\n",
+            vec![
+                ("index.html", "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>{name}</title>\n    <link rel=\"stylesheet\" href=\"style.css\" />\n  </head>\n  <body>\n    <h1>{name}</h1>\n    <script src=\"main.js\"></script>\n  </body>\n</html>\n"),
+                ("style.css", "body {\n  font-family: system-ui, sans-serif;\n  margin: 4rem auto;\n  max-width: 40rem;\n}\n"),
+                ("main.js", "console.log(\"Hello from {name}\");\n"),
+            ],
+        ),
+        "java" => (
+            "*.class\nout/\nbuild/\n",
+            vec![("Main.java", "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello from {name}\");\n    }\n}\n")],
+        ),
+        "c" => (
+            "*.o\nmain\n",
+            vec![
+                ("main.c", "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello from {name}\\n\");\n    return 0;\n}\n"),
+                ("Makefile", "CC = cc\nCFLAGS = -Wall -Wextra -g\n\nmain: main.c\n\t$(CC) $(CFLAGS) -o main main.c\n\nclean:\n\trm -f main\n"),
+            ],
+        ),
+        "rust" => (
+            "target/\n",
+            vec![
+                ("Cargo.toml", "[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n"),
+                ("src/main.rs", "fn main() {\n    println!(\"Hello from {name}\");\n}\n"),
+            ],
+        ),
+        "latex" => (
+            "*.aux\n*.log\n*.out\n*.toc\n*.bbl\n*.blg\n*.synctex.gz\n",
+            vec![("main.tex", "\\documentclass{article}\n\\title{{name}}\n\\author{}\n\\begin{document}\n\\maketitle\n\n\\section{Introduction}\n\n\\end{document}\n")],
+        ),
+        _ => return None,
+    })
+}
+
+/// Start a Git repository in `dir` with the branch `main`.
+pub fn init_repository(dir: &Path) -> Result<(), AetherError> {
+    let mut options = git2::RepositoryInitOptions::new();
+    options.initial_head("main");
+    git2::Repository::init_opts(dir, &options)
+        .map(|_| ())
+        .map_err(|e| AetherError::Message(format!("Git could not start here: {}", e.message())))
+}
+
+/// Create `parent/name` with starter files and an empty Git repository.
+/// Nothing that exists is touched.
+pub fn create_project(parent: &Path, name: &str, template: &str) -> Result<PathBuf, AetherError> {
+    let name = name.trim();
+    let valid = !name.is_empty()
+        && name.chars().count() <= 100
+        && !name.starts_with(['.', '-'])
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '{' | '}'
+                )
+        });
+    if !valid {
+        return Err(AetherError::Message(
+            "Choose a name without slashes or special characters.".into(),
+        ));
+    }
+    let (ignored, files) = starter_files(template).ok_or_else(|| {
+        AetherError::InvalidInput(format!("unknown project template: {template:?}"))
+    })?;
+    let dir = parent.join(name);
+    if dir.exists() {
+        return Err(AetherError::Message(format!(
+            "There is already a folder “{name}”."
+        )));
+    }
+    // Cargo allows letters, digits, `-` and `_`, starting with a letter.
+    let mut package: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    if !package.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        package.insert_str(0, "app-");
+    }
+    let fill = |text: &str| text.replace("{crate}", &package).replace("{name}", name);
+    std::fs::create_dir(&dir)?;
+    std::fs::write(dir.join("README.md"), format!("# {name}\n"))?;
+    std::fs::write(dir.join(".gitignore"), format!("{ignored}.DS_Store\n"))?;
+    for (file, content) in files {
+        let path = dir.join(file);
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(path, fill(content))?;
+    }
+    init_repository(&dir)?;
+    Ok(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +342,37 @@ mod tests {
             .collect();
         assert_eq!(names, vec![("GitHub", 2), ("Developer", 1)]);
         assert!(detect_code_folders(Path::new("/not/here")).is_empty());
+    }
+
+    #[test]
+    fn starts_projects_that_are_ready_to_work_in() {
+        let root = tempfile::tempdir().expect("tempdir");
+        for template in ["empty", "python", "web", "java", "c", "rust", "latex"] {
+            let name = format!("My {template}");
+            let dir = create_project(root.path(), &name, template).expect(template);
+            assert!(dir.join(".git").is_dir() && dir.join(".gitignore").is_file());
+            let readme = std::fs::read_to_string(dir.join("README.md")).expect("readme");
+            assert_eq!(readme, format!("# {name}\n"));
+        }
+        let read = |path: &str| std::fs::read_to_string(root.path().join(path)).expect(path);
+        assert!(read("My rust/Cargo.toml").contains("name = \"my-rust\""));
+        assert!(read("My python/main.py").contains("Hello from My python"));
+        assert!(read("My latex/main.tex").contains("\\title{My latex}"));
+        assert_eq!(detect_language(&root.path().join("My java")), "java");
+    }
+
+    #[test]
+    fn refuses_names_that_exist_or_leave_the_folder() {
+        let root = tempfile::tempdir().expect("tempdir");
+        folder(root.path(), "taken", &["mine.txt"]);
+        for name in ["taken", "", "../out", ".git", "-rf", "a/b", "a:b", "{name}"] {
+            assert!(
+                create_project(root.path(), name, "empty").is_err(),
+                "{name:?}"
+            );
+        }
+        assert!(create_project(root.path(), "ok", "cobol").is_err());
+        assert!(!root.path().join("ok").exists());
+        assert!(root.path().join("taken/mine.txt").exists());
     }
 }
