@@ -446,13 +446,6 @@
   color: var(--color-fg-secondary);
 }
 
-.plugin-permission-code {
-  align-self: flex-start;
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--color-fg-tertiary);
-}
-
 .plugin-permissions-empty {
   margin: 0;
   font-size: var(--text-sm);

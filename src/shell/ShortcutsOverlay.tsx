@@ -43,9 +43,38 @@ export const CONTEXT_SHORTCUTS: ContextShortcutGroup[] = [
   {
     group: "Code editor",
     items: [
+      { title: "Run file", shortcut: "f5" },
       { title: "Save file", shortcut: "mod+s" },
+      { title: "Close tab", shortcut: "mod+w" },
       { title: "Commit staged changes", shortcut: "mod+enter" },
       { title: "Close diff", shortcut: "escape" },
+    ],
+  },
+  {
+    group: "Files",
+    items: [
+      { title: "Look into a file", shortcut: "space" },
+      { title: "Open", shortcut: "enter" },
+      { title: "Rename", shortcut: "f2" },
+      { title: "Duplicate", shortcut: "mod+d" },
+      { title: "Move to trash", shortcut: "delete" },
+    ],
+  },
+  {
+    group: "Web",
+    items: [
+      { title: "Address", shortcut: "mod+l" },
+      { title: "New tab", shortcut: "mod+t" },
+      { title: "Close tab", shortcut: "mod+w" },
+      { title: "Closed tab back", shortcut: "mod+alt+t" },
+      { title: "Load again", shortcut: "mod+r" },
+    ],
+  },
+  {
+    group: "Calendar",
+    items: [
+      { title: "Move the event", shortcut: "alt+arrowdown" },
+      { title: "Delete the event", shortcut: "delete" },
     ],
   },
 ];

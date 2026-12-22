@@ -113,8 +113,8 @@ missing or invalid"), the app was damaged or changed after the build. Move
 it to the Bin, download it again and compare the disk image with
 `SHA256SUMS.txt` (see [Verify the download](#verify-the-download-optional)).
 
-**Privacy prompts.** When the setup wizard looks for existing vaults, or you
-open a vault or project in *Documents*, *Desktop* or *Downloads*, macOS asks
+**Privacy prompts.** When the first start looks for your notes, or you
+open a folder or project in *Documents*, *Desktop* or *Downloads*, macOS asks
 once whether AETHER-OS may access that folder. Allow it for the folders your
 notes and projects live in (you can change this later in System Settings →
 Privacy & Security → Files and Folders). Calendar reminders ask for
@@ -282,7 +282,7 @@ deleted; the vault is never touched).
 
 ## Updating
 
-Settings → Updates checks GitHub for a newer published release and links to
+Settings → About & Updates checks GitHub for a newer published release and links to
 it. Download the new installer and install it over the old version — on
 macOS drag the new app into Applications and choose *Replace*. Your vault
 and app data are kept.

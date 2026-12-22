@@ -4,7 +4,7 @@
 
 ![Today in AETHER: the day as an arc from sunrise to sunset, what to continue and what is due](docs/tutorial/images/today-light.png)
 
-`v0.4.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · @@CMDS@@ IPC commands · @@RUST@@ Rust tests · @@TS@@ Vitest tests
+`v0.4.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 794 Rust tests · 1,698 Vitest tests
 
 ---
 
@@ -21,10 +21,10 @@ The dock on the left has seven places (⌘1–⌘7). Their views are the tabs at
 | Place | Views | What it is for |
 | --- | --- | --- |
 | **Today** ⌘1 | Today · Planner · Focus | The day as an arc with your events on it, where you left off, what is due; drag tasks into the day; a Pomodoro timer; a wrap-up in the evening |
-| **Notes** ⌘2 | Notes · Study · Graph · Saved answers · Memory · History · Export | WYSIWYG Markdown with `[[links]]`, templates and AI writing; flashcards with spaced repetition; every version of every note; HTML, PDF and website export |
+| **Notes** ⌘2 | Notes · Study · Graph · Saved answers · Memory · History · Export | WYSIWYG Markdown with `[[links]]`, pasted pictures, formulas, colored code, templates and AI writing; flashcards with spaced repetition; every version of every note; HTML, PDF and website export |
 | **Calendar** ⌘3 | Calendar · Boards · To-dos | Repeating events, reminders, ICS; Kanban boards; every `- [ ]` from every note |
-| **Code** ⌘4 | Projects · Editor · Terminal | New project, clone, fork, fetch, pull and push; a page per project with README, issues, run commands and history; Monaco with LSP, Git and search; terminal tabs in the project folder |
-| **Files** ⌘5 | Files · Media | Your folders with Quick Look, search, drag and drop and undo; photos by month, films, PDFs, and music that keeps playing while you work |
+| **Code** ⌘4 | Projects · Editor · Terminal | New project, clone, fork, fetch, pull and push; a page per project with README, issues, run commands and history; Monaco with a Run button, LSP, Git and search; terminal tabs in the project folder |
+| **Files** ⌘5 | Files · Media · Reading | Your folders with Quick Look, search, drag and drop and undo; photos by month, films, and music that keeps playing; a PDF beside your notes |
 | **Web** ⌘6 | Browser | Tabs and bookmarks, pages become notes |
 | **System** ⌘7 | Apps · Tools · Activity · Clipboard · Sync · Plugins | Start installed apps; calculator, timer, units and small developer tools; processes; clipboard history; encrypted sync and backup |
 
@@ -140,8 +140,8 @@ CI runs the same gates on every push ([`docs/dev/CI.md`](docs/dev/CI.md)); tagge
 
 | Suite | Command | Count (v0.4.0) |
 | --- | --- | --- |
-| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | @@RUST@@ passed |
-| Frontend (Vitest + Testing Library, @@FILES@@ files) | `npx vitest run` | @@TS@@ passed |
+| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | 794 passed |
+| Frontend (Vitest + Testing Library, 190 files) | `npx vitest run` | 1,698 passed |
 
 Parity tests keep the mock backend in sync with `generate_handler!` in `src-tauri/src/lib.rs` (a command without a mock fails the build) and the Rust and TypeScript note-task parsers in sync through a shared golden fixture.
 
@@ -171,7 +171,7 @@ Parity tests keep the mock backend in sync with `generate_handler!` in `src-taur
 | Plugins | Web Workers + typed RPC, manifest validation in Rust | `src/lib/plugins/`, `engine/plugins.rs` |
 | Diagnostics | panic hook, error boundaries, rotating log, GitHub release check | `engine/diagnostics.rs`, `engine/updater.rs` |
 
-The backend registers **@@CMDS@@ Tauri commands** in @@CM@@ command modules over @@EM@@ engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The backend registers **308 Tauri commands** in 34 command modules over 49 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 

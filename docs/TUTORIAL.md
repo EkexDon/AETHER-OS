@@ -56,7 +56,9 @@ Type what you have to do as you would say it, for example `Hand in exercise 3 fr
 
 ⌘N makes a note, ⇧⌘N drops a single thought into today's note without leaving what you do. In the editor:
 
-- `/` opens the menu with headings, lists, tables, code and more.
+- `/` opens a menu with headings, lists, tables, code, formulas and more. German words work too (`/formel`).
+- Paste a screenshot or drop a file: it is stored next to your notes and shown in place.
+- `$e^{i\pi}$` becomes a formula; a click changes it. Code blocks with a language are colored.
 - `[[` links to another note. Below each note you see who links to it.
 - Select text and press ⌥⌘A to improve, shorten or translate it. You see the change before it happens.
 
@@ -68,11 +70,11 @@ Type what you have to do as you would say it, for example `Hand in exercise 3 fr
 
 ![A project](tutorial/images/project.png)
 
-**Open editor** leads to the files: right-click for a new file or folder, rename or trash; ⌘P finds a file, *Search* finds text in all of them, *Git* shows what changed and commits it. The terminal opens in the project folder.
+**Open editor** leads to the files. **Run** (F5) saves and starts the open file or the project in the terminal below. In the tree, right-click for a new file or folder, rename or trash, or use the buttons above it; ⌘P finds a file, *Search* finds text in all of them, *Git* shows what changed and commits it. The terminal opens in the project folder.
 
 ### In between: files, music, small sums
 
-**Files** shows your folders; the first time, your computer asks whether that is all right. Space looks into a file, Enter opens it, moves can be undone. **Media** has photos by month, films, PDFs and music that keeps playing while you work.
+**Files** shows your folders; the first time, your computer asks whether that is all right. Space looks into a file, Enter opens it, moves can be undone. **Read beside** keeps a PDF or text open next to your notes, even when you go elsewhere. **Media** has photos by month, films, PDFs and music that keeps playing while you work.
 
 Sums go straight into search (⌘K → `200 + 19%`). More of that is in **System → Tools**: a timer, units, and helpers such as JSON, Base64, JWT, hashes and Unix time.
 
@@ -138,12 +140,13 @@ After six, Today offers a wrap-up: move what is left to tomorrow, and look at pr
 | --- | --- |
 | Files | Folders and drives, search, Quick Look (Space), drag and drop, trash |
 | Media | Photos, films, music, PDFs without the folders |
+| Reading | A document that stays open while you write; the last ones are a click away |
 
 AETHER never opens hidden folders, keys or system folders. *Settings → Data & Privacy* takes the access back.
 
 ### Web
 
-A browser with tabs and bookmarks. ⇧⌘C turns a page into a clean Markdown note.
+A browser with tabs and bookmarks, and the usual keys (⌘L, ⌘T, ⌘W, ⌘R). The scissors turn the open page into a clean note.
 
 ### System
 

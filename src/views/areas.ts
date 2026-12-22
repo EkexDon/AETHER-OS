@@ -132,7 +132,8 @@ export const useAreaStore = create<AreaState>((set, get) => ({
  */
 export function areaTarget(area: Area, current: ViewMode): ViewMode {
   if (area.id === "today" || areaOf(current)?.id === area.id) return area.tabs[0];
-  return useAreaStore.getState().last[area.id] ?? area.tabs[0];
+  const last = useAreaStore.getState().last[area.id];
+  return last && area.tabs.includes(last) ? last : area.tabs[0];
 }
 
 /** The tab next to the current one, wrapping around. */

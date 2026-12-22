@@ -17,7 +17,7 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 └───────────────┬───────────────────────────────────────────────▲──────────────────┘
                 │ call(cmd, args)  (src/lib/ipc/<domain>.ts)     │ listenSafe(event)
                 ▼                                                │
-┌──────────── Tauri 2 commands (src-tauri/src/commands/*, @@CM@@ modules) ─────────────┐
+┌──────────── Tauri 2 commands (src-tauri/src/commands/*, 34 modules) ─────────────┐
 │ Result<T, String> at the boundary; blocking work on Tauri's blocking pool         │
 └───────────────┬──────────────────────────────────────────────────────────────────┘
                 ▼  AppState (src-tauri/src/lib.rs) — one Arc per engine
@@ -260,10 +260,10 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 ## IPC reference
 
-The backend registers **264 commands** in **31 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
+The backend registers **308 commands** in **34 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
 
 <!-- IPC:BEGIN -->
-#### Vault — `commands/vault_commands.rs` (8)
+#### Vault — `commands/vault_commands.rs` (9)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -275,6 +275,7 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | `cmd_get_vault_graph` | — | `GraphData` |
 | `cmd_get_vault_stats` | — | `VaultStats` |
 | `cmd_read_vault_asset` | `path: String` | `VaultAsset` |
+| `cmd_save_vault_asset` | `name: String`, `dataBase64: String` | `String` |
 
 #### AI, embeddings & providers — `commands/ai_commands.rs` (11)
 
@@ -300,7 +301,7 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | `cmd_get_aether_notes` | — | `Vec<AetherNote>` |
 | `cmd_delete_aether_note` | `id: String` | — |
 
-#### Projects — `commands/project_commands.rs` (7)
+#### Projects — `commands/project_commands.rs` (8)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -311,6 +312,7 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | `cmd_get_project_dirs` | — | `Vec<String>` |
 | `cmd_add_project_dir` | `dir: String` | `Vec<String>` |
 | `cmd_remove_project_dir` | `dir: String` | `Vec<String>` |
+| `cmd_detect_code_folders` | — | `Vec<CodeFolder>` |
 
 #### Memory & conversations — `commands/memory_commands.rs` (6)
 
@@ -380,7 +382,7 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | `cmd_agent_add_memory_fact` | `fact: String`, `category: String` | `AgentActionResult` |
 | `cmd_agent_save_aether_note` | `title: String`, `content: String` | `AgentActionResult` |
 
-#### IDE workspace (sandboxed FS) — `commands/ide_commands.rs` (6)
+#### IDE workspace (sandboxed FS) — `commands/ide_commands.rs` (8)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -390,6 +392,8 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | `cmd_ide_write_file` | `path: String`, `content: String` | — |
 | `cmd_ide_create_file` | `path: String`, `content: String` | `String` |
 | `cmd_ide_create_dir` | `path: String` | `String` |
+| `cmd_ide_rename` | `path: String`, `name: String` | `String` |
+| `cmd_ide_trash` | `path: String` | — |
 
 #### Git (IDE source control) — `commands/git_commands.rs` (10)
 
@@ -464,11 +468,12 @@ The backend registers **264 commands** in **31 modules** (`generate_handler!` in
 | --- | --- | --- |
 | `cmd_check_for_updates` | — | `UpdateInfo` |
 
-#### App lifecycle — `commands/app_commands.rs` (1)
+#### App lifecycle — `commands/app_commands.rs` (2)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_quit_confirmed` | — | — |
+| `cmd_set_unsaved_files` | `count: usize` | — |
 
 #### Clipboard — `commands/clipboard_commands.rs` (13)
 
@@ -706,5 +711,65 @@ Details: [`docs/features/templates.md`](docs/features/templates.md).
 | `cmd_templates_read` | `path: String` | `String` |
 | `cmd_templates_save` | `name: String`, `content: String` | `TemplateInfo` |
 | `cmd_templates_install_starters` | — | `StarterResult` |
+
+#### Files (your folders) — `commands/file_manager_commands.rs` (22)
+
+Details: [`docs/features/finder.md`](docs/features/finder.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_fm_enabled` | — | `bool` |
+| `cmd_fm_enable` | — | `bool` |
+| `cmd_fm_disable` | — | — |
+| `cmd_fm_places` | — | `Vec<Place>` |
+| `cmd_fm_add_place` | `path: String` | `Vec<Place>` |
+| `cmd_fm_remove_place` | `path: String` | `Vec<Place>` |
+| `cmd_fm_list` | `path: String`, `hidden: bool` | `Listing` |
+| `cmd_fm_find` | `path: String`, `query: String` | `Vec<FileEntry>` |
+| `cmd_fm_collect` | `kind: FileKind` | `Vec<FileEntry>` |
+| `cmd_fm_facts` | `paths: Vec<String>` | `FileFacts` |
+| `cmd_fm_create_folder` | `parent: String`, `name: String` | `String` |
+| `cmd_fm_create_file` | `parent: String`, `name: String` | `String` |
+| `cmd_fm_compress` | `paths: Vec<String>` | `String` |
+| `cmd_fm_rename` | `path: String`, `name: String` | `String` |
+| `cmd_fm_move` | `paths: Vec<String>`, `folder: String` | `Vec<String>` |
+| `cmd_fm_copy` | `paths: Vec<String>`, `folder: String` | `Vec<String>` |
+| `cmd_fm_trash` | `paths: Vec<String>` | — |
+| `cmd_fm_read_text` | `path: String` | `Option<String>` |
+| `cmd_fm_write_text` | `path: String`, `before: String`, `text: String` | — |
+| `cmd_fm_allow_media` | `path: String` | `String` |
+| `cmd_fm_open` | `path: String` | — |
+| `cmd_fm_reveal` | `path: String` | — |
+
+#### Projects and remotes — `commands/remote_commands.rs` (10)
+
+Details: [`docs/features/projects.md`](docs/features/projects.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_git_clone` | `url: String`, `parent: String`, `id: String` | `String` |
+| `cmd_git_cancel` | `id: String` | `bool` |
+| `cmd_git_fetch` | `path: String` | `String` |
+| `cmd_git_pull` | `path: String`, `rebase: bool` | `String` |
+| `cmd_git_push` | `path: String` | `String` |
+| `cmd_git_init` | `path: String` | — |
+| `cmd_git_web_url` | `path: String` | `Option<String>` |
+| `cmd_github_overview` | `path: String` | `GitHubOverview` |
+| `cmd_create_project` | `parent: String`, `name: String`, `template: String` | `String` |
+| `cmd_search_project` | `path: String`, `query: String`, `caseSensitive: bool`, `regex: bool` | `ProjectHits` |
+
+#### System controls, apps — `commands/system_controls_commands.rs` (7)
+
+Details: [`docs/features/system.md`](docs/features/system.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_controls_state` | — | `ControlState` |
+| `cmd_controls_set_volume` | `level: u8`, `muted: bool` | — |
+| `cmd_controls_set_wifi` | `on: bool` | — |
+| `cmd_controls_set_awake` | `on: bool` | — |
+| `cmd_controls_screenshot` | `shot: Shot` | `Option<String>` |
+| `cmd_quit_process` | `pid: u32` | — |
+| `cmd_app_icon` | `path: String` | `Option<String>` |
 
 <!-- IPC:END -->

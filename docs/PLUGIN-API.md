@@ -142,7 +142,7 @@ not granted rejects with
 | `notes:create` | `notes.create` | New notes only, never overwrites. |
 | `ui:commands` | `commands.register` / `unregister`, event `command:invoked` | Commands appear in the palette under "Plugins". |
 | `ui:panel` | `ui.panel.set`, event `panel:action` | Declarative panel on the Plugins page (§7). |
-| `ui:statusbar` | `ui.statusbar.set` | One short text in the status bar. |
+| `ui:statusbar` | `ui.statusbar.set` | One short text in the status menu. |
 | `ai:query` | `ai.query` | Uses the provider and model selected in the agent panel. |
 | `clipboard:read` | `clipboard.readText` | Current clipboard text. |
 | `net:fetch:<host>` | `net.fetch` and `fetch()` for `https://<host>/…` | One permission per exact host (`net:fetch:api.github.com`). No wildcards, IP addresses, `localhost` or local-only names. |
@@ -395,7 +395,7 @@ enabled):
 
 | Plugin | Permissions | Shows how to |
 | --- | --- | --- |
-| `word-count` — Word Count | `vault:read`, `ui:statusbar`, `ui:panel` | follow the open note (`note:opened`, `note:saved`), status bar text, a panel with badges/lists/buttons, number and boolean settings |
+| `word-count` — Word Count | `vault:read`, `ui:statusbar`, `ui:panel` | follow the open note (`note:opened`, `note:saved`), status text, a panel with badges/lists/buttons, number and boolean settings |
 | `daily-review` — Daily Review | `vault:read`, `vault:write`, `ai:query`, `ui:commands` | a command that reads today's daily note, asks the AI and rewrites the note's `## Review` section; string/select/boolean settings |
 | `random-note` — Random Note | `vault:read`, `ui:commands` | a command with a shortcut (⌥⇧⌘O) that opens a note via `api.notes.open` |
 

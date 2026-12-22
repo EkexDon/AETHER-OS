@@ -1,7 +1,7 @@
 /**
  * Word Count — an AETHER-OS example plugin.
  *
- * Shows the word count and reading time of the open note in the status bar
+ * Shows the word count and reading time of the open note in the status menu
  * and a per-heading breakdown in the plugin panel. It refreshes when a note
  * is opened or saved, when its settings change and from the panel's
  * "Refresh" button.

@@ -8,6 +8,55 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-22
+
+A new AETHER: calmer, simpler to find your way in, and useful for a whole
+day of studying or building software.
+
+### New look and handling
+
+- **Seven places** in a dock (Today, Notes, Calendar, Code, Files, Web,
+  System); their views are tabs at the top. Everything that ran along the
+  edges before is one status panel now.
+- **The window is the sky**: its color follows the time of day, and Today
+  shows the day as an arc with your events.
+- **Two views at once** (⇧⌘B, or right-click a dock icon), and windows of
+  their own for a second screen.
+- A new first start: five short steps, all of which can wait.
+
+### New
+
+- **Files**: your folders with Quick Look, search, drag and drop, undo and
+  ZIP. **Reading** keeps a PDF open beside your notes. **Media** shows
+  photos by month and plays music while you work.
+- **Projects**: start one from a template, clone, fork, pull and push; a
+  page with README, issues, run commands and tasks.
+- **Code editor**: run a file or project (F5), create, rename and delete
+  files in the tree, branches, word wrap, text size.
+- **Notes**: paste or drop pictures, formulas (`$x^2$`), colored code, a
+  `/` menu, an outline, table tools.
+- **Calendar**: move, resize and create events by dragging.
+- **System**: start apps, calculator, timer, units and small developer
+  tools; volume, Wi-Fi, stay awake and screenshots.
+- Search calculates (`200 + 19%`), forgives typos in note names and
+  understands more words, German ones too.
+- To-dos understand “Abgabe Freitag 18 Uhr” as well as “hand in friday 6pm”.
+
+### Better
+
+- Export starts with what is needed most: one note as PDF, formulas
+  included.
+- History brings back deleted notes and single paragraphs.
+- A backup needs one click and a passphrase.
+- Deleting can be undone in calendar, boards, memory and saved answers.
+- Errors say what happened in plain words.
+
+### Fixed
+
+- Switching branches could overwrite changes that were not committed.
+- Quitting or closing a tab lost unsaved code without a question.
+- Web pages appeared below the app instead of inside it on Linux.
+
 ## 0.3.0 — 2026-12-22
 
 The "Daily Driver" release: the everyday gaps are closed, and notes, tasks,

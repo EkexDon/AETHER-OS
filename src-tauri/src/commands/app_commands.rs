@@ -233,6 +233,6 @@ mod tests {
             unsaved: 1,
         })
         .expect("serialize");
-        assert_eq!(json, serde_json::json!({ "terminals": 2 }));
+        assert_eq!(json, serde_json::json!({ "terminals": 2, "unsaved": 1 }));
     }
 }

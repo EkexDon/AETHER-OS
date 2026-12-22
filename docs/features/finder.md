@@ -8,6 +8,8 @@ Your own folders inside AETHER, without the detour through Finder or Explorer.
 - **Go around**: places on the left, the path on top, back and forward. *Add a folder…* puts a folder of yours on the list.
 - **Look**: Space opens Quick Look for pictures, films, songs, PDFs, Markdown and text; arrows go to the next file.
 - **Do**: Enter or double-click opens, F2 renames, ⌘C / ⌘X / ⌘V copy and move, ⌘D duplicates, Delete (⌘⌫ on the Mac) moves to the trash. Drag files onto a folder, a place or a part of the path; with ⌥ they are copied. Moves have an *Undo*.
+- **Change**: *Edit* in Quick Look changes a text file; when another program changed it meanwhile, nothing is overwritten. The right-click menu also makes text files and ZIPs.
+- **Read beside** opens a PDF, picture or text next to what you do (tab *Reading*), and remembers the last ones.
 - **Find**: the field on the right searches names below the folder.
 - **Media**: photos by month, films, music and PDFs from Pictures, Movies, Music, Documents, Desktop and Downloads. Music keeps playing while you work; the player sits in the toolbar and listens to the media keys.
 

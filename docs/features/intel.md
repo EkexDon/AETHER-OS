@@ -46,7 +46,7 @@ approve them — with every executed or denied action in a local **audit log**.
 
 ### Related notes and tags while writing
 
-- With a note open in the **Notes** view, the status bar shows
+- With a note open in the **Notes** view, the status menu shows
   **“N related”** (computed 1.5 s after you stop typing, cached per note and
   text). Click it or press **⌘⇧R** (*Notes: show related notes*).
 - The **Related** drawer lists related notes with a reason chip —
@@ -84,10 +84,10 @@ approve them — with every executed or denied action in a local **audit log**.
 - **Always allow**: the switch in the dialog creates a rule — for commands
   scoped to the working directory (and below). Rules for *dangerous* actions
   last until the app quits; rules for *confirm* actions are remembered on
-  this device. Revoke them in Settings → AI Intelligence.
+  this device. Revoke them in Settings → Agent.
 - Results appear as cards in *Tools used*; `run_command` output is an
   expandable terminal block (stdout, stderr in red, exit code, duration).
-- **Agent activity** (Settings → AI Intelligence, or *AI: show agent
+- **Agent activity** (Settings → Agent, or *AI: show agent
   activity*) lists the last 50 executed or denied actions.
 
 Action semantics:
@@ -108,7 +108,7 @@ Action semantics:
   created. Links to the note are rewritten across the vault.
 - `git_commit` commits what is staged, or stages every change first when
   nothing is; it refuses empty commits. The repository must be inside a
-  project directory (same rule as the IDE's Source Control).
+  project directory (same rule as the Git panel of the code editor).
 - **Answering in steps**: up to six lookup rounds per question (Settings → AI
   Intelligence). The notes used are listed under the answer; Stop or Esc ends it and keeps what was written. A model that does not
   follow the format gets told what was wrong once per round.
@@ -132,13 +132,13 @@ Action semantics:
 | --- | --- |
 | ⌘⇧R | Notes: show related notes (in the Notes view) |
 | — | AI: compact conversation |
-| — | AI: show agent activity (opens Settings → AI Intelligence) |
+| — | AI: show agent activity (opens Settings → Agent) |
 | Esc | Close the Related drawer / deny all pending approvals |
 
 ## For other features: open a saved conversation
 
 `src/lib/agentChatBus.ts` is the public, component-free entry point into
-the agent chat (used by Home's "Continue" list and conversation pins):
+the agent chat (used by Today's "Continue" list and conversation pins):
 
 ```ts
 import { openConversation, startNewConversation } from "../lib/agentChatBus";
@@ -214,7 +214,7 @@ their mock handlers are covered by tests (see `docs/dev/MOCK-MODE.md`).
 
 - The token estimate is a heuristic (characters / 4), not the model's
   tokenizer; it is deliberately conservative for German and code.
-- The semantic path needs a built vector index (`Index` in the status bar)
+- The semantic path needs a built vector index (`Index` in the status menu)
   and Ollama; otherwise suggestions come from the keyword fallback over
   titles and the first 3 KB of each note.
 - The optional LLM tag ranking only re-orders existing tags.

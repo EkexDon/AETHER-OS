@@ -287,10 +287,6 @@
   opacity: 1;
 }
 
-.monitor-section .ui-search-field {
-  margin-bottom: var(--space-2);
-}
-
 .monitor-sort {
   color: inherit;
   font: inherit;

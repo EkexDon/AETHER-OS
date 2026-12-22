@@ -2,39 +2,25 @@
 
 ## What
 
-- **First-run wizard** — a near full-screen dialog over the shell that gets a
-  new user to a working setup in about two minutes: Welcome → Vault → AI
-  model → Semantic search → Tour → Done. Each step has a short explanation,
-  an illustration built from tokens and icons, a step rail, progress dots and
-  Back / Skip / Continue. It can only be dismissed by finishing or through
-  "Skip setup" with a confirmation.
-- **Complete Settings** — General, Vault, AI Providers, Editor, Appearance
-  (design system), Shortcuts, Data & Privacy, Updates and About, plus the
-  sections other features register.
-- **Guidance instead of silent failures** — a status bar guard ("Ollama
-  offline · fix" / "Model missing · fix"), a once-per-session toast and a
-  guidance dialog with copyable install/start commands, a retry, one-click
-  model downloads and the switch to OpenRouter.
-- **Updates** — manual check, optional daily check on launch, a release card
-  with Markdown notes, and a "What's new" note shown once after a version
-  change (from the bundled `CHANGELOG.md`).
+- **First start**: five short steps under a moving sky: Hello → Notes → Code → Agent → Make it yours. Each one asks for a single thing and can wait; *Skip setup* leaves at any time.
+- **First steps on Today**: a card with four things to try. They tick themselves off and disappear.
+- **Settings**: grouped by what they are about, with a search that knows the words of every row.
+- **Guidance instead of silent failures**: opening the agent without a model says so and offers *Set up a model*, with commands to copy, a retry and downloads.
+- **Updates**: a manual check, an optional daily check, and a "What's new" note after a version change (from the bundled `CHANGELOG.md`).
 
 ## Why
 
-AETHER-OS needs three things to be useful — a vault, a local model and an
-embedding index — and before this feature a new user had to discover all
-three by reading errors. The wizard, the guard and the settings make every
-prerequisite visible, explain it in one paragraph and fix it with one click.
+A new person needs a folder for notes and one for code. Everything else, the agent included, is optional and explains itself where it is used.
 
 ## How to use
 
 | Action | Where / shortcut |
 | --- | --- |
 | Run the setup again | Palette (⌘K) → "Run setup again", or Settings → General |
-| Wizard navigation | ← / → between steps (outside text fields), ⌘↵ continue, Esc asks to skip |
-| Fix local AI | Click "Ollama offline · fix" in the status bar, or palette → "Help: fix the local AI setup (Ollama)" |
-| What's new | Palette → "Help: what's new", Settings → Updates / General |
-| Check for updates | Palette → "Check for updates" (opens Settings → Updates) |
+| Between the steps | The names on the arc, ⌘↵ to go on |
+| Fix local AI | The hint in the agent panel, *AI models* in the status menu, or palette → "Help: fix the local AI setup (Ollama)" |
+| What's new | Palette → "Help: what's new", Settings → About & Updates / General |
+| Check for updates | Palette → "Check for updates" (opens Settings → About & Updates) |
 | Keyboard cheat sheet | Palette → "Copy keyboard cheat sheet (Markdown)", or Settings → Shortcuts → Copy / Save as note |
 | Data & privacy | Palette → "Data & privacy settings", or ⌘, → Data & Privacy |
 
@@ -42,30 +28,13 @@ The commands live in the "Help" group of the palette and the shortcuts
 overlay. They have no key binding of their own (the global combos are
 reserved for daily actions).
 
-### Wizard steps
+### Steps
 
-1. **Welcome** — what AETHER-OS is and the privacy promise.
-2. **Vault** — detected vaults (Obsidian `.obsidian/`, NoPes `.nopes/`, plain
-   folders with ≥ 5 Markdown files; searched in `~/Documents`, `~` at depth 2
-   and Obsidian's iCloud folder), "Choose a folder…" (native dialog) or
-   "Create a new vault" at `~/Documents/AETHER Vault`. The starter vault
-   contains `Welcome.md`, a `README.md` explaining wikilinks, tags, tasks,
-   daily notes and flashcards, today's daily note, `Projects/Getting
-   started.md` (tasks with due dates) and `Resources/Markdown cheat
-   sheet.md`. Continue needs a vault; the step can be skipped.
-3. **AI model** — Ollama status, install/start commands when offline, a model
-   recommendation by RAM (< 8 GB `llama3.2:1b`, < 16 GB `llama3.2:3b`,
-   < 32 GB `qwen2.5:7b`, otherwise `qwen2.5:14b`), downloads with live
-   progress, the installed models as default-model chips, or an OpenRouter
-   key instead.
-4. **Semantic search** — explains embeddings, downloads `nomic-embed-text`
-   and indexes the vault.
-5. **Tour** — six cards (palette ⌘K, quick capture ⌘⇧N, agent panel ⌘J, IDE,
-   terminal, calendar/tasks) with the live shortcut from the command
-   registry. "Try it" pauses the wizard, runs the command and shows a
-   "Resume setup" pill.
-6. **Done** — summary of vault / AI / semantic search, the opt-in for the
-   daily update check, "Open Home".
+1. **Hello**: what AETHER is, in one sentence.
+2. **Notes**: folders with notes that were found (Obsidian `.obsidian/`, NoPes `.nopes/`, plain folders with ≥ 5 Markdown files; searched in `~/Documents`, `~` at depth 2 and Obsidian's iCloud folder), *Choose another folder…*, or a new one at `~/Documents/AETHER Notes`. A new folder starts with `Welcome.md` (the places and five keys), `How notes work.md`, today's note, an example project and a Markdown cheat sheet. When nothing was found, the new folder is offered right away.
+3. **Code**: folders with Git projects that were found, or one of your choice.
+4. **Agent**: on this computer (Ollama: status, commands, a model that fits the memory, downloads with progress) or in the cloud (OpenRouter key).
+5. **Make it yours**: light, dark or like the system, a color, and the daily update check (off by default).
 
 Model downloads live in a store, so they keep running (and show progress
 everywhere) while the wizard or settings are closed.
@@ -172,10 +141,10 @@ pulls stream fake progress over ≈ 3 s and the pulled model then appears in
 
 - Resolved in v0.2 (Wave 3):
   - **Daily-note preferences** are honoured by the vault reader
-    (`VaultReader::get_or_create_daily_note`) for Quick Capture, Home, note
+    (`VaultReader::get_or_create_daily_note`) for Quick Capture, Today, note
     tasks and the agent's `append_daily`; `/` in the pattern creates
     sub-folders on demand.
-  - **Embedding model** is configurable in Settings → AI Providers
+  - **Embedding model** is configurable in Settings → Models
     (`cmd_get_embedding_model` / `cmd_set_embedding_model`, stored in
     `ai/ai_config.json`); changing it clears the vector index
     (`VectorEngine::clear`) and the toast asks for a re-index.
@@ -184,7 +153,7 @@ pulls stream fake progress over ≈ 3 s and the pulled model then appears in
     `cmd_quit_confirmed`; dialog in `src/shell/QuitConfirmHost.tsx`, toggle
     in Settings → General). A second ⌘Q within 5 s quits without asking.
   - The overlays are mounted from `src/shell/FeatureHosts.tsx`
-    (`onboarding.host`) instead of an invisible status bar item.
+    (`onboarding.host`) instead of an invisible status entry.
 - **Not implemented:** "show FAB stack" (the shell has no floating action
   buttons since the v0.2 titlebar), spellcheck toggle (the editor sets
   `spellcheck="false"`; there is no setting for it).

@@ -13,12 +13,11 @@ Deleted notes can be brought back the same way.
 Autosave is great until an accidental select-all-and-type, a bad find and
 replace, or an AI action rewrites a note. With every save kept as a version,
 nothing written in AETHER-OS is ever lost, and the history is plain Git: it
-stays useful outside the app (`git log`, any Git GUI, the IDE's Source
-Control panel) and never leaves the machine.
+stays useful outside the app (`git log`, any Git GUI, the Git panel of the code editor panel) and never leaves the machine.
 
 ## How to use
 
-- **History view** (rail → Knowledge → History, or *Go to History* in ⌘K):
+- **History view** (Notes → More → History, or *Go to History* in ⌘K):
   - **Activity** (left): every snapshot of the vault, grouped by day. Click an
     entry to open that note at that version; multi-file snapshots list their
     notes as chips.
@@ -44,7 +43,7 @@ Control panel) and never leaves the machine.
   Settings).
 - **Settings → History**: switch automatic versioning on/off, *Snapshot
   now*, repository location, version count, last snapshot, watcher state,
-  and **Open in IDE** (opens the vault repo in the IDE so its Source Control
+  and **Open in the code editor** (opens the vault repo in the IDE so its Source Control
   panel shows the history).
 
 | Shortcut | Command |
@@ -77,7 +76,7 @@ Control panel) and never leaves the machine.
 - **Identity.** Your Git `user.name` / `user.email`; `AETHER-OS
   <aether@local>` when none is configured.
 - **Safety.** Automatic commits pause (with a message in Settings and the
-  status bar) while the repository is mid-merge/rebase or has a detached
+  status menu) while the repository is mid-merge/rebase or has a detached
   HEAD. All paths from the UI are resolved inside the vault; traversal,
   hidden paths and paths outside the vault are rejected. Git work runs on
   Tauri's blocking pool so large snapshots never stall the UI.
@@ -111,7 +110,7 @@ vault-relative. Commit ids may be full or abbreviated (≥ 4 hex chars).
 Event: `history-commit` (payload `HistoryActivity`) after every commit made
 by the watcher, a snapshot or a restore. Frontend: `onHistoryCommit()` in
 `src/lib/ipc/history.ts`; `useHistoryStore` / `initHistorySync()` in
-`src/lib/historyStore.ts` keep the status bar and views live.
+`src/lib/historyStore.ts` keep the status menu and views live.
 
 ## Code map
 

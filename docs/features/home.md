@@ -38,8 +38,8 @@
   neighbouring group at the edges). **↑ / ↓** move focus between pins.
 - **Groups** (drawer): *New group*, rename (pencil or double-click the name),
   delete (its pins move to the first remaining group; the last group stays).
-- **Drawer**: the bookmark icon in the status bar (with the pin count),
-  **⌥⌘B** (*Pins: show pins*) or *Manage* on Home. Escape or a click outside
+- **Drawer**: the bookmark icon in the status menu (with the pin count),
+  **⌥⌘B** (*Pins: show pins*) or *Manage* on Today. Escape or a click outside
   closes it; it is non-modal, so the app stays usable.
 
 `PinsPanel` (`src/components/home/PinsPanel.tsx`, `variant="compact" |
@@ -48,7 +48,7 @@ section above the note tree (hidden while there are no pins).
 
 ### Pomodoro & Focus Mode
 
-- The status bar shows **Focus** when idle; click it (or **⌥⌘T**, *Focus:
+- The status menu shows **Focus** when idle; click it (or **⌥⌘T**, *Focus:
   start or pause Pomodoro*) to start a work session. While running it shows
   `mm:ss` in the phase color (accent = focus, green = break, blue = long
   break); click to pause/resume, the arrow skips to the next phase.
@@ -83,7 +83,7 @@ section above the note tree (hidden while there are no pins).
 | Focus: skip to next phase | — |
 | Focus: stop Pomodoro | — |
 | Focus: Pomodoro settings | — |
-| Home: open today's daily note | — |
+| Open today's note | — |
 
 ## Where data lives
 
@@ -113,13 +113,13 @@ Statistics count only `work` sessions, attributed to the local date of
 `started_at`; the streak is the run of consecutive days with at least one
 work session ending today — or yesterday while today has none yet.
 
-Home also reads existing commands: `cmd_list_calendar_events`,
+Today also reads existing commands: `cmd_list_calendar_events`,
 `cmd_list_task_projects`, `cmd_list_tasks`, `cmd_update_task`,
 `cmd_get_recent_conversations`, `cmd_get_project_dirs`, `cmd_scan_projects`
 (only when no projects are loaded yet), `cmd_daily_note`,
 `cmd_append_daily`, `cmd_index_vault`, `cmd_get_vault_notes`,
 `cmd_get_vault_stats`, `cmd_agent_open_url`, and — optionally —
-`cmd_vault_tasks_list({ filter: { due_before } })` from the Note Tasks
+`cmd_vault_tasks_list({ filter: { due_before } })` from the To-dos
 feature (errors are ignored, the section simply stays hidden).
 
 Mock mode (`npm run dev:mock`) seeds 14 days of focus sessions with gaps and
@@ -141,8 +141,7 @@ a live streak and validates exactly like the Rust engine
   `VaultBlock`, `PinsPanel`, `PinsDrawer`, `PinButton`, `statusItems`,
   `FocusSettings`), styles in `src/styles/views/home.css` (formerly
   `dashboard.css`).
-- The timer engine (`useFocusEngine`) runs inside the always-mounted status
-  bar timer, which also owns the double-Escape listener.
+- The timer engine (`useFocusEngine`) runs inside the always-mounted status menu timer, which also owns the double-Escape listener.
 
 ## Limitations
 
@@ -150,8 +149,8 @@ a live streak and validates exactly like the Rust engine
   loads exactly that chat into the agent panel via `openConversation(id)`
   (`src/lib/agentChatBus.ts`); `PinsPanel` is mounted as a collapsible
   "Pinned" section at the top of the vault sidebar (`VaultSidebar.tsx`,
-  hidden without pins); the status bar's *Index* item runs Home's
+  hidden without pins); the status menu's *Index* item runs Today's
   `runIndex`, so "Last indexed" is recorded for both.
 - Desktop notifications exist only in the Tauri app; the browser preview uses
   in-app toasts.
-- The timer ticks while the status bar is mounted (always, in the app shell).
+- The timer ticks while the status menu is mounted (always, in the app shell).
