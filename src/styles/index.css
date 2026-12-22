@@ -60,6 +60,8 @@
 
 /* Feature views (v0.3) */
 /* @anchor:css:files */
+@import "./views/templates.css";
+@import "./views/writing.css";
 /* @anchor:css:templates */
 /* @anchor:css:study */
 /* @anchor:css:planner */

@@ -44,6 +44,7 @@ pub mod sync_commands;
 pub mod onboarding_commands;
 // @anchor:commands:onboarding
 // @anchor:commands:files
+pub mod templates_commands;
 // @anchor:commands:templates
 // @anchor:commands:study
 // @anchor:commands:planner

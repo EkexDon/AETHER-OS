@@ -52,6 +52,7 @@ pub mod sync;
 pub mod onboarding;
 // @anchor:engine:onboarding
 // @anchor:engine:files
+pub mod templates;
 // @anchor:engine:templates
 // @anchor:engine:study
 pub mod line_buffer;

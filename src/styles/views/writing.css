@@ -1,0 +1,82 @@
+/* ── AI writing tools ─────────────────────────────────────────── */
+.writing-menu {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.writing-custom {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.writing-action {
+  justify-content: flex-start;
+}
+
+.writing-variants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+}
+
+.writing-variants-label {
+  min-width: 100px;
+  font-size: var(--text-sm);
+  color: var(--color-fg-secondary);
+}
+
+.writing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  max-height: 45%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.writing-panel-header,
+.writing-panel-status,
+.writing-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-fg);
+}
+
+.writing-panel-header strong {
+  flex: 1;
+}
+
+.writing-result {
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-fg);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.writing-panel-note,
+.writing-panel-error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-fg-secondary);
+}
+
+.writing-panel-error {
+  color: var(--color-danger);
+}

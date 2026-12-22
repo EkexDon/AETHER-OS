@@ -44,6 +44,8 @@ import { updaterHandlers } from "./updater";
 import { vaultHandlers } from "./vault";
 import { vaulttasksHandlers } from "./vaulttasks";
 // @anchor:mock-import:files
+import { templatesHandlers } from "./templates";
+import "./writing";
 // @anchor:mock-import:templates
 // @anchor:mock-import:study
 // @anchor:mock-import:planner
@@ -92,6 +94,7 @@ export const mockHandlers: MockHandlerMap = {
   ...onboardingHandlers,
   // @anchor:mock:onboarding
   // @anchor:mock:files
+  ...templatesHandlers,
   // @anchor:mock:templates
   // @anchor:mock:study
   // @anchor:mock:planner

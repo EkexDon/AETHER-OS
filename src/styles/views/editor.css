@@ -804,17 +804,6 @@
   padding: var(--space-6);
 }
 
-.note-new-note-inline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: min(420px, 100%);
-}
-
-.note-new-note-inline .note-new-note-input {
-  flex: 1;
-}
-
 /* Backlinks */
 .backlinks-panel {
   display: flex;
@@ -1314,4 +1303,13 @@
   .note-title {
     font-size: var(--text-2xl);
   }
+}
+
+.toolbar-btn-ai {
+  width: auto;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
 }
