@@ -24,6 +24,11 @@ beforeAll(async () => {
 });
 
 describe("stylesheet entry", () => {
+  it("keeps typed spaces as spaces in the note editor", async () => {
+    const fs = (await import(/* @vite-ignore */ `node:${"fs"}`)) as unknown as { readFileSync: (p: string, e: string) => string };
+    expect(fs.readFileSync("src/styles/views/editor.css", "utf8")).toMatch(/^\.ProseMirror \{[^}]*white-space: break-spaces;/m);
+  });
+
   it("imports every view stylesheet exactly once", () => {
     expect(viewSheets.length).toBeGreaterThan(20);
     for (const sheet of viewSheets) {

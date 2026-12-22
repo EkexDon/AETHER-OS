@@ -1427,3 +1427,20 @@
 .hljs-deletion { color: var(--color-danger); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: var(--weight-semibold); }
+
+/* What ProseMirror needs: spaces stay spaces. Without it browsers type
+   no-break spaces at line ends and behind links and formulas, and those
+   end up, unseen, in the Markdown files. */
+.ProseMirror {
+  white-space: pre-wrap;
+  white-space: break-spaces;
+}
+
+.ProseMirror [contenteditable="false"] {
+  white-space: normal;
+}
+
+.ProseMirror .md-raw,
+.ProseMirror pre.md-raw-block-source {
+  white-space: pre-wrap;
+}

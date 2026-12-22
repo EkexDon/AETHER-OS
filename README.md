@@ -4,7 +4,7 @@
 
 ![Today in AETHER: the day as an arc from sunrise to sunset, what to continue and what is due](docs/tutorial/images/today-light.png)
 
-`v0.4.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 794 Rust tests · 1,698 Vitest tests
+`v0.4.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 794 Rust tests · 1,699 Vitest tests
 
 ---
 
@@ -141,7 +141,7 @@ CI runs the same gates on every push ([`docs/dev/CI.md`](docs/dev/CI.md)); tagge
 | Suite | Command | Count (v0.4.0) |
 | --- | --- | --- |
 | Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | 794 passed |
-| Frontend (Vitest + Testing Library, 190 files) | `npx vitest run` | 1,698 passed |
+| Frontend (Vitest + Testing Library, 190 files) | `npx vitest run` | 1,699 passed |
 
 Parity tests keep the mock backend in sync with `generate_handler!` in `src-tauri/src/lib.rs` (a command without a mock fails the build) and the Rust and TypeScript note-task parsers in sync through a shared golden fixture.
 

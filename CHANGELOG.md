@@ -56,6 +56,7 @@ day of studying or building software.
 - Switching branches could overwrite changes that were not committed.
 - Quitting or closing a tab lost unsaved code without a question.
 - Web pages appeared below the app instead of inside it on Linux.
+- Spaces typed behind links to notes were saved as invisible no-break spaces.
 
 ## 0.3.0 — 2026-12-22
 
