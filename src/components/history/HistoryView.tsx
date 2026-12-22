@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Columns2, FolderOpen, History, NotebookPen, Settings2 } from "lucide-react";
+import { Camera, Columns2, FolderOpen, NotebookPen, Settings2 } from "lucide-react";
 import { countLabel, relativeTime } from "../../lib/history/format";
 import { initHistorySync, useHistoryStore } from "../../lib/historyStore";
 import { useAetherStore } from "../../lib/store";
@@ -102,7 +102,7 @@ export function HistoryView() {
     : !status.enabled
       ? "Automatic versioning is off"
       : status.last_commit_at
-        ? `${countLabel(status.commit_count, "version")} · last snapshot ${relativeTime(status.last_commit_at, now)}${status.watching ? " · watching the vault" : ""}`
+        ? `${countLabel(status.commit_count, "version")} · last snapshot ${relativeTime(status.last_commit_at, now)}${status.watching ? " · watching the notes folder" : ""}`
         : "No snapshots yet";
 
   const connected = !!(vaultPath ?? status?.vault_path);
@@ -156,8 +156,8 @@ export function HistoryView() {
         {!connected ? (
           <EmptyState
             icon={FolderOpen}
-            title="No vault connected"
-            description="Note history versions the Markdown vault. Choose your vault folder to start."
+            title="No notes folder yet"
+            description="Note history keeps every version of your notes. Choose your notes folder to start."
             action={
               <Button variant="primary" onClick={() => useShellStore.getState().openSettings("vault")}>
                 Choose vault

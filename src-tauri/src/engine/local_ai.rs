@@ -1,15 +1,24 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::AetherError;
+use crate::engine::line_buffer::LineBuffer;
 
 const DEFAULT_ENDPOINT: &str = "http://localhost:11434";
+
+/// Context window used until the settings are applied.
+pub const DEFAULT_CONTEXT_TOKENS: u32 = 8_192;
 
 /// Client for a locally running Ollama instance. No request ever leaves the machine.
 #[derive(Clone)]
 pub struct LocalAiEngine {
     client: reqwest::Client,
     endpoint: String,
+    /// Shared by clones so a settings change reaches all of them.
+    context_tokens: Arc<AtomicU32>,
 }
 
 #[derive(Deserialize)]
@@ -54,7 +63,10 @@ struct GenerateRequest<'a> {
 
 #[derive(Deserialize)]
 struct GenerateChunk {
+    #[serde(default)]
     response: String,
+    #[serde(default)]
+    error: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -80,11 +92,47 @@ struct ChatOptions {
 #[derive(Deserialize)]
 struct ChatChunk {
     message: Option<ChatChunkMessage>,
+    #[serde(default)]
+    error: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct ChatChunkMessage {
     content: String,
+}
+
+/// Ollama reports problems during generation (out of memory, a crashed
+/// runner) as an `error` line inside a successful response.
+fn stream_error(error: Option<String>) -> Result<(), AetherError> {
+    match error {
+        Some(message) if !message.trim().is_empty() => Err(AetherError::AiEngine(format!(
+            "Ollama stopped with an error: {}",
+            message.trim()
+        ))),
+        _ => Ok(()),
+    }
+}
+
+fn emit_generate_line(line: &str, emit: &mut impl FnMut(String)) -> Result<(), AetherError> {
+    let chunk: GenerateChunk = serde_json::from_str(line)
+        .map_err(|error| AetherError::AiEngine(format!("invalid Ollama stream chunk: {error}")))?;
+    stream_error(chunk.error)?;
+    if !chunk.response.is_empty() {
+        emit(chunk.response);
+    }
+    Ok(())
+}
+
+fn emit_chat_line(line: &str, emit: &mut impl FnMut(String)) -> Result<(), AetherError> {
+    let chunk: ChatChunk = serde_json::from_str(line)
+        .map_err(|error| AetherError::AiEngine(format!("invalid Ollama chat chunk: {error}")))?;
+    stream_error(chunk.error)?;
+    if let Some(message) = chunk.message {
+        if !message.content.is_empty() {
+            emit(message.content);
+        }
+    }
+    Ok(())
 }
 
 impl LocalAiEngine {
@@ -97,7 +145,18 @@ impl LocalAiEngine {
         Ok(Self {
             client,
             endpoint: DEFAULT_ENDPOINT.to_owned(),
+            context_tokens: Arc::new(AtomicU32::new(DEFAULT_CONTEXT_TOKENS)),
         })
+    }
+
+    /// Context window requested from Ollama for chats, in tokens.
+    pub fn context_tokens(&self) -> u32 {
+        self.context_tokens.load(Ordering::Relaxed)
+    }
+
+    /// Change the context window; takes effect with the next request.
+    pub fn set_context_tokens(&self, tokens: u32) {
+        self.context_tokens.store(tokens, Ordering::Relaxed);
     }
 
     pub async fn check_ollama_status(&self) -> bool {
@@ -206,7 +265,7 @@ impl LocalAiEngine {
                 prompt,
                 stream: true,
                 options: ChatOptions {
-                    num_ctx: 4096,
+                    num_ctx: self.context_tokens(),
                     num_predict: -1,
                 },
             })
@@ -219,23 +278,15 @@ impl LocalAiEngine {
         }
 
         let mut stream = response.bytes_stream();
-        let mut buffered = String::new();
+        let mut lines = LineBuffer::new();
         while let Some(next) = stream.next().await {
             let bytes = next.map_err(|error| AetherError::AiEngine(error.to_string()))?;
-            buffered.push_str(&String::from_utf8_lossy(&bytes));
-            while let Some(index) = buffered.find('\n') {
-                let line = buffered[..index].trim().to_owned();
-                buffered.drain(..=index);
-                if line.is_empty() {
-                    continue;
-                }
-                let chunk: GenerateChunk = serde_json::from_str(&line).map_err(|error| {
-                    AetherError::AiEngine(format!("invalid Ollama stream chunk: {error}"))
-                })?;
-                if !chunk.response.is_empty() {
-                    chunk_callback(chunk.response);
-                }
+            for line in lines.push(&bytes) {
+                emit_generate_line(&line, &mut chunk_callback)?;
             }
+        }
+        if let Some(line) = lines.finish() {
+            emit_generate_line(&line, &mut chunk_callback)?;
         }
         Ok(())
     }
@@ -270,7 +321,7 @@ impl LocalAiEngine {
                 messages,
                 stream: true,
                 options: ChatOptions {
-                    num_ctx: 4096,
+                    num_ctx: self.context_tokens(),
                     num_predict: -1,
                 },
             })
@@ -283,25 +334,15 @@ impl LocalAiEngine {
         }
 
         let mut stream = response.bytes_stream();
-        let mut buffered = String::new();
+        let mut lines = LineBuffer::new();
         while let Some(next) = stream.next().await {
             let bytes = next.map_err(|error| AetherError::AiEngine(error.to_string()))?;
-            buffered.push_str(&String::from_utf8_lossy(&bytes));
-            while let Some(index) = buffered.find('\n') {
-                let line = buffered[..index].trim().to_owned();
-                buffered.drain(..=index);
-                if line.is_empty() {
-                    continue;
-                }
-                let chunk: ChatChunk = serde_json::from_str(&line).map_err(|error| {
-                    AetherError::AiEngine(format!("invalid Ollama chat chunk: {error}"))
-                })?;
-                if let Some(msg) = &chunk.message {
-                    if !msg.content.is_empty() {
-                        chunk_callback(msg.content.clone());
-                    }
-                }
+            for line in lines.push(&bytes) {
+                emit_chat_line(&line, &mut chunk_callback)?;
             }
+        }
+        if let Some(line) = lines.finish() {
+            emit_chat_line(&line, &mut chunk_callback)?;
         }
         Ok(())
     }

@@ -31,6 +31,8 @@ export const DEFAULT_INTEL_SETTINGS: IntelSettings = {
   related_suggestions: true,
   llm_tag_suggestions: false,
   command_timeout_secs: 60,
+  local_context_tokens: 8192,
+  agent_max_steps: 6,
 };
 
 /** localStorage key of persisted ("confirm"-level) allow rules. */
@@ -40,6 +42,8 @@ export const ALLOW_RULES_KEY = "aether-intel-allow-rules";
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** Notes an answer rests on (known only for answers given since the app started). */
+  sources?: string[];
 }
 
 /** The session's compaction state. */
@@ -77,6 +81,10 @@ export interface ActionRun {
   message?: string;
   /** Shell output of `run_command`. */
   output?: CommandOutput;
+  /** What the model gets back instead of `message`. */
+  data?: string;
+  /** Notes a lookup read. */
+  notes?: string[];
 }
 
 /** A decision in the approval dialog. */
@@ -109,14 +117,21 @@ interface IntelState {
   session: ChatSession;
   compacting: boolean;
   setCompacting: (v: boolean) => void;
-  appendTurn: (user: string, assistant: string) => void;
+  appendTurn: (user: string, assistant: string, sources?: string[]) => void;
+  /** The question being answered; shown until its turn is appended. */
+  pendingPrompt: string | null;
+  setPendingPrompt: (prompt: string | null) => void;
+  /** A question handed to the agent panel's input from elsewhere. */
+  draft: string | null;
+  setDraft: (draft: string | null) => void;
   setConversationId: (id: string | null) => void;
   applyCompaction: (result: CompactionResult, previousCompacted: number) => void;
   loadConversation: (conversation: Conversation) => void;
   resetSession: () => void;
 
   runs: ActionRun[];
-  addRuns: (actions: AgentAction[]) => ActionRun[];
+  /** Queue runs; `riskOf` raises the risk of single actions (see `approvalRisk`). */
+  addRuns: (actions: AgentAction[], riskOf?: (action: AgentAction) => ActionRisk) => ActionRun[];
   updateRun: (id: string, patch: Partial<Omit<ActionRun, "id" | "action">>) => void;
   clearRuns: () => void;
 
@@ -190,13 +205,22 @@ export const useIntelStore = create<IntelState>((set, get) => ({
   session: emptySession(),
   compacting: false,
   setCompacting: (compacting) => set({ compacting }),
-  appendTurn: (user, assistant) =>
+  appendTurn: (user, assistant, sources) =>
     set((s) => ({
       session: {
         ...s.session,
-        messages: [...s.session.messages, { role: "user", content: user }, { role: "assistant", content: assistant }],
+        messages: [
+          ...s.session.messages,
+          { role: "user", content: user },
+          { role: "assistant", content: assistant, ...(sources?.length ? { sources } : {}) },
+        ],
       },
+      pendingPrompt: null,
     })),
+  pendingPrompt: null,
+  setPendingPrompt: (pendingPrompt) => set({ pendingPrompt }),
+  draft: null,
+  setDraft: (draft) => set({ draft }),
   setConversationId: (conversationId) => set((s) => ({ session: { ...s.session, conversationId } })),
   applyCompaction: (result, previousCompacted) =>
     set((s) => ({
@@ -235,11 +259,11 @@ export const useIntelStore = create<IntelState>((set, get) => ({
   resetSession: () => set({ session: emptySession(), runs: [] }),
 
   runs: [],
-  addRuns: (actions) => {
+  addRuns: (actions, riskOf = actionRisk) => {
     const runs = actions.map<ActionRun>((action) => ({
       id: nextId("run"),
       action,
-      risk: actionRisk(action),
+      risk: riskOf(action),
       status: "queued",
     }));
     set((s) => ({ runs: [...s.runs, ...runs] }));

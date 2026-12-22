@@ -5,6 +5,7 @@
  * between their start and end.
  */
 import type { CalendarEvent } from "../../types";
+import { expandEvents } from "../calendar/recurrence";
 import { dateKey } from "./focusStats";
 import { formatTime } from "./format";
 
@@ -27,10 +28,20 @@ export function eventOccursOn(event: CalendarEvent, dayKey: string): boolean {
   return dateKey(start) <= dayKey && dayKey <= dateKey(end);
 }
 
-/** Events on `dayKey`: all-day first, then by start time, then title. */
+/** Does `event` touch any day from `from` to `to` (inclusive)? */
+function overlapsDays(event: CalendarEvent, from: string, to: string): boolean {
+  const start = event.all_day ? event.start.slice(0, 10) : dateKey(new Date(event.start));
+  return (start >= from && start <= to) || eventOccursOn(event, from);
+}
+
+/** Events between two days (inclusive), repeating ones as their occurrences, by start time. */
+export function eventsBetween(events: CalendarEvent[], from: string, to: string): CalendarEvent[] {
+  return expandEvents(events, from, to).filter((e) => overlapsDays(e, from, to));
+}
+
+/** Events on `dayKey`, repeating ones included: all-day first, then by start time, then title. */
 export function agendaFor(events: CalendarEvent[], dayKey: string): CalendarEvent[] {
-  return events
-    .filter((e) => eventOccursOn(e, dayKey))
+  return eventsBetween(events, dayKey, dayKey)
     .sort((a, b) => {
       if (a.all_day !== b.all_day) return a.all_day ? -1 : 1;
       const at = a.all_day ? 0 : parseTimed(a.start)?.getTime() ?? 0;

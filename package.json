@@ -1,7 +1,7 @@
 {
   "name": "aether-os",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -47,6 +47,8 @@
     "@xyflow/react": "^12.3.1",
     "codemirror": "^6.0.2",
     "date-fns": "^3.6.0",
+    "katex": "^0.16.47",
+    "lowlight": "^3.3.0",
     "lucide-react": "^0.468.0",
     "markdown-it": "^14.3.0",
     "mermaid": "^11.16.0",
@@ -56,6 +58,7 @@
     "react-force-graph-2d": "^1.29.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "tiptap-markdown": "^0.9.0",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2",

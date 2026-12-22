@@ -8,6 +8,106 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-22
+
+A new AETHER: calmer, simpler to find your way in, and useful for a whole
+day of studying or building software.
+
+### New look and handling
+
+- **Seven places** in a dock (Today, Notes, Calendar, Code, Files, Web,
+  System); their views are tabs at the top. Everything that ran along the
+  edges before is one status panel now.
+- **The window is the sky**: its color follows the time of day, and Today
+  shows the day as an arc with your events.
+- **Two views at once** (⇧⌘B, or right-click a dock icon), and windows of
+  their own for a second screen.
+- A new first start: five short steps, all of which can wait.
+
+### New
+
+- **Files**: your folders with Quick Look, search, drag and drop, undo and
+  ZIP. **Reading** keeps a PDF open beside your notes. **Media** shows
+  photos by month and plays music while you work.
+- **Projects**: start one from a template, clone, fork, pull and push; a
+  page with README, issues, run commands and tasks.
+- **Code editor**: run a file or project (F5), create, rename and delete
+  files in the tree, branches, word wrap, text size.
+- **Notes**: paste or drop pictures, formulas (`$x^2$`), colored code, a
+  `/` menu, an outline, table tools.
+- **Calendar**: move, resize and create events by dragging.
+- **System**: start apps, calculator, timer, units and small developer
+  tools; volume, Wi-Fi, stay awake and screenshots.
+- Search calculates (`200 + 19%`), forgives typos in note names and
+  understands more words, German ones too.
+- To-dos understand “Abgabe Freitag 18 Uhr” as well as “hand in friday 6pm”.
+
+### Better
+
+- Export starts with what is needed most: one note as PDF, formulas
+  included.
+- History brings back deleted notes and single paragraphs.
+- A backup needs one click and a passphrase.
+- Deleting can be undone in calendar, boards, memory and saved answers.
+- Errors say what happened in plain words.
+
+### Fixed
+
+- Switching branches could overwrite changes that were not committed.
+- Quitting or closing a tab lost unsaved code without a question.
+- Web pages appeared below the app instead of inside it on Linux.
+- Spaces typed behind links to notes were saved as invisible no-break spaces.
+
+## 0.3.0 — 2026-12-22
+
+The "Daily Driver" release: the everyday gaps are closed, and notes, tasks,
+calendar and the agent work together.
+
+### New
+
+- **Planner** (⌥⌘J): every open task from boards and notes next to your
+  day. Drag a task onto a time to block it, type "Call Anna friday !high",
+  move everything overdue to today, and let the AI write a daily briefing
+  or a weekly review.
+- **Files and folders**: rename, move, duplicate and delete notes and
+  folders in the sidebar (right-click, F2, Delete, drag and drop). Links
+  in other notes are updated; the Trash restores to the original folder.
+- **Repeating events**: daily, weekdays, weekly, every two weeks, monthly,
+  yearly or custom, with an end date or count. Change one event, this and
+  the following, or all. ICS import and export keep the rules.
+- **Study** (⌥⌘G): flashcards written in your notes (`Question :: Answer`,
+  cloze and more), scheduled with FSRS-5 spaced repetition; the AI can
+  suggest cards from a note.
+- **Templates**: a folder of note templates with title, dates and cursor
+  position, and a template for new daily notes.
+- **AI in the editor** (⌥⌘A): improve, shorten, translate, continue or turn
+  a selection into tasks, with a preview before anything changes.
+
+### Agent
+
+- The agent now looks things up before it answers: it searches and reads
+  notes, tasks and calendar in several steps, and shows its sources.
+- It knows today's date, can change tasks and create repeating events. Moving a
+  note updates its links; deleted notes can be restored from the Trash.
+- Stop an answer with the Stop button or Esc.
+- Links the agent wants to open that you did not write yourself need your
+  approval.
+
+### Fixed
+
+- Calendar reminders were never shown.
+- Repeating events, custom daily-note folders and note tasks now work on
+  Home; note tasks can be ticked there.
+- ICS import garbled umlauts and duplicated events on a second import; the
+  event editor showed times in UTC; double-clicking an hour ignored the time.
+- Due dates and locations could not be cleared again.
+- Umlauts and emoji broke up in streamed answers, and could crash the
+  assistant when a long note was cut.
+- "All notes" only gave the assistant the first few notes of the alphabet.
+- The graph and vault statistics stayed empty without a NoPes index;
+  backlinks missed links to a heading (`[[Note#Heading]]`).
+- Note history counted files that were only read as changed.
+
 ## 0.2.0 — 2026-09-23
 
 ### Design

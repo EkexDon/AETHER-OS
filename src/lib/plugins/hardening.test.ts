@@ -129,7 +129,7 @@ describe("plugin RPC hardening", () => {
     expect(lines).toEqual(["get0: ok", "get1: ok", "get2: ok", "get3: ok"]);
   });
 
-  it("only opens notes that exist in the vault", async () => {
+  it("only opens notes that exist in the notes folder", async () => {
     const note = mockVault.list().find((n) => n.path.endsWith(".md"))!;
     const rel = note.path.slice(MOCK_VAULT_ROOT.length + 1);
     const lines = await runPlugin(`

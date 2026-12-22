@@ -38,8 +38,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-2xl);
+  font-weight: 700;
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
   color: var(--color-fg-primary);
@@ -57,24 +57,6 @@
   white-space: nowrap;
 }
 
-.ui-view-header-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-md);
-  background: var(--color-fill-subtle);
-  border: 1px solid var(--color-border-subtle);
-  color: var(--color-fg-secondary);
-}
-
-.ui-view-header.is-compact .ui-view-header-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-}
-
 .ui-view-header-subtitle {
   font-size: var(--text-sm);
   color: var(--color-fg-tertiary);
@@ -82,18 +64,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ui-view-header-icon + .ui-view-header-title-text {
-  min-width: 0;
-}
-
-.ui-view-header-title:has(.ui-view-header-icon) + .ui-view-header-subtitle {
-  padding-left: 34px;
-}
-
-.ui-view-header.is-compact .ui-view-header-title:has(.ui-view-header-icon) + .ui-view-header-subtitle {
-  padding-left: 30px;
 }
 
 .ui-view-header-actions {
@@ -111,4 +81,11 @@
 
 .ui-view-header.is-bordered .ui-view-header-tabs {
   margin-bottom: calc(var(--space-3) * -1 - 1px);
+}
+
+/* Views that read like a page: header and body share one centered column. */
+.view.is-column > .ui-view-header,
+.view.is-column > .view-body {
+  padding-right: max(var(--view-pad-x), calc((100% - 1040px) / 2));
+  padding-left: max(var(--view-pad-x), calc((100% - 1040px) / 2));
 }

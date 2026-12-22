@@ -33,6 +33,7 @@ import { actionRisk } from "../intel/risk";
 import { addTagToContent, buildDocTerms, normalizeTag, rankByKeywords, rankTags, type DocTerms } from "../intel/keywords";
 import { toggleTaskLine, parseTaskLine } from "../intel/taskLine";
 import { estimateConversationTokens } from "../intel/tokens";
+import { mockComplete } from "./completion";
 import { gitHandlers } from "./git";
 import { ideRoots } from "./ide";
 import { firstSentence } from "./markdown";
@@ -69,6 +70,8 @@ const DEFAULTS: IntelSettings = {
   related_suggestions: true,
   llm_tag_suggestions: false,
   command_timeout_secs: 60,
+  local_context_tokens: 8192,
+  agent_max_steps: 6,
 };
 
 interface IntelMockState {
@@ -130,6 +133,8 @@ function normalizeSettings(input: Partial<IntelSettings>): IntelSettings {
     related_suggestions: Boolean(s.related_suggestions),
     llm_tag_suggestions: Boolean(s.llm_tag_suggestions),
     command_timeout_secs: clamp(Number(s.command_timeout_secs), 5, 300),
+    local_context_tokens: clamp(Number(s.local_context_tokens), 4_096, 131_072),
+    agent_max_steps: clamp(Number(s.agent_max_steps), 1, 12),
   };
 }
 
@@ -449,6 +454,15 @@ export const intelHandlers: MockHandlerMap = {
     return state.settings;
   },
 
+  cmd_intel_complete: async (args): Promise<string> => {
+    argString(args, "model");
+    const system = argString(args, "system");
+    const user = argString(args, "user");
+    if (!user.trim()) throw new Error("There is no text to work with.");
+    await sleep(MOCK_COMPACT_MS);
+    return mockComplete(system, user);
+  },
+
   cmd_intel_compact: async (args): Promise<CompactionResult> => {
     const messages = parseMessages(args);
     argString(args, "model");
@@ -573,7 +587,7 @@ export const intelHandlers: MockHandlerMap = {
         mockVault.addDir(dirname(target));
         mockVault.write(target, mockVault.read(source));
         mockVault.delete(source);
-        return { from: source, to: target };
+        return { from: source, to: target, updated_links: 0 };
       },
       (m) => ["ok", `${m.from} → ${m.to}`]
     );

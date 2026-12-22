@@ -6,9 +6,13 @@ pub mod calendar_ics;
 pub mod calendar_notifier;
 pub mod error;
 pub mod git_repo;
+#[cfg(target_os = "linux")]
+pub mod linux_webview;
 pub mod local_ai;
 pub mod lsp;
 pub mod memory_store;
+pub mod recurrence;
+pub mod system_controls;
 pub mod system_monitor;
 pub mod terminal;
 pub mod vault_reader;
@@ -50,3 +54,17 @@ pub mod sync;
 // @anchor:engine:sync
 pub mod onboarding;
 // @anchor:engine:onboarding
+pub mod file_manager;
+pub mod git_remote;
+pub mod github;
+pub mod note_files;
+pub mod project_search;
+pub mod projects;
+// @anchor:engine:files
+pub mod templates;
+// @anchor:engine:templates
+pub mod study;
+// @anchor:engine:study
+pub mod line_buffer;
+pub mod link_index;
+// @anchor:engine:planner

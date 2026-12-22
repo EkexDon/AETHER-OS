@@ -82,10 +82,8 @@
   align-items: center;
   gap: var(--space-1-5);
   padding: var(--space-3) var(--space-2-5) var(--space-1);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -398,10 +396,8 @@
 
 .usearch-card-kind {
   flex-shrink: 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -726,4 +722,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.usearch-instead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }

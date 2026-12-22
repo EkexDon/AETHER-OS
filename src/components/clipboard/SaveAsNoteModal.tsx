@@ -64,7 +64,7 @@ export function SaveAsNoteModal({ item, onClose }: SaveAsNoteModalProps) {
       open={item !== null}
       onClose={onClose}
       title="Save clip as note"
-      description="Creates a Markdown note in the clipboard folder of your vault."
+      description="Creates a Markdown note in the clipboard folder of your notes."
       icon={FilePlus2}
       size="sm"
       initialFocusRef={inputRef}

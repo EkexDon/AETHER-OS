@@ -39,6 +39,8 @@ import { playChime, sendDesktopNotification } from "./home/notify";
 export const FOCUS_SETTINGS_KEY = "aether-focus-settings";
 /** localStorage key of the timer. */
 export const FOCUS_TIMER_KEY = "aether-focus-timer";
+/** localStorage key of the to-do being worked on. */
+export const FOCUS_TASK_KEY = "aether-focus-task";
 /** Phase ends older than this (e.g. while the app was closed) get no desktop notification or sound. */
 export const FRESH_COMPLETION_MS = 60_000;
 
@@ -85,6 +87,11 @@ interface FocusState {
   focusMode: boolean;
   /** Increments whenever a session was written to the log (stats refresh). */
   statsVersion: number;
+  /** Title of the to-do being worked on, shown under the timer. */
+  task: string | null;
+  setTask: (title: string | null) => void;
+  /** Name the to-do and make sure the timer is running. */
+  startFor: (title: string) => void;
   /** Start / resume / begin the armed phase. */
   start: () => void;
   pause: () => void;
@@ -151,6 +158,14 @@ export const useFocusStore = create<FocusState>((set, get) => {
     timer: restoreTimer(readJson(FOCUS_TIMER_KEY)),
     focusMode: false,
     statsVersion: 0,
+    task: ((saved) => (typeof saved === "string" ? saved : null))(readJson(FOCUS_TASK_KEY)),
+
+    setTask: (task) => set({ task }),
+
+    startFor: (task) => {
+      set({ task });
+      if (get().timer.status !== "running") get().start();
+    },
 
     start: () => {
       const now = Date.now();
@@ -174,6 +189,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
     stop: () => {
       const now = Date.now();
       commit(stopTimer(get().timer, now), now);
+      set({ task: null });
     },
 
     tick: (now = Date.now()) => {
@@ -204,6 +220,7 @@ export const useFocusStore = create<FocusState>((set, get) => {
 useFocusStore.subscribe((state, prev) => {
   if (state.settings !== prev.settings) writeJson(FOCUS_SETTINGS_KEY, state.settings);
   if (state.timer !== prev.timer) writeJson(FOCUS_TIMER_KEY, state.timer);
+  if (state.task !== prev.task) writeJson(FOCUS_TASK_KEY, state.task);
 });
 
 /** A fresh idle timer (exported for tests and resets). */

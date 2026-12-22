@@ -5,15 +5,16 @@
  * markdown-it would otherwise mangle them — `$a_1*b_2$` turns into
  * emphasis, `$\{x\}$` loses its backslashes, comments vanish from the
  * document — so `obsidianSyntax.ts` hands them over verbatim and these
- * atoms keep the exact bytes in `raw`. Inline ones show as a monospace
- * chip, block ones as a labelled source box; double-click turns either
- * back into editable text (it becomes a chip again the next time the note
+ * atoms keep the exact bytes in `raw`. Math is drawn (`mathView.ts`);
+ * comments show as a monospace chip or a labelled box, and a double-click
+ * turns them back into editable text (a chip again the next time the note
  * is opened).
  */
-import { Node, mergeAttributes } from "@tiptap/core";
-import type { Node as PmNode, Schema } from "@tiptap/pm/model";
+import { InputRule, Node, mergeAttributes } from "@tiptap/core";
+import { DOMSerializer, type Node as PmNode, type Schema } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
-import type { RawKind } from "./obsidianSyntax";
+import { mathNodeView, openSelectedFormula } from "./mathView";
+import { mathSpanEnd, type RawKind } from "./obsidianSyntax";
 import type { SerializerState } from "./markdownSerializer";
 
 const KIND_LABEL: Record<RawKind, string> = { math: "Math", comment: "Comment", html: "HTML comment" };
@@ -34,6 +35,14 @@ const rawAttributes = (kindAttr: string) => ({
     renderHTML: (attributes: Record<string, unknown>) => ({ "data-raw": String(attributes.raw ?? "") }),
   },
 });
+
+/** Comments keep showing their source, as `renderHTML` describes them. */
+function plainView(node: PmNode, tag: "span" | "div", attributes: Record<string, unknown>) {
+  const spec = node.type.spec.toDOM?.(node);
+  const dom = spec ? DOMSerializer.renderSpec(document, spec).dom : document.createElement(tag);
+  if (dom instanceof HTMLElement && typeof attributes.class === "string") dom.classList.add(...attributes.class.split(" ").filter(Boolean));
+  return { dom: dom as HTMLElement };
+}
 
 /** Inline math, `%%comments%%` and `<!-- comments -->`. */
 export const RawInline = Node.create({
@@ -59,6 +68,29 @@ export const RawInline = Node.create({
       mergeAttributes(HTMLAttributes, { class: `md-raw md-raw-${kind}`, title: `${KIND_LABEL[kind]} — double-click to edit`, contenteditable: "false" }),
       String(node.attrs.raw),
     ];
+  },
+
+  addNodeView() {
+    return ({ node, editor, getPos, HTMLAttributes }) => (node.attrs.kind === "math" ? mathNodeView({ node, editor, getPos }, false) : plainView(node, "span", HTMLAttributes));
+  },
+
+  // `$x^2$` becomes a formula when the closing sign is typed.
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /\$[^$\n]+\$$/,
+        handler: ({ state, range, match }) => {
+          const raw = match[0];
+          if (mathSpanEnd(raw, 0) !== raw.length) return null;
+          state.tr.replaceWith(range.from, range.to, this.type.create({ kind: "math", raw }));
+          return undefined;
+        },
+      }),
+    ];
+  },
+
+  addKeyboardShortcuts() {
+    return { Enter: () => openSelectedFormula(this.editor) };
   },
 
   renderText({ node }) {
@@ -107,6 +139,10 @@ export const RawBlock = Node.create({
     ];
   },
 
+  addNodeView() {
+    return ({ node, editor, getPos, HTMLAttributes }) => (node.attrs.kind === "math" ? mathNodeView({ node, editor, getPos }, true) : plainView(node, "div", HTMLAttributes));
+  },
+
   renderText({ node }) {
     return String(node.attrs.raw);
   },
@@ -150,6 +186,8 @@ function editRawPlugin(): Plugin {
       handleDoubleClickOn(view, _pos, node, nodePos, _event, direct) {
         if (!direct || !view.editable) return false;
         const { schema } = view.state;
+        // Formulas open in place (see `mathView.ts`).
+        if (node.attrs.kind === "math") return false;
         const raw = String(node.attrs.raw ?? "");
         let tr = view.state.tr;
         if (node.type.name === "rawInline") {

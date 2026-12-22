@@ -27,7 +27,7 @@ locally keeps notes private until *you* decide where the files go.
 
 ## How to use
 
-Open **Export** in the rail (Knowledge group) or use the palette (⌘K):
+Open **Export** under Notes → More or use the palette (⌘K):
 
 | Shortcut | Command | What it does |
 | --- | --- | --- |

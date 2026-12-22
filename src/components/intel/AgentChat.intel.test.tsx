@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { resetMockState, setMockLatency } from "../../lib/mock/backend";
 import { MOCK_VAULT_ROOT } from "../../lib/mock/fixtures/vault";
 import { useAetherStore } from "../../lib/store";
 import { DEFAULT_INTEL_SETTINGS, useIntelStore } from "../../lib/intelStore";
 import { ToastProvider } from "../../ui";
 import { AgentChat } from "../AgentChat";
+import { useShellStore } from "../../shell/shellStore";
 
 function renderChat() {
   return render(
@@ -80,7 +81,8 @@ describe("AgentChat with the intel layer", () => {
     const { container } = renderChat();
     const messages = () => [...container.querySelectorAll(".chat-msg-content")].map((m) => m.textContent ?? "");
     expect(messages().some((m) => m.startsWith("Question 0?"))).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Compact conversation now" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Shorten it now" }));
     expect(await screen.findByText("Conversation summary", {}, { timeout: 3_000 })).toBeInTheDocument();
     expect(useIntelStore.getState().session.compaction?.compactedCount).toBe(4);
     // Summarised messages are hidden until revealed.
@@ -89,4 +91,27 @@ describe("AgentChat with the intel layer", () => {
     fireEvent.click(screen.getByRole("button", { name: /Show 4 earlier/ }));
     expect(messages().some((m) => m.startsWith("Question 0?"))).toBe(true);
   }, 15_000);
+});
+
+describe("AgentChat answers", () => {
+  it("copies an answer and takes over a question handed in from search", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    useIntelStore.getState().appendTurn("Why?", "Because.");
+    renderChat();
+    fireEvent.click(screen.getByRole("button", { name: "Copy answer" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Because."));
+    act(() => useIntelStore.getState().setDraft("circadian rhythm"));
+    expect(screen.getByRole("textbox", { name: "Message the agent" })).toHaveValue("circadian rhythm");
+  });
+});
+
+describe("AgentChat without any AI", () => {
+  it("says so and offers to set one up", async () => {
+    useAetherStore.setState({ health: { ollama_online: false, openrouter_configured: false, vault_connected: true } });
+    renderChat();
+    expect(screen.getByText("No local model is running yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set up a model" }));
+    expect(useShellStore.getState().settingsSection).toBe("ai");
+  });
 });

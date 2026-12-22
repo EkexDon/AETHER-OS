@@ -1,17 +1,17 @@
-import { ArrowUpRight, BookOpen, Github, Keyboard, ScrollText } from "lucide-react";
+import { ArrowUpRight, BookOpen, Github, Keyboard } from "lucide-react";
 import { APP_VERSION as VERSION } from "../../lib/onboarding/appVersion";
 import { openExternalUrl } from "../../lib/onboarding/external";
 import { Button, toast } from "../../ui";
 import { BrandMark } from "../../shell/BrandMark";
 import { useShellStore } from "../../shell/shellStore";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
+import { UpdatesSettings } from "./UpdatesSettings";
 
 /** The app version, taken from `package.json` at build time. */
 export const APP_VERSION: string = VERSION;
 
 const REPO_URL = "https://github.com/EkexDon/AETHER-OS";
 const DOCS_URL = "https://github.com/EkexDon/AETHER-OS/blob/main/docs/TUTORIAL.md";
-const RELEASES_URL = "https://github.com/EkexDon/AETHER-OS/releases";
 
 /** Major open-source projects AETHER-OS is built on, with their licenses. */
 export const CREDITS: { name: string; role: string; license: string }[] = [
@@ -45,21 +45,20 @@ export function AboutSettings() {
   const closeSettings = useShellStore((s) => s.closeSettings);
 
   return (
-    <SettingsPage title="About">
+    <SettingsPage title="About & Updates">
       <div className="about-hero">
         <span className="about-mark">
           <BrandMark size={28} />
         </span>
         <div>
           <div className="about-name">AETHER-OS</div>
-          <div className="about-tagline">A local-first operating system for your thoughts, projects and AI.</div>
+          <div className="about-tagline">Notes, code and your day in one place. Everything stays on this computer.</div>
         </div>
       </div>
       <SettingsGroup>
-        <SettingsRow label="Version" control={<span className="settings-value mono">v{APP_VERSION}</span>} />
         <SettingsRow
           label="Data"
-          hint="Notes stay in your vault folder; app data lives in ~/Library/Application Support/com.ekin.aetheros. Details in Data & Privacy."
+          hint="Notes stay in your notes folder; app data lives in ~/Library/Application Support/com.ekin.aetheros. Details in Data & Privacy."
         />
         <SettingsRow
           label="Keyboard shortcuts"
@@ -79,6 +78,7 @@ export function AboutSettings() {
           }
         />
       </SettingsGroup>
+      <UpdatesSettings />
       <SettingsGroup title="Links">
         <SettingsRow
           label="Source code"
@@ -90,17 +90,8 @@ export function AboutSettings() {
           }
         />
         <SettingsRow
-          label="Releases"
-          hint="Release notes and downloads for every version."
-          control={
-            <Button variant="ghost" size="sm" iconLeft={<ScrollText size={14} />} iconRight={<ArrowUpRight size={14} />} onClick={() => void openLink(RELEASES_URL)}>
-              Releases
-            </Button>
-          }
-        />
-        <SettingsRow
           label="Tutorial"
-          hint="A guided tour through every workspace."
+          hint="A short guide to every part of the app."
           control={
             <Button variant="ghost" size="sm" iconLeft={<BookOpen size={14} />} iconRight={<ArrowUpRight size={14} />} onClick={() => void openLink(DOCS_URL)}>
               Open

@@ -24,6 +24,9 @@ import { clipboardHandlers } from "./clipboard";
 import { diagnosticsHandlers } from "./diagnostics";
 import { exportHandlers } from "./export";
 import { gitHandlers } from "./git";
+import { remoteHandlers } from "./remote";
+import { finderHandlers } from "./finder";
+import { controlsHandlers } from "./controls";
 import { historyHandlers } from "./history";
 import { homeHandlers } from "./home";
 import { ideHandlers } from "./ide";
@@ -43,6 +46,15 @@ import { terminalHandlers } from "./terminal";
 import { updaterHandlers } from "./updater";
 import { vaultHandlers } from "./vault";
 import { vaulttasksHandlers } from "./vaulttasks";
+import { filesHandlers } from "./files";
+// @anchor:mock-import:files
+import { templatesHandlers } from "./templates";
+import "./writing";
+// @anchor:mock-import:templates
+import { studyHandlers } from "./study";
+// @anchor:mock-import:study
+import "./planner";
+// @anchor:mock-import:planner
 
 export { mockEvents, resetMockState };
 export type { MockArgs, MockHandler, MockHandlerMap } from "./runtime";
@@ -60,6 +72,9 @@ export const mockHandlers: MockHandlerMap = {
   ...notesHandlers,
   ...ideHandlers,
   ...gitHandlers,
+  ...remoteHandlers,
+  ...finderHandlers,
+  ...controlsHandlers,
   ...calendarHandlers,
   ...lspHandlers,
   ...tasksHandlers,
@@ -87,6 +102,13 @@ export const mockHandlers: MockHandlerMap = {
   // @anchor:mock:sync
   ...onboardingHandlers,
   // @anchor:mock:onboarding
+  ...filesHandlers,
+  // @anchor:mock:files
+  ...templatesHandlers,
+  // @anchor:mock:templates
+  ...studyHandlers,
+  // @anchor:mock:study
+  // @anchor:mock:planner
 };
 
 let latency: [number, number] = [8, 40];

@@ -1,9 +1,10 @@
 /** Mock handlers for `commands/project_commands.rs`: four fake repositories
  *  under the demo project directory, with git info from the git mock. */
-import type { Project } from "../../types";
+import type { CodeFolder, Project } from "../../types";
 import { FIXTURE_REPOS, MOCK_PROJECTS_ROOT } from "./fixtures/workspace";
-import { repoLog, repoStatus } from "./git";
-import { argString, argStringArray, isWithin, normalizePath, registerReset, type MockHandlerMap } from "./runtime";
+import { mockFs } from "./fsStore";
+import { repoLog, repoRoots, repoStatus } from "./git";
+import { basename, argString, argStringArray, isWithin, normalizePath, registerReset, sleep, type MockHandlerMap } from "./runtime";
 import { editorNameProblem } from "../editors";
 
 let projectDirs: string[] = [MOCK_PROJECTS_ROOT];
@@ -32,19 +33,18 @@ export function scanMockProjects(directories: string[]): Project[] {
   const seen = new Set<string>();
   const projects: Project[] = [];
   for (const dir of directories.map((d) => normalizePath(d))) {
-    for (const repo of FIXTURE_REPOS) {
-      const path = `${MOCK_PROJECTS_ROOT}/${repo.name}`;
+    for (const path of repoRoots()) {
       if (!isWithin(path, dir) || seen.has(path)) continue;
       seen.add(path);
       const [last] = repoLog(path, 1);
       projects.push({
-        name: repo.name,
+        name: basename(path),
         path,
         git_branch: repoStatus(path).branch,
         git_status: describeStatus(path),
         last_commit_msg: last?.summary ?? null,
         last_commit_date: last?.time ?? null,
-        language: repo.language,
+        language: FIXTURE_REPOS.find((r) => `${MOCK_PROJECTS_ROOT}/${r.name}` === path)?.language ?? (mockFs.isFile(`${path}/Cargo.toml`) ? "rust" : "unknown"),
       });
     }
   }
@@ -58,6 +58,10 @@ const opened = (what: string, path: string) => {
 
 export const projectsHandlers: MockHandlerMap = {
   // Like Rust: only directories inside a configured project folder are scanned; others are skipped.
+  cmd_detect_code_folders: async (): Promise<CodeFolder[]> => {
+    await sleep(500);
+    return [{ path: MOCK_PROJECTS_ROOT, name: "Developer", project_count: FIXTURE_REPOS.length }];
+  },
   cmd_scan_projects: (args) =>
     scanMockProjects(
       argStringArray(args, "directories").filter((d) => projectDirs.some((root) => isWithin(normalizePath(d), normalizePath(root))))

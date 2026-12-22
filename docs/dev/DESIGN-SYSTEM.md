@@ -1,153 +1,96 @@
-# AETHER-OS Design System (v0.2)
+# AETHER-OS Design System (v0.4)
 
-The design foundation every view, feature and plugin builds on. Read this
-before adding UI. Companion references: `src/styles/tokens.css` (the source
-of truth for values), `src/ui/README.md` (primitive props) and
-`docs/dev/SWARM-CONTRACT.md` §4–5 (rules and registry contracts).
+The base every view, feature and plugin builds on. Read this before adding
+UI. Companions: `src/styles/tokens.css` (the source of truth for values),
+`src/ui/README.md` (props) and `docs/dev/SWARM-CONTRACT.md` §4–5.
 
 ## 1. Direction
 
-**Warm graphite, one quiet accent, dense but airy.** AETHER-OS is a desktop
-tool people live in all day, so it borrows from Linear (calm hierarchy,
-precise spacing), Obsidian (reading comfort in notes) and Warp (a
-keyboard-first command surface). Surfaces are near-neutral with a slight
-warm tint so long sessions feel softer than blue-grey UIs; there is exactly
-one accent (teal by default) and it only marks what matters: the primary
-action, the active workspace, focus and selection. No gradients, no glow,
-no purple.
+**The app is the sky; the work is the page.** Around the page is the sky of
+the hour: window, dock and toolbar take its color, Today shows the day as an
+arc. The page itself is quiet and neutral, so notes, code and pictures are
+the most colorful thing on it.
 
-Principles:
-
-1. **Hierarchy through weight and tone, not color.** Primary text,
-   secondary text and tertiary meta do most of the work; color is reserved
-   for state (success/warning/danger/info) and the accent.
-2. **Chrome recedes, content leads.** Rail, sidebars, toolbars and the
-   status bar share one surface tone; the content canvas is its own tone.
-3. **Every action has a keyboard path.** Commands carry shortcuts and show
-   up in the palette (⌘K) and the shortcuts overlay (⌘/).
-4. **Motion confirms, it never decorates.** 120–280 ms, ease-out, and
-   everything respects `prefers-reduced-motion`.
+1. **One place at a time.** Seven areas in the dock, their views as tabs.
+   Nothing permanent that is not needed right now: no status bar, no closed
+   panels with badges, no second toolbar.
+2. **Few words, plain words.** Say what happens ("Move to trash"), not how
+   ("Soft-delete"). Sentence case, no capitals for labels, no exclamation
+   marks. "Notes folder", not "vault".
+3. **Every state leads on.** Empty views offer the next step. Errors say
+   what to do. What removes something asks, or can be undone.
+4. **Mouse, right-click and keyboard are equals.** Actions are commands with
+   a key; lists, trees and menus follow the arrow keys; focus is visible and
+   returns to where it was.
+5. **Color means something.** The accent marks the main action, the choice
+   and the focus. Area colors live in the dock and in icons of an area.
+6. **Motion shows where things come from.** Views arrive from the side of
+   their tab or dock icon. 120–320 ms; `prefers-reduced-motion` is respected.
 
 ## 2. Color
 
-All colors are semantic tokens (`--color-*`) defined per theme. Components
-never use raw hex values. Translucent fills/borders adapt to whatever
-surface they sit on.
-
-### Surfaces
+All colors are semantic tokens per theme. Components never use raw hex
+values. Fills and borders are translucent and fit any surface.
 
 | Token | Dark | Light | Used for |
 | --- | --- | --- | --- |
-| `--color-bg` | `#131312` | `#f8f7f4` | Content canvas |
-| `--color-surface` | `#181817` | `#f1efeb` | Rail, sidebars, toolbars, status bar |
-| `--color-elevated` | `#1e1e1c` | `#fdfcfa` | Cards, inputs |
-| `--color-overlay` | `#242422` | `#fefdfb` | Menus, popovers, modals |
-| `--color-sunken` | `#0f0f0e` | `#f4f2ee` | Terminal, code wells |
-| `--color-backdrop` | `rgba(10,9,8,.62)` | `rgba(38,34,28,.28)` | Modal backdrop |
+| `--color-bg` | `#1b1b1e` | `#ffffff` | The page |
+| `--color-surface` | `#212125` | `#f6f6f8` | Sidebars, bars inside a view |
+| `--color-elevated` | `#27272b` | `#ffffff` | Cards, inputs |
+| `--color-overlay` | `#2c2c31` | `#ffffff` | Menus, popovers, dialogs |
+| `--color-sunken` | `#141416` | `#f4f4f6` | Terminal, code |
+| `--color-fg-primary` | `#f4f4f6` | `#1d1d1f` | Text (12:1 and more) |
+| `--color-fg-secondary` | `#b6b6bd` | `#4c4c52` | Supporting text (6.8:1 and more) |
+| `--color-fg-tertiary` | `#94949c` | `#6c6c73` | Details (4.6:1 and more) |
 
-Fills (`--color-fill-subtle/hover/active/strong`) and borders
-(`--color-border-subtle`, `--color-border`, `--color-border-strong`) are
-warm-white alpha in dark and warm-black alpha in light.
+The contrast is the lowest one over all five surfaces. Text and state colors
+stay above 4.5:1 (WCAG AA) in both themes and all four accents.
 
-### Text
-
-| Token | Dark | Light | Min. contrast (worst surface) |
-| --- | --- | --- | --- |
-| `--color-fg-primary` | `#ecebe6` | `#1d1c1a` | > 12:1 |
-| `--color-fg-secondary` | `#adaba3` | `#56544e` | > 7:1 |
-| `--color-fg-tertiary` | `#918f87` | `#6e6c65` | ≥ 4.5:1 (AA body) |
-| `--color-fg-disabled` | `#5d5c56` | `#a8a59d` | decorative only |
-
-Contrast was verified for every text token against every surface token in
-both themes (WCAG AA, 4.5:1 for body text).
-
-### Accent (exactly one active)
-
-Chosen in Settings → Appearance, stored as `aether-accent`, applied as
-`<html data-accent>`.
-
-| Accent | Dark `--color-accent` | Light `--color-accent` | Text on accent |
-| --- | --- | --- | --- |
-| Teal (default) | `#3fb0a3` | `#1b7a70` | 6.7:1 / 4.9:1 |
-| Ember | `#e27a4e` | `#b04e27` | 6.2:1 / 5.0:1 |
-| Cobalt | `#6d9cf0` | `#2d5fc4` | 6.7:1 / 5.6:1 |
-| Graphite | `#e3e0d8` | `#2b2a27` | 13.6:1 / 13.4:1 |
-
-Each accent defines `--color-accent`, `-hover`, `-fg` (text on accent),
-`-text` (accent used as text: links, active icons), `-soft` (tinted
-background), `-border` and `--color-focus`. Budget: the accent should cover
-well under 10 % of any screen — primary button, active rail indicator,
-selected row tint, focus ring.
-
-### State and data
-
-`--color-success|warning|danger|info` plus `-soft` backgrounds. Data
-visualisation (graph nodes, syntax, labels) uses the muted categorical
-palette `--color-cat-1 … --color-cat-8`, tuned per theme so it never
-competes with the accent. User-owned colors (calendar event colors,
-project colors, note ink colors, programming-language dots) remain data and
-are rendered as tints (`color-mix`) so they stay legible in both themes.
+- **Accent**: teal, ember, cobalt or graphite (`<html data-accent>`), with
+  `--color-accent`, `-hover`, `-fg`, `-text`, `-soft`, `-border`.
+- **State**: `--color-success|warning|danger|info` with `-soft`.
+- **Sky**: `<html data-sky="dawn|day|dusk|night">` sets `--sky-*`
+  (`src/shell/sky.ts`). `data-sky` on any element gives that part its own hour.
+- **Areas**: `data-area="today|notes|plan|code|files|web|system"` sets
+  `--area`, the gradient of an icon tile.
+- **Data**: `--color-cat-1 … -8` for graphs and labels. Colors people chose
+  themselves stay as they are, mixed into a tint.
 
 ## 3. Typography
 
-| Role | Family | Why |
-| --- | --- | --- |
-| UI | **IBM Plex Sans Variable** (`@fontsource-variable/ibm-plex-sans`) | Engineered grotesk with real character, excellent at 12–13 px, tabular figures; avoids the Inter/Roboto look. |
-| Code, terminal, paths | **JetBrains Mono Variable** (`@fontsource-variable/jetbrains-mono`) | Tall x-height, clear 0/O and 1/l, ligatures for Monaco. |
-
-Both are bundled (Tauri CSP `default-src 'self'`), imported in
-`src/styles/index.css`. Scale (`--text-*`): 10 · 11 · 12 · **13 (UI body)**
-· 14 · 16 · 20 · 24 · 30 px; UI line-height 1.5, reading text 1.65–1.72.
-Large headings use `--tracking-tight` (-0.02em) or `--tracking-tighter`
-(-0.035em for the note title); uppercase section labels use
-`--tracking-wide` (0.06em) at 10–11 px.
+The font of the system comes first (San Francisco, Segoe UI), with IBM Plex
+Sans as the bundled fallback; code is JetBrains Mono. Sizes: 10 · 11 · 12 ·
+**13 (UI)** · 14 · 16 · 20 · 26 · 34 px. Titles are bold and tight
+(`--tracking-tight`), numbers that change use `.tabular`.
 
 ## 4. Space, radius, elevation, motion
 
-- **Spacing** — 4 px scale: `--space-1` (4) … `--space-12` (48), plus
-  half steps `-0-5`, `-1-5`, `-2-5`, `-3-5` and `--space-16/24`. Vary rhythm:
-  tight inside controls (4–8), comfortable inside cards (12–16), generous
-  between sections (20–32).
-- **Density** — `data-density="comfortable|compact"` switches
-  `--control-h-sm/md/lg` (26/32/38 → 24/28/34), `--row-h` (28 → 24) and the
-  view padding. Use these variables for control and row heights.
-- **Radii (contextual)** — badge/kbd/chip `--radius-xs` 4, rows & small
-  controls `--radius-sm` 6, buttons & inputs `--radius-md` 8, cards &
-  popovers `--radius-lg` 12, modals `--radius-xl` 16. `--radius-full` only
-  for dots, avatars, switches and tag pills — never containers.
-- **Shadows (multi-layer)** — `--shadow-sm` (resting cards/buttons),
-  `--shadow-md` (hover), `--shadow-lg` (toasts), `--shadow-pop` (menus,
-  modals: hairline + two soft layers). `--shadow-inset-top` adds a 1 px top
-  highlight to raised controls. Theme-independent control shading (same in
-  light and dark, defined on `:root`): `--shadow-accent-raised` (raised
-  accent surfaces: primary button, send), `--shadow-pressed` (pressed
-  controls), `--shadow-knob` (switch knobs), `--shadow-well` (inset wells)
-  and `--shadow-swatch-ring` (colour swatch rings); tooltip kbd chips use
-  `--color-tooltip-kbd-bg` / `--color-tooltip-kbd-border`.
-- **Icons** — `lucide-react` at 14, 16 or 18 px only: 14 for the status
-  bar, rows, buttons and compact controls (the large majority), 16 for view
-  header icons and small empty states, 18 for regular empty states.
-- **Layers** — `--z-titlebar` 40 < `--z-dropdown` 100 < `--z-overlay`
-  300 (modal backdrop) < `--z-popover` 400 < `--z-toast` 500 <
-  `--z-tooltip` 600.
-- **Motion** — `--motion-fast` 120 ms (hover/press), `--motion-base`
-  180 ms (popovers, view switch), `--motion-slow` 280 ms (modals, toasts);
-  `--ease-out` for entrances. Always list transition properties explicitly
-  (never `transition: all`).
-- **Focus** — `:focus-visible` everywhere: 2 px `--color-focus` outline
-  with 2 px offset; fields show an accent border plus a 3 px
-  `--color-accent-soft` ring.
+- **Space**: 4 px steps (`--space-1` … `-12`, halves `-1-5`, `-2-5`).
+  Tight in controls, generous between sections.
+- **Density**: `data-density="comfortable|compact"` changes control and row
+  heights; use `--control-h-*` and `--row-h`.
+- **Radius**: 5 (badges) · 7 (rows) · 9 (buttons, inputs) · 14 (cards) ·
+  20 (dialogs); full for pills, dots and avatars.
+- **Shadow**: `--shadow-sm|md|lg|pop`; controls use `--shadow-knob`,
+  `--shadow-pressed`, `--shadow-well`.
+- **Icons**: `lucide-react` at 14, 16 or 18 px.
+- **Layers**: dock 30 < toolbar 40 < dropdown 100 < overlay 300 < popover
+  400 < toast 500 < tooltip 600.
+- **Motion**: `--motion-fast` 120, `-base` 180, `-slow` 320 ms;
+  `--ease-out` for arrivals, `--ease-spring` for small things that react to
+  a touch. List the properties; never `transition: all`.
+- **Focus**: 2 px `--color-focus`, 2 px away.
 
 ## 5. Theming
 
 - `src/lib/theme.ts` — preference `system | light | dark` persisted as
   `aether-theme`; the resolved theme is written to `<html data-theme>`,
   `color-scheme` and `<meta name="theme-color">`; `system` follows
-  `matchMedia("(prefers-color-scheme: dark)")` live. Toggle: status bar
-  sun/moon, command "Toggle light / dark theme" (⌘⇧L), Settings →
+  `matchMedia("(prefers-color-scheme: dark)")` live. Switch: status
+  menu, command "Toggle light / dark theme" (⌘⇧L), Settings →
   Appearance.
 - `src/lib/appearance.ts` — accent (`aether-accent`), density
-  (`aether-density`) and rail labels (`aether-rail-expanded`).
+  (`aether-density`) and whether the notes sidebar is hidden.
 - `index.html` applies all three before first paint (no flash).
 - Canvas/JS surfaces read tokens through `src/lib/tokens.ts`
   (`readTokens`, `useTokens`, `onTokensChange`, `toHex`, `withAlpha`):
@@ -158,26 +101,26 @@ Large headings use `--tracking-tight` (-0.02em) or `--tracking-tighter`
 ## 6. Layout & shell
 
 ```
-┌ titlebar 38px ── brand / view ─── ⌘K command pill ─── capture · clip · agent ┐
-│ rail │ vault sidebar │ main (view-frame → .view)            │ agent panel │
-│ 52px │ 232px, drag   │ ViewHeader + .view-body              │ 320px, drag │
-└ status bar 26px ── vault · index · providers · [feature items] ── ⌘K · ⌘/ · theme ┘
+┌ toolbar 48 ──────── tabs of the area ──────── live · search · + · status · agent ┐
+│ dock │ notes sidebar │ view-host: one view, or two with a line    │ agent panel  │
+│ 84   │ only in Notes │ ViewHeader + .view-body                    │ when open    │
+└──────┴───────────────┴────────────────────────────────────────────┴──────────────┘
 ```
 
-- **Titlebar** (`src/shell/Titlebar.tsx`) keeps `data-tauri-drag-region`
-  on every non-interactive part; macOS traffic lights sit in the 84 px
-  left padding.
-- **Nav rail** (`src/shell/NavRail.tsx`) — views grouped Knowledge ·
-  Build · Life · System with thin separators; tooltips show label +
-  shortcut; ⌘1–⌘9 jump to the first nine; "Show labels" (⌘\\) expands it
-  to 204 px with group headings.
+- **Toolbar** (`src/shell/Toolbar.tsx`): empty parts drag the window; macOS
+  draws its three buttons above the dock.
+- **Dock** (`src/shell/Dock.tsx`): the areas of `src/views/areas.ts`.
+  Right-click opens a view beside the current one or in its own window.
+- **Width**: a view frame is a CSS container. Use `@container (max-width: …)`,
+  never `@media`, because a view can have half the window.
+- **Reading views** use `.view.is-column` (at most 1040 px, centered).
 - **Views** render through `src/shell/ViewHost.tsx`: lazy views suspend
   with a spinner, `keepAlive` views stay mounted (hidden) after their first
   visit, each view sits in an error boundary that reports crashes via
   `reportFrontendError`.
 - **Every view**: `<div className="view"><ViewHeader …/><div
   className="view-body">…</div></div>`; tool views with their own chrome
-  (editor, IDE, terminal, browser, calendar, tasks) use a 36–56 px toolbar
+  (editor, terminal, browser, calendar, files) use a 36–56 px bar
   instead of a `ViewHeader`. Show an `EmptyState` when there is nothing,
   surface errors inline or with a toast.
 
@@ -187,12 +130,13 @@ Primitives (`src/ui`, see README): `Button`, `IconButton`, `Input`,
 `Textarea`, `Select`, `Switch`, `Checkbox`, `Badge`, `Card`, `Tabs`,
 `SegmentedControl`, `Modal`, `Popover`, `Tooltip`, `Kbd`, `EmptyState`,
 `Spinner`, `Toast`/`ToastProvider`/`useToast`/`toast`, `ViewHeader`,
-`ListRow`, `SearchField`, `Portal`.
+`ListRow`, `SearchField`, `Portal`, `Menu` (`MenuAction`, `MenuSeparator`),
+`confirmAction` (asks before something is removed).
 
-Shell (`src/shell`): `Titlebar`, `NavRail`, `StatusBar` (+
-`statusbar/registry.ts`, `statusbar/items.tsx`), `ViewHost`,
-`ShellErrorBoundary`, `ShortcutsOverlay`, `NewNoteDialog`,
-`useGlobalShortcuts`, `shellStore`, `BrandMark`.
+Shell (`src/shell`): `Dock`, `Toolbar`, `StatusMenu` (+
+`statusbar/registry.ts`), `ViewHost`, `split`, `windows`, `sky`,
+`ShellErrorBoundary`, `ShortcutsOverlay`, `NewNoteDialog`, `CreateHost`,
+`useGlobalShortcuts`, `shellStore`.
 
 Settings layout helpers (`src/settings/layout.tsx`): `SettingsPage`,
 `SettingsGroup`, `SettingsRow`.
@@ -212,7 +156,7 @@ src/styles/
   index.css            entry: fonts → tokens → base → components → shell → views
   tokens.css           all tokens, both themes, accents, density
   base.css             reset, typography, focus, scrollbars, keyframes
-  shell.css            titlebar, rail, vault sidebar, resizers, view frame, status bar
+  shell.css            toolbar, dock, notes sidebar, view frames, split view, status menu
   components/*.css     one file per primitive group + legacy.css + markdown.css
   views/*.css          one file per view (feature views add their own)
 ```
@@ -274,7 +218,7 @@ Build the component with `SettingsPage` / `SettingsGroup` / `SettingsRow`.
 Open it programmatically with `useShellStore.getState().openSettings("sync")`
 or from a command via `ctx.openSettings("sync")`.
 
-### Add a status bar item
+### Add a status entry
 
 Import above `// @anchor:status-import:<feature>` and register above
 `// @anchor:status:<feature>` in `src/shell/statusbar/registry.ts`:
@@ -299,7 +243,7 @@ plugin host bootstrap, the quit confirmation) go into `FEATURE_HOSTS` in
 ```
 
 `App` renders them once, outside the view host, each in its own error
-boundary. Do not mount them through invisible status bar items.
+boundary. Do not mount them through invisible status entries.
 
 ### Checklist before shipping UI
 

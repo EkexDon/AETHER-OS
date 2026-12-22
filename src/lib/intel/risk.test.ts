@@ -89,7 +89,7 @@ describe("allow rules", () => {
     expect(ruleMatches(r, { action: "delete_note", path: "/work/app/x.md" })).toBe(false);
   });
 
-  it("matches the vault default only for commands without a cwd", () => {
+  it("matches the notes folder default only for commands without a cwd", () => {
     const r = rule("run_command", "");
     expect(ruleMatches(r, run(null))).toBe(true);
     expect(ruleMatches(r, run(""))).toBe(true);
@@ -103,7 +103,7 @@ describe("allow rules", () => {
 
   it("describes rules and the approval switch", () => {
     expect(describeRule(rule("run_command", "/work/app"))).toBe("Shell commands in /work/app");
-    expect(describeRule(rule("run_command", ""))).toBe("Shell commands in the vault");
+    expect(describeRule(rule("run_command", ""))).toBe("Shell commands in the notes folder");
     expect(describeRule(rule("move_note", null))).toBe("All “move note” actions");
     expect(allowToggleLabel(run("/w"))).toContain("until AETHER restarts");
     expect(allowToggleLabel({ action: "move_note", from: "a", to: "b" })).toContain("remembered on this device");

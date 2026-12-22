@@ -150,7 +150,7 @@ export function ActivityTimeline({ selectedPath, onPick }: ActivityTimelineProps
               </Badge>
             )}
           </h2>
-          <p className="history-pane-subtitle">Every snapshot of the vault</p>
+          <p className="history-pane-subtitle">Every snapshot of the notes folder</p>
         </div>
         <div className="history-pane-actions">
           <IconButton

@@ -85,7 +85,7 @@ export async function openPin(pin: PinItem, deps: PinOpenDeps): Promise<void> {
     case "note": {
       const notes = deps.notes();
       if (notes.length > 0 && !notes.some((n) => n.path === pin.ref)) {
-        throw new Error(`"${pin.label}" is no longer in the vault. It may have been moved or deleted.`);
+        throw new Error(`"${pin.label}" is no longer in the notes folder. It may have been moved or deleted.`);
       }
       deps.selectNote(pin.ref);
       deps.setView("editor");

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import {
   Camera,
   Columns2,
+  Copy,
   FilePen,
   FilePlus2,
   FileText,
@@ -11,7 +12,7 @@ import {
   Rows2,
   Trash2,
 } from "lucide-react";
-import { historyDiff, historyList } from "../../lib/ipc";
+import { historyDiff, historyList, historyRead } from "../../lib/ipc";
 import {
   commitKind,
   formatClock,
@@ -237,15 +238,18 @@ export function NoteHistoryPanel({
   };
 
   const confirmRestore = async () => {
-    if (!selected) return;
+    // A deleted note comes back from the last version that had content.
+    const target =
+      selected?.change === "deleted" ? versions?.[versions.indexOf(selected) + 1] : selected;
+    if (!target) return;
     setRestoring(true);
     try {
-      const result = await useHistoryStore.getState().restore(path, selected);
+      const result = await useHistoryStore.getState().restore(path, target);
       if (result.commit_id) {
         pendingSelect.current = result.commit_id;
         focusSelected.current = true;
         toast.success("Note restored", {
-          description: `${noteTitle(path)} is back to the version from ${formatDateTime(selected.time)}.`,
+          description: `${noteTitle(path)} is back to the version from ${formatDateTime(target.time)}.`,
         });
       } else if (enabled) {
         toast.info("Nothing to restore", { description: "The note already has this content." });
@@ -377,11 +381,24 @@ export function NoteHistoryPanel({
     );
   }
 
+  // "Deleted" has no content of its own: restoring means the version before it.
+  const target =
+    selected?.change === "deleted" ? (versions?.[versions.indexOf(selected) + 1] ?? null) : selected;
   const restoreDisabledReason = !selected
     ? "Pick a version first"
-    : selected.change === "deleted"
-      ? "This version deleted the note — pick an earlier one"
+    : !target
+      ? "There is no earlier version to bring back"
       : null;
+
+  const copyText = async () => {
+    if (!target) return;
+    try {
+      await navigator.clipboard.writeText(await historyRead(path, target.id));
+      toast.success("Text copied", { description: "Paste it into the note to bring back just a part." });
+    } catch (e) {
+      toast.error("Could not copy the text", { description: message(e) });
+    }
+  };
 
   return (
     <div className={cx("history-panel", `is-${variant}`)}>
@@ -394,7 +411,7 @@ export function NoteHistoryPanel({
                 {variant === "stacked" ? "Versions" : noteTitle(path)}
               </h2>
               <p className="history-pane-subtitle">
-                {folder || "Vault root"}
+                {folder || "Notes folder"}
                 {versions && versions.length > 0 && ` · ${versions.length} version${versions.length === 1 ? "" : "s"}`}
               </p>
             </div>
@@ -470,6 +487,15 @@ export function NoteHistoryPanel({
                   : "Restoring keeps the current text in history.")}
             </span>
             <Button
+              variant="ghost"
+              size="sm"
+              iconLeft={<Copy size={14} />}
+              disabled={!target}
+              onClick={() => void copyText()}
+            >
+              Copy text
+            </Button>
+            <Button
               variant="primary"
               size="sm"
               iconLeft={<RotateCcw size={14} />}
@@ -477,13 +503,13 @@ export function NoteHistoryPanel({
               title={restoreDisabledReason ?? undefined}
               onClick={() => setConfirming(true)}
             >
-              Restore this version
+              {selected?.change === "deleted" ? "Bring note back" : "Restore this version"}
             </Button>
           </div>
           <RestoreDialog
             open={confirming}
             path={path}
-            version={selected}
+            version={target}
             enabled={enabled}
             restoring={restoring}
             onCancel={() => setConfirming(false)}

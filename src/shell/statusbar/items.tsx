@@ -7,7 +7,7 @@ import { useShellStore } from "../shellStore";
 
 /** Base name of a path (`/Users/me/Vault` → `Vault`). */
 export function vaultName(path: string | null): string {
-  if (!path) return "No vault";
+  if (!path) return "No notes folder";
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
 }
@@ -18,7 +18,7 @@ export function VaultStatusItem() {
   const noteCount = useAetherStore((s) => s.vaultStats?.note_count ?? s.vaultNotes.length);
   const openSettings = useShellStore((s) => s.openSettings);
   return (
-    <Tooltip content={vaultPath ?? "No vault connected — choose one in Settings"} placement="top">
+    <Tooltip content={vaultPath ?? "No notes folder yet — choose one in Settings"} placement="top">
       <button type="button" className="statusbar-item" onClick={() => openSettings("vault")}>
         <FolderClosed size={14} />
         <span className="statusbar-strong">{vaultName(vaultPath)}</span>
@@ -44,12 +44,12 @@ export function IndexingStatusItem() {
     ? "Building the semantic index…"
     : lastIndex
       ? `Indexed ${relativeTime(lastIndex.at, Date.now())} (${lastIndex.result.indexed} of ${lastIndex.result.total} notes) — click to re-index`
-      : "Not indexed yet — click to index the vault for semantic search";
+      : "Not indexed yet — click to index your notes for semantic search";
   return (
     <Tooltip content={tooltip} placement="top">
       <button type="button" className="statusbar-item" onClick={() => void runIndex()} aria-busy={indexing || undefined}>
         {indexing ? <Spinner size={14} /> : <Database size={14} />}
-        <span className="statusbar-muted">{indexing ? "Indexing…" : "Index"}</span>
+        <span className="statusbar-muted">{indexing ? "Indexing…" : lastIndex ? relativeTime(lastIndex.at, Date.now()) : "Not built yet"}</span>
       </button>
     </Tooltip>
   );

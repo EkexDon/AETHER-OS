@@ -176,10 +176,8 @@
 
 .intel-summary-section h4 {
   margin: 0 0 var(--space-1);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -227,10 +225,8 @@
   align-items: center;
   gap: var(--space-1-5);
   margin-bottom: var(--space-1-5);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -495,12 +491,12 @@
 /* Related drawer (floating, above the status bar) */
 .intel-drawer {
   position: fixed;
-  bottom: calc(var(--statusbar-height) + var(--space-2));
+  bottom: var(--space-4);
   z-index: var(--z-dropdown);
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 32px));
-  max-height: min(560px, calc(100vh - var(--titlebar-height) - var(--statusbar-height) - 32px));
+  max-height: min(560px, calc(100vh - var(--toolbar-height) - 56px));
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -746,4 +742,52 @@
   .intel-meter.is-busy .intel-meter-bar {
     animation: none;
   }
+}
+
+/* Notes an answer rests on */
+.intel-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.intel-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 180px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-fg-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.intel-source:hover {
+  background: var(--color-fill-hover);
+  color: var(--color-fg-primary);
+}
+
+.intel-source:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.intel-source svg {
+  flex: none;
+}
+
+.intel-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.intel-source-more {
+  color: var(--color-fg-tertiary);
+  font-size: var(--text-xs);
 }

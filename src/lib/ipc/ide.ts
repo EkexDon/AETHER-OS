@@ -17,3 +17,7 @@ export const ideCreateFile = (path: string, content: string) =>
   call<string>("cmd_ide_create_file", { path, content });
 /** Create a new directory; returns its canonical path. */
 export const ideCreateDir = (path: string) => call<string>("cmd_ide_create_dir", { path });
+/** Rename a file or folder; returns its new path. */
+export const ideRename = (path: string, name: string) => call<string>("cmd_ide_rename", { path, name });
+/** Move a file or folder to the computer's trash. */
+export const ideTrash = (path: string) => call<void>("cmd_ide_trash", { path });

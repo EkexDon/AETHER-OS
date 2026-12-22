@@ -231,7 +231,7 @@ export function groupByNote(tasks: VaultTaskItem[], today: string): NoteGroup[] 
 
 /** Board columns in display order. */
 export const BOARD_COLUMNS: Array<{ id: VaultTaskStatus; label: string }> = [
-  { id: "todo", label: "Todo" },
+  { id: "todo", label: "To do" },
   { id: "in_progress", label: "In progress" },
   { id: "done", label: "Done" },
   { id: "cancelled", label: "Cancelled" },

@@ -1,4 +1,115 @@
-import type { AgentAction } from "../types";
+import type { AgentAction, AgentActionKind } from "../types";
+
+/** Fields an action cannot do without; everything else is optional. */
+const REQUIRED: Readonly<Record<AgentActionKind, readonly string[]>> = {
+  create_note: ["title", "content"],
+  append_note: ["path", "content"],
+  append_daily: ["content"],
+  open_url: ["url"],
+  clip_url: ["url"],
+  add_memory_fact: ["fact"],
+  save_aether_note: ["title", "content"],
+  create_calendar_event: ["title", "start"],
+  update_calendar_event: ["id"],
+  delete_calendar_event: ["id"],
+  list_calendar_events: [],
+  import_calendar_ics: ["path"],
+  search_notes: ["query"],
+  read_note: ["path"],
+  list_tasks: [],
+  run_command: ["command"],
+  delete_note: ["path"],
+  move_note: ["from", "to"],
+  git_commit: ["project_path", "message"],
+  create_task: ["title"],
+  update_task: ["task_id"],
+  toggle_vault_task: ["note_path", "line"],
+};
+
+const isKind = (kind: unknown): kind is AgentActionKind =>
+  typeof kind === "string" && Object.prototype.hasOwnProperty.call(REQUIRED, kind);
+
+/** What a reply asked for, including the blocks that could not be used. */
+export interface ParsedActions {
+  actions: AgentAction[];
+  /** One readable line per unusable block, meant for the model. */
+  problems: string[];
+}
+
+interface ActionBlock {
+  start: number;
+  end: number;
+  value: unknown;
+  error: string | null;
+}
+
+function tryJson(text: string): { value: unknown } | null {
+  try {
+    return { value: JSON.parse(text.trim()) as unknown };
+  } catch {
+    return null;
+  }
+}
+
+/** Some models nest the fields: `{"action":"read_note","arguments":{…}}`. */
+function flatten(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const { arguments: args, parameters, ...rest } = value as Record<string, unknown>;
+  const nested = args ?? parameters;
+  return nested && typeof nested === "object" && !Array.isArray(nested) ? { ...nested, ...rest } : value;
+}
+
+/**
+ * Every ```action block (and ```json blocks holding a known action, which
+ * small models like to write). A note's content may itself contain fences,
+ * so a block ends at the first fence that leaves valid JSON.
+ */
+function findBlocks(output: string): ActionBlock[] {
+  const blocks: ActionBlock[] = [];
+  const opening = /```[ \t]*(action|json)[ \t]*\r?\n/gi;
+  let m: RegExpExecArray | null;
+  while ((m = opening.exec(output)) !== null) {
+    const from = opening.lastIndex;
+    const isAction = m[1].toLowerCase() === "action";
+    const fences: number[] = [];
+    for (let i = output.indexOf("```", from); i >= 0; i = output.indexOf("```", i + 3)) fences.push(i);
+    let end = -1;
+    let parsed: { value: unknown } | null = null;
+    for (const fence of fences) {
+      parsed = tryJson(output.slice(from, fence));
+      if (parsed) {
+        end = fence + 3;
+        break;
+      }
+    }
+    if (!parsed) {
+      // No closing fence (the model stopped early) or broken JSON.
+      parsed = fences.length === 0 ? tryJson(output.slice(from)) : null;
+      end = fences.length === 0 ? output.length : (fences.find((f) => output[f - 1] === "\n") ?? fences[0]) + 3;
+    }
+    const value = Array.isArray(parsed?.value) ? parsed.value.map(flatten) : flatten(parsed?.value);
+    const first = (Array.isArray(value) ? value[0] : value) as { action?: unknown } | null | undefined;
+    if (isAction || isKind(first?.action)) {
+      blocks.push({ start: m.index, end, value, error: parsed ? null : "An action block is not valid JSON." });
+    }
+    opening.lastIndex = end;
+  }
+  return blocks;
+}
+
+function checkAction(value: unknown): string | null {
+  const action = value as Record<string, unknown> | null;
+  if (!action || typeof action !== "object" || typeof action.action !== "string") {
+    return 'An action block has no "action" name.';
+  }
+  if (!isKind(action.action)) return `There is no action "${action.action.slice(0, 40)}".`;
+  for (const field of REQUIRED[action.action]) {
+    const given = action[field];
+    const ok = field === "line" ? Number.isInteger(given) : typeof given === "string";
+    if (!ok) return `${action.action}: "${field}" is missing.`;
+  }
+  return null;
+}
 
 /**
  * Parse agent actions from AI output. Actions are embedded as fenced code
@@ -10,25 +121,27 @@ import type { AgentAction } from "../types";
  *
  * Why a fenced block: it survives Markdown rendering unmodified (no HTML
  * escaping), it can't collide with natural prose, and it's trivially
- * human-readable while still being machine-parseable. Both Ollama models
- * (we use the instruction in the system prompt) and OpenRouter tool
- * post-processors can emit this format reliably.
+ * human-readable while still being machine-parseable by every provider.
  */
-export function parseAgentActions(output: string): AgentAction[] {
-  const actions: AgentAction[] = [];
-  const re = /```action\s*\n([\s\S]*?)```/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(output)) !== null) {
-    try {
-      const parsed = JSON.parse(m[1].trim());
-      if (parsed && typeof parsed.action === "string") {
-        actions.push(parsed as AgentAction);
-      }
-    } catch {
-      // skip malformed JSON — never crash the chat on a bad tool call
+export function parseActionBlocks(output: string): ParsedActions {
+  const parsed: ParsedActions = { actions: [], problems: [] };
+  for (const block of findBlocks(output)) {
+    if (block.error) {
+      parsed.problems.push(block.error);
+      continue;
+    }
+    for (const value of Array.isArray(block.value) ? block.value : [block.value]) {
+      const problem = checkAction(value);
+      if (problem) parsed.problems.push(problem);
+      else parsed.actions.push(value as AgentAction);
     }
   }
-  return actions;
+  return parsed;
+}
+
+/** The usable actions of a reply; broken blocks are skipped. */
+export function parseAgentActions(output: string): AgentAction[] {
+  return parseActionBlocks(output).actions;
 }
 
 /**
@@ -60,11 +173,26 @@ export function describeAction(action: AgentAction): string {
     case "delete_calendar_event":
       return `Delete event ${action.id}`;
     case "list_calendar_events":
-      return `List calendar events`;
+      return action.from ? `Look at the calendar from ${action.from}${action.to ? ` to ${action.to}` : ""}` : "Look at the calendar";
+    case "search_notes":
+      return `Search notes for "${clip(action.query, 60)}"`;
+    case "read_note":
+      return `Read ${baseName(action.path)}`;
+    case "list_tasks":
+      return action.scope && action.scope !== "all" ? `Look at tasks (${action.scope})` : "Look at open tasks";
+    case "update_task": {
+      const changes = [
+        action.title && `title "${clip(action.title, 40)}"`,
+        action.status && `status ${action.status}`,
+        action.priority && `priority ${action.priority}`,
+        action.due_date && `due ${action.due_date}`,
+      ].filter(Boolean);
+      return `Change task ${action.task_id}${changes.length ? `: ${changes.join(", ")}` : ""}`;
+    }
     case "import_calendar_ics":
       return `Import ICS from ${action.path}`;
     case "run_command":
-      return action.cwd ? `Run \`${clip(action.command, 80)}\` in ${action.cwd}` : `Run \`${clip(action.command, 80)}\` in the vault`;
+      return action.cwd ? `Run \`${clip(action.command, 80)}\` in ${action.cwd}` : `Run \`${clip(action.command, 80)}\` in the notes folder`;
     case "delete_note":
       return `Move ${baseName(action.path)} to the trash`;
     case "move_note":
@@ -104,7 +232,15 @@ export function actionLabel(action: AgentAction): string {
     case "delete_calendar_event":
       return "Deleted event";
     case "list_calendar_events":
-      return "Listed events";
+      return "Looked at the calendar";
+    case "search_notes":
+      return `Searched "${clip(action.query, 40)}"`;
+    case "read_note":
+      return `Read ${baseName(action.path)}`;
+    case "list_tasks":
+      return "Looked at tasks";
+    case "update_task":
+      return "Updated task";
     case "import_calendar_ics":
       return "Imported calendar";
     case "run_command":
@@ -142,12 +278,23 @@ function shortenUrl(url: string): string {
 }
 
 /**
- * Strip ```action ... ``` blocks from AI output so they don't get
- * re-rendered as Markdown. We hide the action syntax from the user;
- * they see a normal chat message + an inline tool chip instead.
+ * Remove action blocks from AI output: people see a normal chat message and
+ * the "Tools used" list instead of JSON.
  */
 export function stripActionBlocks(output: string): string {
-  return output.replace(/```action\s*\n[\s\S]*?```/g, "").trim();
+  const parts: string[] = [];
+  let from = 0;
+  for (const block of findBlocks(output)) {
+    parts.push(output.slice(from, block.start));
+    from = block.end;
+  }
+  parts.push(output.slice(from));
+  return parts.map((part) => part.trim()).filter(Boolean).join("\n\n");
+}
+
+/** {@link stripActionBlocks} for a reply that is still arriving. */
+export function streamingText(output: string): string {
+  return stripActionBlocks(output).replace(/(^|\n)`{1,3}[ \t]*(a(c(t(i(on?)?)?)?)?)?$/, "");
 }
 
 /**

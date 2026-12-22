@@ -1,126 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, X,
+  ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, Repeat,
 } from "lucide-react";
 import {
   format, parseISO, startOfWeek, endOfWeek, addDays, subDays, addMonths, subMonths,
-  startOfMonth, endOfMonth, addWeeks, subWeeks, isSameDay, eachDayOfInterval,
+  startOfMonth, endOfMonth, addWeeks, subWeeks, isSameDay, eachDayOfInterval, differenceInCalendarDays,
 } from "date-fns";
 import { useAetherStore } from "../lib/store";
 import { listCalendarEvents, deleteCalendarEvent } from "../lib/ipc";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarView as CalendarViewType } from "../types";
-import { Button, IconButton, SegmentedControl } from "../ui";
-import { EventEditorModal } from "./EventEditorModal";
+import { Button, IconButton, Input, Popover, SegmentedControl, useToast } from "../ui";
+import { expandEvents } from "../lib/calendar/recurrence";
+import { deleteOccurrence } from "../lib/calendar/applySeries";
+import { deleteWithUndo, retimeSeries, retimeWithUndo } from "../lib/calendar/actions";
+import { movedTimes } from "../lib/calendar/drag";
+import { CalendarTimeGrid, HOUR_HEIGHT_PX } from "./CalendarTimeGrid";
+import { EventEditorModal, SeriesScopeDialog } from "./EventEditorModal";
 import { CalendarImportExportDialog } from "./CalendarImportExportDialog";
 import { ReminderSettingsDialog } from "./ReminderSettingsDialog";
 
-const HOUR_HEIGHT_PX = 48;
-const HOURS_IN_DAY = 24;
 const MONTH_CELL_ROWS = 6;
 const MAX_DOTS_PER_CELL = 3;
 
-export interface TimedEventLayout {
-  event: CalendarEvent;
-  top: number;
-  height: number;
-  leftPercent: number;
-  widthPercent: number;
-  isCompact: boolean;
-}
-
-function computeTimedEventLayouts(
-  events: CalendarEvent[],
-  hourHeightPx: number = HOUR_HEIGHT_PX
-): TimedEventLayout[] {
-  if (events.length === 0) return [];
-
-  interface ParsedEvent {
-    event: CalendarEvent;
-    startMin: number;
-    endMin: number;
-  }
-
-  const parsed: ParsedEvent[] = events.map((ev) => {
-    const s = parseEventStart(ev);
-    const e = parseEventEnd(ev);
-    const startMin = s.getHours() * 60 + s.getMinutes();
-    let endMin = e.getHours() * 60 + e.getMinutes();
-    if (endMin <= startMin) {
-      endMin = Math.min(24 * 60, startMin + 30);
-    }
-    return { event: ev, startMin, endMin };
-  });
-
-  parsed.sort((a, b) => {
-    if (a.startMin !== b.startMin) return a.startMin - b.startMin;
-    return (b.endMin - b.startMin) - (a.endMin - a.startMin);
-  });
-
-  const clusters: ParsedEvent[][] = [];
-  let currentCluster: ParsedEvent[] = [];
-  let clusterEnd = -1;
-
-  for (const item of parsed) {
-    if (currentCluster.length === 0) {
-      currentCluster.push(item);
-      clusterEnd = item.endMin;
-    } else if (item.startMin < clusterEnd) {
-      currentCluster.push(item);
-      clusterEnd = Math.max(clusterEnd, item.endMin);
-    } else {
-      clusters.push(currentCluster);
-      currentCluster = [item];
-      clusterEnd = item.endMin;
-    }
-  }
-  if (currentCluster.length > 0) {
-    clusters.push(currentCluster);
-  }
-
-  const layouts: TimedEventLayout[] = [];
-
-  for (const cluster of clusters) {
-    const lanes: number[] = [];
-    const eventLanes: number[] = [];
-
-    for (const item of cluster) {
-      let placed = false;
-      for (let i = 0; i < lanes.length; i++) {
-        if (lanes[i] <= item.startMin) {
-          lanes[i] = item.endMin;
-          eventLanes.push(i);
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) {
-        eventLanes.push(lanes.length);
-        lanes.push(item.endMin);
-      }
-    }
-
-    const numCols = Math.max(lanes.length, 1);
-    for (let i = 0; i < cluster.length; i++) {
-      const item = cluster[i];
-      const lane = eventLanes[i];
-      const top = item.startMin * (hourHeightPx / 60);
-      const rawHeight = (item.endMin - item.startMin) * (hourHeightPx / 60);
-      const height = Math.max(26, rawHeight);
-      const isCompact = height < 42;
-
-      layouts.push({
-        event: item.event,
-        top,
-        height,
-        leftPercent: (lane / numCols) * 100,
-        widthPercent: (1 / numCols) * 100,
-        isCompact,
-      });
-    }
-  }
-
-  return layouts;
+/** Small repeat icon in front of the title of a series occurrence. */
+function RepeatMark({ event }: { event: CalendarEvent }) {
+  if (!event.series_id) return null;
+  return <Repeat size={14} className="calendar-repeat-mark" role="img" aria-label="Repeating" />;
 }
 
 function parseEventStart(event: CalendarEvent): Date {
@@ -217,13 +123,15 @@ export function Calendar() {
     setCalendarImportExportOpen,
     calendarRemindersOpen,
     setCalendarRemindersOpen,
-    upsertCalendarEvent,
-    removeCalendarEvent,
   } = useAetherStore();
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [prefilledDate, setPrefilledDate] = useState<string | null>(null);
+  const [prefilledTime, setPrefilledTime] = useState<string | null>(null);
+  const [prefilledEnd, setPrefilledEnd] = useState<string | null>(null);
+  /** A repeating event dropped somewhere else, until the scope is chosen. */
+  const [moving, setMoving] = useState<{ event: CalendarEvent; times: { start: string; end: string } } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,10 +146,25 @@ export function Calendar() {
   }, [setCalendarEvents]);
 
   const focusedDate = useMemo(() => parseISO(calendarDate), [calendarDate]);
+  const toast = useToast();
+  const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
 
-  const openCreateForDate = (dateStr: string) => {
+  // The month grid around the focused day also covers its week and the day.
+  const events = useMemo(
+    () =>
+      expandEvents(
+        calendarEvents,
+        format(startOfWeek(startOfMonth(focusedDate), { weekStartsOn: 1 }), "yyyy-MM-dd"),
+        format(endOfWeek(endOfMonth(focusedDate), { weekStartsOn: 1 }), "yyyy-MM-dd")
+      ),
+    [calendarEvents, focusedDate]
+  );
+
+  const openCreateForDate = (dateStr: string, time: string | null = null, end: string | null = null) => {
+    setPrefilledEnd(end);
     setEditingEvent(null);
     setPrefilledDate(dateStr);
+    setPrefilledTime(time);
     setEditorOpen(true);
   };
 
@@ -255,14 +178,28 @@ export function Calendar() {
     setEditorOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (event: CalendarEvent) => {
+    if (event.series_id) {
+      setDeleting(event);
+      return;
+    }
     try {
-      await deleteCalendarEvent(id);
-      removeCalendarEvent(id);
-    } catch {
-      // swallow — UI doesn't surface individual errors for delete yet
+      await deleteWithUndo(event);
+    } catch (error) {
+      toast.error("Could not delete the event", { description: String(error) });
     }
   };
+
+  const retime = (event: CalendarEvent, times: { start: string; end: string }) => {
+    // `expandEvents` hands out occurrences; the store holds the series.
+    if (event.series_id) setMoving({ event, times });
+    else void retimeWithUndo(event, times);
+  };
+
+  const createAt = (start: Date, end: Date | null) =>
+    openCreateForDate(formatDateInputValue(start), formatTimeInputValue(start), end && formatTimeInputValue(end));
+
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(focusedDate, { weekStartsOn: 1 }), i));
 
   return (
     <div className="calendar-view">
@@ -281,34 +218,33 @@ export function Calendar() {
           {calendarView === "month" && (
             <CalendarMonthGrid
               date={focusedDate}
-              events={calendarEvents}
+              events={events}
               onSelectDay={(d) => setCalendarDate(formatDateInputValue(d))}
               onEditEvent={handleEdit}
               onCreateForDay={(d) => openCreateForDate(formatDateInputValue(d))}
+              onMoveToDay={(event, days) => retime(event, movedTimes(event, days, 0))}
             />
           )}
-          {calendarView === "week" && (
-            <CalendarWeekGrid
-              date={focusedDate}
-              events={calendarEvents}
-              onEditEvent={handleEdit}
-              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
-            />
-          )}
-          {calendarView === "day" && (
-            <CalendarDayGrid
-              date={focusedDate}
-              events={calendarEvents}
-              onEditEvent={handleEdit}
-              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
-            />
+          {calendarView === "month" ? null : (
+            <div className={calendarView === "week" ? "calendar-week-grid-wrap" : "calendar-day-grid-wrap"}>
+              <CalendarTimeHeader days={calendarView === "week" ? weekDays : [focusedDate]} events={events} onEditEvent={handleEdit} />
+              <CalendarTimeGrid
+                days={calendarView === "week" ? weekDays : [focusedDate]}
+                events={events}
+                focusKey={`${calendarView}:${calendarDate}`}
+                onEditEvent={handleEdit}
+                onCreateAt={createAt}
+                onRetime={retime}
+                onDeleteEvent={(event) => void handleDelete(event)}
+              />
+            </div>
           )}
         </div>
         <CalendarEventList
           date={calendarDate}
-          events={eventsForDay(calendarEvents, focusedDate)}
+          events={eventsForDay(events, focusedDate)}
           onEditEvent={handleEdit}
-          onDeleteEvent={(id) => void handleDelete(id)}
+          onDeleteEvent={(event) => void handleDelete(event)}
           onNewEvent={openCreateForToday}
         />
       </div>
@@ -316,7 +252,31 @@ export function Calendar() {
         <EventEditorModal
           event={editingEvent}
           prefilledDate={prefilledDate}
+          prefilledTime={prefilledTime}
+          prefilledEndTime={prefilledEnd}
           onClose={() => setEditorOpen(false)}
+        />
+      )}
+      {deleting && (
+        <SeriesScopeDialog
+          action="delete"
+          onCancel={() => setDeleting(null)}
+          onChoose={(scope) => {
+            setDeleting(null);
+            void deleteOccurrence(deleting, scope).catch((error) =>
+              toast.error("Could not delete the event", { description: String(error) })
+            );
+          }}
+        />
+      )}
+      {moving && (
+        <SeriesScopeDialog
+          action="edit"
+          onCancel={() => setMoving(null)}
+          onChoose={(scope) => {
+            setMoving(null);
+            void retimeSeries(moving.event, moving.times, scope);
+          }}
         />
       )}
       {calendarImportExportOpen && (
@@ -378,7 +338,32 @@ function CalendarToolbar({
 
   return (
     <div className="calendar-toolbar">
-      <h1 className="calendar-toolbar-title">{title}</h1>
+      <h1 className="calendar-toolbar-title">
+        <Popover
+          placement="bottom-start"
+          aria-label="Go to date"
+          trigger={
+            <button type="button" className="calendar-title-button" title="Go to date">
+              {title}
+            </button>
+          }
+        >
+          {(close) => (
+            <form
+              className="calendar-jump"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const picked = String(new FormData(e.currentTarget).get("date") ?? "");
+                if (picked) onDateChange(picked);
+                close();
+              }}
+            >
+              <Input type="date" name="date" size="sm" aria-label="Date" defaultValue={date} required />
+              <Button type="submit" size="sm">Go</Button>
+            </form>
+          )}
+        </Popover>
+      </h1>
       <div className="calendar-toolbar-nav">
         <IconButton label="Previous" size="sm" variant="secondary" icon={<ChevronLeft size={16} />} onClick={() => step(-1)} />
         <Button variant="secondary" size="sm" onClick={goToday}>Today</Button>
@@ -403,7 +388,6 @@ function CalendarToolbar({
           New event
         </Button>
       </div>
-      <input type="hidden" value={date} readOnly />
     </div>
   );
 }
@@ -414,13 +398,17 @@ function CalendarMonthGrid({
   onSelectDay,
   onEditEvent,
   onCreateForDay,
+  onMoveToDay,
 }: {
   date: Date;
   events: CalendarEvent[];
   onSelectDay: (d: Date) => void;
   onEditEvent: (e: CalendarEvent) => void;
   onCreateForDay: (d: Date) => void;
+  onMoveToDay: (event: CalendarEvent, days: number) => void;
 }) {
+  const [dragged, setDragged] = useState<CalendarEvent | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const monthStart = startOfMonth(date);
   const monthEnd = endOfMonth(date);
   const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
@@ -459,7 +447,19 @@ function CalendarMonthGrid({
           return (
             <div
               key={key}
-              className={`calendar-month-cell${isOtherMonth ? " calendar-month-cell-other" : ""}${isToday ? " calendar-month-cell-today" : ""}`}
+              className={`calendar-month-cell${isOtherMonth ? " calendar-month-cell-other" : ""}${isToday ? " calendar-month-cell-today" : ""}${over === key ? " is-drop-target" : ""}`}
+              onDragOver={(e) => {
+                if (!dragged) return;
+                e.preventDefault();
+                setOver(key);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                if (!dragged || dragged.all_day) return;
+                const moved = differenceInCalendarDays(day, parseEventStart(dragged));
+                if (moved !== 0) onMoveToDay(dragged, moved);
+              }}
               onClick={() => onSelectDay(day)}
               onDoubleClick={() => onCreateForDay(day)}
             >
@@ -470,13 +470,23 @@ function CalendarMonthGrid({
                     key={ev.id}
                     className="calendar-event-pill"
                     style={{ "--event-color": ev.color } as React.CSSProperties}
+                    draggable={!ev.all_day}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", ev.title);
+                      setDragged(ev);
+                    }}
+                    onDragEnd={() => {
+                      setDragged(null);
+                      setOver(null);
+                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       onEditEvent(ev);
                     }}
                     title={ev.title}
                   >
-                    {ev.title}
+                    <RepeatMark event={ev} />
+                  {ev.title}
                   </button>
                 ))}
                 {dayEvents.length > MAX_DOTS_PER_CELL && (
@@ -505,306 +515,43 @@ function CalendarMonthGrid({
   );
 }
 
-function CalendarWeekGrid({
-  date,
+function CalendarTimeHeader({
+  days,
   events,
   onEditEvent,
-  onCreateAt,
 }: {
-  date: Date;
+  days: Date[];
   events: CalendarEvent[];
   onEditEvent: (e: CalendarEvent) => void;
-  onCreateAt: (d: Date) => void;
 }) {
-  const weekStart = startOfWeek(date, { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(date, { weekStartsOn: 1 });
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const today = new Date();
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const allDayByDay = useMemo(() => {
-    const map: Record<string, CalendarEvent[]> = {};
-    for (const day of days) {
-      const key = format(day, "yyyy-MM-dd");
-      map[key] = eventsForDay(events, day).filter((ev) => ev.all_day);
-    }
-    return map;
-  }, [events, days]);
-
-  const timedByDay = useMemo(() => {
-    const map: Record<string, CalendarEvent[]> = {};
-    for (const day of days) {
-      const key = format(day, "yyyy-MM-dd");
-      map[key] = eventsForDay(events, day).filter((ev) => !ev.all_day);
-    }
-    return map;
-  }, [events, days]);
-
-  const layoutsByDay = useMemo(() => {
-    const map: Record<string, TimedEventLayout[]> = {};
-    for (const day of days) {
-      const key = format(day, "yyyy-MM-dd");
-      map[key] = computeTimedEventLayouts(timedByDay[key] ?? [], HOUR_HEIGHT_PX);
-    }
-    return map;
-  }, [days, timedByDay]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      let earliestHour = 8;
-      for (const day of days) {
-        const key = format(day, "yyyy-MM-dd");
-        for (const ev of timedByDay[key] ?? []) {
-          const h = parseEventStart(ev).getHours();
-          if (h < earliestHour) earliestHour = h;
-        }
-      }
-      const target = Math.max(0, earliestHour - 1) * HOUR_HEIGHT_PX;
-      scrollRef.current.scrollTop = target;
-    }
-  }, [date]);
-
-  const nowMinutes = today.getHours() * 60 + today.getMinutes();
-  const nowTopPx = nowMinutes * (HOUR_HEIGHT_PX / 60);
-
+  const week = days.length > 1;
   return (
-    <div className="calendar-week-grid-wrap">
-      <div className="calendar-week-header">
-        {days.map((d) => {
-          const key = format(d, "yyyy-MM-dd");
-          const allDayEvents = allDayByDay[key] ?? [];
-          return (
-            <div key={key} className="calendar-week-header-cell">
-              <div className={`calendar-week-header-label${isSameDay(d, today) ? " today" : ""}`}>
-                {format(d, "EEE d")}
-              </div>
-              <div className="calendar-week-allday-strip">
-                {allDayEvents.map((ev) => (
-                  <button
-                    key={ev.id}
-                    className="calendar-event-pill"
-                    style={{ "--event-color": ev.color } as React.CSSProperties}
-                    onClick={() => onEditEvent(ev)}
-                    title={ev.title}
-                  >
-                    {ev.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="calendar-week-scroll" ref={scrollRef}>
-        <div
-          className="calendar-week-grid"
-          style={{
-            gridTemplateColumns: `60px repeat(7, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${HOURS_IN_DAY}, ${HOUR_HEIGHT_PX}px)`,
-          }}
-        >
-          {Array.from({ length: HOURS_IN_DAY }, (_, hour) => (
-            <React.Fragment key={`h-${hour}`}>
-              <div className="calendar-time-gutter" style={{ gridRow: hour + 1, gridColumn: 1 }}>
-                {hour === 0 ? "12 AM" : hour < 12 ? `${hour} AM` : hour === 12 ? "12 PM" : `${hour - 12} PM`}
-              </div>
-              {days.map((d, colIdx) => {
-                const key = format(d, "yyyy-MM-dd");
-                return (
-                  <div
-                    key={`${key}-${hour}`}
-                    className="calendar-week-cell"
-                    style={{ gridRow: hour + 1, gridColumn: colIdx + 2 }}
-                    onDoubleClick={() => {
-                      const target = new Date(d);
-                      target.setHours(hour, 0, 0, 0);
-                      onCreateAt(target);
-                    }}
-                  />
-                );
-              })}
-            </React.Fragment>
-          ))}
-
-          {days.map((d, colIdx) => {
-            const key = format(d, "yyyy-MM-dd");
-            const layouts = layoutsByDay[key] ?? [];
-            const isToday = isSameDay(d, today);
-            return (
-              <div
-                key={`day-layer-${key}`}
-                className="calendar-day-events-column"
-                style={{
-                  gridRow: `1 / span ${HOURS_IN_DAY}`,
-                  gridColumn: colIdx + 2,
-                }}
-              >
-                {isToday && (
-                  <div className="calendar-now-indicator" style={{ top: nowTopPx }} title="Current time">
-                    <span className="calendar-now-dot" />
-                  </div>
-                )}
-                {layouts.map((layout) => {
-                  const ev = layout.event;
-                  const timeDisplay = layout.isCompact
-                    ? format(parseEventStart(ev), "HH:mm")
-                    : eventTimeRange(ev);
-                  return (
-                    <button
-                      key={ev.id}
-                      className={`calendar-event-block${layout.isCompact ? " compact" : ""}`}
-                      style={{
-                        top: layout.top,
-                        height: layout.height,
-                        left: `calc(${layout.leftPercent}% + 2px)`,
-                        width: `calc(${layout.widthPercent}% - 4px)`,
-                        ["--event-color" as string]: ev.color,
-                        pointerEvents: "auto",
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditEvent(ev);
-                      }}
-                      title={`${ev.title} (${eventTimeRange(ev)})`}
-                    >
-                      <span className="calendar-event-block-title">{ev.title}</span>
-                      <span className="calendar-event-block-time">{timeDisplay}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CalendarDayGrid({
-  date,
-  events,
-  onEditEvent,
-  onCreateAt,
-}: {
-  date: Date;
-  events: CalendarEvent[];
-  onEditEvent: (e: CalendarEvent) => void;
-  onCreateAt: (d: Date) => void;
-}) {
-  const allDayEvents = eventsForDay(events, date).filter((ev) => ev.all_day);
-  const timedEvents = eventsForDay(events, date).filter((ev) => !ev.all_day);
-  const today = new Date();
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const layouts = useMemo(() => {
-    return computeTimedEventLayouts(timedEvents, HOUR_HEIGHT_PX);
-  }, [timedEvents]);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      let earliestHour = 8;
-      for (const ev of timedEvents) {
-        const h = parseEventStart(ev).getHours();
-        if (h < earliestHour) earliestHour = h;
-      }
-      const target = Math.max(0, earliestHour - 1) * HOUR_HEIGHT_PX;
-      scrollRef.current.scrollTop = target;
-    }
-  }, [date]);
-
-  const isToday = isSameDay(date, today);
-  const nowMinutes = today.getHours() * 60 + today.getMinutes();
-  const nowTopPx = nowMinutes * (HOUR_HEIGHT_PX / 60);
-
-  return (
-    <div className="calendar-day-grid-wrap">
-      <div className="calendar-day-header">
-        <div className={`calendar-day-header-label${isToday ? " today" : ""}`}>
-          {format(date, "EEEE, MMMM d, yyyy")}
-        </div>
-        <div className="calendar-week-allday-strip">
-          {allDayEvents.map((ev) => (
-            <button
-              key={ev.id}
-              className="calendar-event-pill"
-              style={{ "--event-color": ev.color } as React.CSSProperties}
-              onClick={() => onEditEvent(ev)}
-              title={ev.title}
-            >
-              {ev.title}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="calendar-week-scroll" ref={scrollRef}>
-        <div
-          className="calendar-day-grid"
-          style={{
-            gridTemplateColumns: `60px 1fr`,
-            gridTemplateRows: `repeat(${HOURS_IN_DAY}, ${HOUR_HEIGHT_PX}px)`,
-          }}
-        >
-          {Array.from({ length: HOURS_IN_DAY }, (_, hour) => (
-            <React.Fragment key={`dh-${hour}`}>
-              <div className="calendar-time-gutter" style={{ gridRow: hour + 1, gridColumn: 1 }}>
-                {hour === 0 ? "12 AM" : hour < 12 ? `${hour} AM` : hour === 12 ? "12 PM" : `${hour - 12} PM`}
-              </div>
-              <div
-                className="calendar-week-cell"
-                style={{ gridRow: hour + 1, gridColumn: 2 }}
-                onDoubleClick={() => {
-                  const target = new Date(date);
-                  target.setHours(hour, 0, 0, 0);
-                  onCreateAt(target);
-                }}
-              />
-            </React.Fragment>
-          ))}
-
-          <div
-            className="calendar-day-events-column"
-            style={{
-              gridRow: `1 / span ${HOURS_IN_DAY}`,
-              gridColumn: 2,
-            }}
-          >
-            {isToday && (
-              <div className="calendar-now-indicator" style={{ top: nowTopPx }} title="Current time">
-                <span className="calendar-now-dot" />
-              </div>
-            )}
-            {layouts.map((layout) => {
-              const ev = layout.event;
-              const timeDisplay = layout.isCompact
-                ? format(parseEventStart(ev), "HH:mm")
-                : eventTimeRange(ev);
-              return (
+    <div className={week ? "calendar-week-header" : "calendar-day-header"}>
+      {days.map((d) => (
+        <div key={formatDateInputValue(d)} className={week ? "calendar-week-header-cell" : undefined}>
+          <div className={`calendar-${week ? "week" : "day"}-header-label${isSameDay(d, today) ? " today" : ""}`}>
+            {format(d, week ? "EEE d" : "EEEE, MMMM d, yyyy")}
+          </div>
+          <div className="calendar-week-allday-strip">
+            {eventsForDay(events, d)
+              .filter((ev) => ev.all_day)
+              .map((ev) => (
                 <button
                   key={ev.id}
-                  className={`calendar-event-block${layout.isCompact ? " compact" : ""}`}
-                  style={{
-                    top: layout.top,
-                    height: layout.height,
-                    left: `calc(${layout.leftPercent}% + 2px)`,
-                    width: `calc(${layout.widthPercent}% - 4px)`,
-                    ["--event-color" as string]: ev.color,
-                    pointerEvents: "auto",
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEditEvent(ev);
-                  }}
-                  title={`${ev.title} (${eventTimeRange(ev)})`}
+                  type="button"
+                  className="calendar-event-pill"
+                  style={{ "--event-color": ev.color } as React.CSSProperties}
+                  onClick={() => onEditEvent(ev)}
+                  title={ev.title}
                 >
-                  <span className="calendar-event-block-title">{ev.title}</span>
-                  <span className="calendar-event-block-time">{timeDisplay}</span>
+                  <RepeatMark event={ev} />
+                  {ev.title}
                 </button>
-              );
-            })}
+              ))}
           </div>
         </div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -819,7 +566,7 @@ function CalendarEventList({
   date: string;
   events: CalendarEvent[];
   onEditEvent: (e: CalendarEvent) => void;
-  onDeleteEvent: (id: string) => void;
+  onDeleteEvent: (e: CalendarEvent) => void;
   onNewEvent: () => void;
 }) {
   const headingDate = useMemo(() => {
@@ -829,10 +576,6 @@ function CalendarEventList({
       return date;
     }
   }, [date]);
-
-  const handleDeleteClick = (id: string) => {
-    if (window.confirm("Delete this event?")) onDeleteEvent(id);
-  };
 
   return (
     <div className="calendar-event-list">
@@ -854,7 +597,10 @@ function CalendarEventList({
             >
               <span className="calendar-event-row-color-stripe" style={{ background: ev.color }} />
               <div className="calendar-event-row-body">
-                <div className="calendar-event-row-title">{ev.title}</div>
+                <div className="calendar-event-row-title">
+                  <RepeatMark event={ev} />
+                  {ev.title}
+                </div>
                 <div className="calendar-event-row-time">{eventTimeRange(ev)}</div>
                 {ev.location && (
                   <div className="calendar-event-row-meta">
@@ -887,7 +633,7 @@ function CalendarEventList({
                   className="btn btn-icon btn-icon-danger"
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleDeleteClick(ev.id);
+                    onDeleteEvent(ev);
                   }}
                   title="Delete event"
                 >
@@ -912,7 +658,6 @@ export {
   formatDateInputValue,
   formatTimeInputValue,
   eventsOverlapRange,
-  computeTimedEventLayouts,
   HOUR_HEIGHT_PX,
   CALENDAR_COLORS,
   DEFAULT_CALENDAR_COLOR,

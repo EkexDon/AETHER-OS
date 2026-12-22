@@ -1,4 +1,4 @@
-# Note Tasks (vault tasks)
+# To-dos (vault tasks)
 
 Every `- [ ]` / `- [x]` checkbox in every Markdown note becomes a task in one
 aggregated view. Each task links back to its note and line, and every edit —
@@ -13,11 +13,11 @@ its cards outside the vault. Note tasks can be promoted to board cards.
 
 Tasks naturally live where the thinking happens: in meeting notes, daily
 notes and project pages. Scattered checkboxes are easy to write and easy to
-lose; Note Tasks makes them one list without moving them out of the notes.
+lose; To-dos makes them one list without moving them out of the notes.
 
 ## How to use
 
-Open **Note Tasks** from the rail (Life group) or with **⌘⌥C**.
+Open **To-dos** under Calendar or with **⌘⌥C**.
 
 | Action | How |
 | --- | --- |

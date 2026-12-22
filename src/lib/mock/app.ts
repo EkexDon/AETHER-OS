@@ -17,6 +17,7 @@ export function mockQuitConfirmations(): number {
 }
 
 export const appHandlers: MockHandlerMap = {
+  cmd_set_unsaved_files: () => undefined,
   cmd_quit_confirmed: () => {
     quitConfirmations += 1;
     console.info("[mock] quit confirmed — the desktop app would exit now");

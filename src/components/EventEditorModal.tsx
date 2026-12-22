@@ -1,13 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Calendar, MapPin, Tag as TagIcon, User, Trash2 } from "lucide-react";
-import { Button, Modal } from "../ui";
+import { Button, Input, Modal, Select } from "../ui";
 import { format } from "date-fns";
 import { useAetherStore } from "../lib/store";
 import {
   createCalendarEvent,
   updateCalendarEvent,
-  deleteCalendarEvent,
+  getCalendarEvent,
 } from "../lib/ipc";
+import { deleteWithUndo } from "../lib/calendar/actions";
+import { applySeriesPlan, deleteOccurrence } from "../lib/calendar/applySeries";
+import {
+  WEEKDAY_NAMES,
+  describeRecurrence,
+  draftFromRule,
+  expandOccurrences,
+  ruleFromDraft,
+  shiftDue,
+  parseDay,
+  weekdayOf,
+  type RepeatDraft,
+  type RepeatPreset,
+} from "../lib/calendar/recurrence";
+import {
+  firstOccurrenceDate,
+  planEdit,
+  startDay,
+  type SeriesScope,
+} from "../lib/calendar/series";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarEventPatch } from "../types";
 
@@ -82,26 +102,229 @@ function ChipInput({ label, values, placeholder, icon, onChange }: ChipInputProp
   );
 }
 
+const REPEAT_OPTIONS: { value: RepeatPreset; label: string }[] = [
+  { value: "none", label: "Does not repeat" },
+  { value: "daily", label: "Daily" },
+  { value: "weekdays", label: "Weekdays" },
+  { value: "weekly", label: "Weekly" },
+  { value: "biweekly", label: "Every 2 weeks" },
+  { value: "monthly", label: "Monthly" },
+  { value: "yearly", label: "Yearly" },
+  { value: "custom", label: "Custom…" },
+];
+
+/** Asks which occurrences of a series an edit or deletion applies to. */
+export function SeriesScopeDialog({
+  action,
+  allowThis = true,
+  onChoose,
+  onCancel,
+}: {
+  action: "edit" | "delete";
+  allowThis?: boolean;
+  onChoose: (scope: SeriesScope) => void;
+  onCancel: () => void;
+}) {
+  const choices: [SeriesScope, string][] = [
+    ["this", "This event"],
+    ["following", "This and following"],
+    ["all", "All events"],
+  ];
+  return (
+    <Modal
+      open
+      onClose={onCancel}
+      size="sm"
+      title={action === "edit" ? "Edit repeating event" : "Delete repeating event"}
+      description={allowThis ? undefined : "The repeat rule changed, so it cannot apply to a single event."}
+      footer={
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      }
+    >
+      <div className="series-scope">
+        {choices
+          .filter(([scope]) => allowThis || scope !== "this")
+          .map(([scope, label]) => (
+            <Button
+              key={scope}
+              fullWidth
+              variant={action === "delete" ? "danger" : "secondary"}
+              onClick={() => onChoose(scope)}
+            >
+              {label}
+            </Button>
+          ))}
+      </div>
+    </Modal>
+  );
+}
+
+function RepeatFields({
+  draft,
+  start,
+  onChange,
+}: {
+  draft: RepeatDraft;
+  start: string;
+  onChange: (next: RepeatDraft) => void;
+}) {
+  const set = (patch: Partial<RepeatDraft>) => onChange({ ...draft, ...patch });
+  const custom = draft.preset === "custom";
+  const showWeekdays =
+    draft.preset === "weekly" || draft.preset === "biweekly" || (custom && draft.freq === "weekly");
+  const selected = draft.weekdays.length ? draft.weekdays : [weekdayOf(start)];
+  const { rule, error } = ruleFromDraft(draft, start);
+
+  return (
+    <div className="event-editor-field">
+      <label className="event-editor-field-label" htmlFor="event-repeats">
+        Repeats
+      </label>
+      <Select
+        id="event-repeats"
+        value={draft.preset}
+        options={REPEAT_OPTIONS}
+        onChange={(e) => set({ preset: e.target.value as RepeatPreset })}
+      />
+      {custom && (
+        <div className="event-editor-field-row">
+          <span className="event-editor-inline-label">Every</span>
+          <Input
+            type="number"
+            min={1}
+            max={1000}
+            aria-label="Repeat interval"
+            className="event-editor-number"
+            value={draft.interval}
+            onChange={(e) => set({ interval: e.target.value })}
+          />
+          <Select
+            aria-label="Repeat unit"
+            value={draft.freq}
+            options={[
+              { value: "daily", label: "days" },
+              { value: "weekly", label: "weeks" },
+              { value: "monthly", label: "months" },
+              { value: "yearly", label: "years" },
+            ]}
+            onChange={(e) => set({ freq: e.target.value as RepeatDraft["freq"] })}
+          />
+        </div>
+      )}
+      {showWeekdays && (
+        <div className="event-editor-weekdays" role="group" aria-label="Repeat on">
+          {WEEKDAY_NAMES.map((name, day) => (
+            <button
+              key={name}
+              type="button"
+              className="event-editor-weekday"
+              aria-pressed={selected.includes(day)}
+              onClick={() =>
+                set({
+                  weekdays: selected.includes(day) ? selected.filter((d) => d !== day) : [...selected, day],
+                })
+              }
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {draft.preset !== "none" && (
+        <div className="event-editor-field-row">
+          <span className="event-editor-inline-label">Ends</span>
+          <Select
+            aria-label="Repeat ends"
+            value={draft.end}
+            options={[
+              { value: "never", label: "Never" },
+              { value: "on", label: "On date" },
+              { value: "after", label: "After" },
+            ]}
+            onChange={(e) => set({ end: e.target.value as RepeatDraft["end"] })}
+          />
+          {draft.end === "on" && (
+            <Input
+              type="date"
+              aria-label="Repeat end date"
+              value={draft.until}
+              onChange={(e) => set({ until: e.target.value })}
+            />
+          )}
+          {draft.end === "after" && (
+            <>
+              <Input
+                type="number"
+                min={1}
+                aria-label="Number of occurrences"
+                className="event-editor-number"
+                value={draft.count}
+                onChange={(e) => set({ count: e.target.value })}
+              />
+              <span className="event-editor-inline-label">times</span>
+            </>
+          )}
+        </div>
+      )}
+      {rule && <span className="event-editor-duration">{describeRecurrence(rule, start)}</span>}
+      {error && (
+        <span className="event-editor-repeat-error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function EventEditorModal({
   event,
   prefilledDate,
+  prefilledTime = null,
+  prefilledEndTime = null,
   onClose,
 }: {
   event: CalendarEvent | null;
   prefilledDate: string | null;
+  /** `HH:MM` a new event starts at; without it, the current hour. */
+  prefilledTime?: string | null;
+  /** `HH:MM` it ends at; without it, an hour after the start. */
+  prefilledEndTime?: string | null;
   onClose: () => void;
 }) {
-  const { upsertCalendarEvent, removeCalendarEvent } = useAetherStore();
+  const { upsertCalendarEvent } = useAetherStore();
 
   const initial = useMemo(() => {
     if (event) {
-      const startDate = event.all_day ? event.start.slice(0, 10) : event.start.slice(0, 10);
-      const startTime = event.all_day ? "00:00" : event.start.slice(11, 16);
-      const endDate = event.all_day ? event.end.slice(0, 10) : event.end.slice(0, 10);
-      const endTime = event.all_day ? "00:00" : event.end.slice(11, 16);
-      const dueDate = event.due ? event.due.slice(0, 10) : "";
-      const dueTime = event.due && !event.due.includes("T00:00:00") ? event.due.slice(11, 16) : "00:00";
-      const dueAllDay = !!event.due && event.due.length === 10;
+      // A stored series (not an occurrence) stands for the clicked date if
+      // that is one of its occurrences, else for its first one.
+      let shown = event;
+      let occurrence: string | null = event.series_id ? (event.occurrence_date ?? null) : null;
+      if (!event.series_id && event.recurrence) {
+        const onDate = (date: string) =>
+          expandOccurrences(event, date, date).find((o) => o.date === date);
+        const found =
+          (prefilledDate ? onDate(prefilledDate) : undefined) ?? onDate(firstOccurrenceDate(event));
+        if (found) {
+          occurrence = found.date;
+          const days = parseDay(found.date) - parseDay(startDay(event));
+          shown = { ...event, start: found.start, end: found.end, due: shiftDue(event.due, days) };
+        }
+      }
+      const pad = (n: number) => String(n).padStart(2, "0");
+      // Stored times may be UTC or carry another offset; show local time.
+      const split = (value: string): [string, string] => {
+        if (value.length === 10) return [value, "00:00"];
+        const d = new Date(value);
+        return [
+          `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+          `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+        ];
+      };
+      const [startDate, startTime] = split(shown.start);
+      const [endDate, endTime] = split(shown.end);
+      const [dueDate, dueTime] = shown.due ? split(shown.due) : ["", "00:00"];
       return {
         title: event.title,
         description: event.description,
@@ -112,27 +335,30 @@ export function EventEditorModal({
         endTime,
         dueDate,
         dueTime,
-        dueAllDay,
+        dueAllDay: !!shown.due && shown.due.length === 10,
         color: event.color || DEFAULT_CALENDAR_COLOR,
         tags: [...event.tags],
         attendees: [...event.attendees],
         location: event.location ?? "",
         source_note_path: event.source_note_path,
+        repeat: draftFromRule(event.recurrence, startDate),
+        occurrence,
       };
     }
-    const fallbackDate = prefilledDate ?? new Date().toISOString().slice(0, 10);
     const now = new Date();
-    const startHour = now.getHours();
-    const endHour = (startHour + 1) % 24;
-    const pad = (n: number) => String(n).padStart(2, "0");
+    const fallbackDate = prefilledDate ?? format(now, "yyyy-MM-dd");
+    const start = new Date(`${fallbackDate}T${prefilledTime ?? format(now, "HH:00")}:00`);
+    const end = prefilledEndTime
+      ? new Date(`${fallbackDate}T${prefilledEndTime}:00`)
+      : new Date(start.getTime() + 60 * 60_000);
     return {
       title: "",
       description: "",
       all_day: false,
       startDate: fallbackDate,
-      startTime: `${pad(startHour)}:00`,
-      endDate: fallbackDate,
-      endTime: `${pad(endHour)}:00`,
+      startTime: format(start, "HH:mm"),
+      endDate: format(end, "yyyy-MM-dd"),
+      endTime: format(end, "HH:mm"),
       dueDate: "",
       dueTime: "00:00",
       dueAllDay: false,
@@ -141,8 +367,11 @@ export function EventEditorModal({
       attendees: [],
       location: "",
       source_note_path: null,
+      repeat: draftFromRule(null, fallbackDate),
+      occurrence: null as string | null,
     };
-  }, [event, prefilledDate]);
+  }, [event, prefilledDate, prefilledTime, prefilledEndTime]);
+  const seriesId = event && initial.occurrence ? (event.series_id ?? event.id) : null;
 
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(initial.description);
@@ -158,7 +387,8 @@ export function EventEditorModal({
   const [tags, setTags] = useState<string[]>(initial.tags);
   const [attendees, setAttendees] = useState<string[]>(initial.attendees);
   const [location, setLocation] = useState(initial.location);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatDraft>(initial.repeat);
+  const [askScope, setAskScope] = useState<"edit" | "delete" | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -167,12 +397,6 @@ export function EventEditorModal({
   useEffect(() => {
     setTimeout(() => titleRef.current?.focus(), 50);
   }, []);
-
-  useEffect(() => {
-    if (!confirmingDelete) return;
-    const t = setTimeout(() => setConfirmingDelete(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmingDelete]);
 
   const parseYmdHm = (date: string, time: string): Date | null => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -198,91 +422,54 @@ export function EventEditorModal({
     return `${h}h ${m}m`;
   }, [allDay, startDate, startTime, endDate, endTime]);
 
+  const repeated = ruleFromDraft(repeat, startDate);
+  const ruleChanged =
+    JSON.stringify(repeated.rule) !== JSON.stringify(ruleFromDraft(initial.repeat, initial.startDate).rule);
+
   const isValid = useMemo(() => {
-    if (!title.trim()) return false;
+    if (!title.trim() || repeated.error) return false;
     if (allDay) {
       return startDate && endDate && startDate <= endDate;
     }
     const s = parseYmdHm(startDate, startTime);
     const e = parseYmdHm(endDate, endTime);
     return !!s && !!e && e >= s;
-  }, [title, allDay, startDate, startTime, endDate, endTime]);
+  }, [title, allDay, startDate, startTime, endDate, endTime, repeated.error]);
 
-  const handleSave = async () => {
-    if (!isValid || saving) return;
+  /** The form as a create input, or null while a date is incomplete. */
+  const buildInput = () => {
+    const startDt = allDay ? null : parseYmdHm(startDate, startTime);
+    const endDt = allDay ? null : parseYmdHm(endDate, endTime);
+    if (!allDay && (!startDt || !endDt)) return null;
+    let due: string | null = null;
+    if (dueDate) {
+      if (dueAllDay) due = dueDate;
+      else {
+        const dt = parseYmdHm(dueDate, dueTime);
+        if (dt) due = dt.toISOString();
+      }
+    }
+    return {
+      title: title.trim(),
+      description,
+      all_day: allDay,
+      start: startDt ? startDt.toISOString() : startDate,
+      end: endDt ? endDt.toISOString() : endDate,
+      due,
+      color,
+      tags,
+      attendees,
+      location: location.trim() || null,
+      source_note_path: event?.source_note_path ?? null,
+      recurrence: ruleChanged || !event ? repeated.rule : (event.recurrence ?? null),
+    };
+  };
+
+  const run = async (work: () => Promise<void>) => {
     setSaving(true);
     setError(null);
     try {
-      const tagList = tags;
-      const attendeeList = attendees;
-      const locTrim = location.trim();
-
-      if (allDay) {
-        const start = startDate;
-        const end = endDate;
-        let due: string | null = null;
-        if (dueDate) {
-          if (dueAllDay) due = dueDate;
-          else {
-            const dt = parseYmdHm(dueDate, dueTime);
-            if (dt) due = dt.toISOString();
-          }
-        }
-        const input = {
-          title: title.trim(),
-          description,
-          all_day: true,
-          start,
-          end,
-          due,
-          color,
-          tags: tagList,
-          attendees: attendeeList,
-          location: locTrim || null,
-          source_note_path: event?.source_note_path ?? null,
-        };
-        if (event) {
-          const patch: CalendarEventPatch = { ...input };
-          const result = await updateCalendarEvent(event.id, patch);
-          upsertCalendarEvent(result);
-        } else {
-          const result = await createCalendarEvent(input);
-          upsertCalendarEvent(result);
-        }
-      } else {
-        const startDt = parseYmdHm(startDate, startTime);
-        const endDt = parseYmdHm(endDate, endTime);
-        if (!startDt || !endDt) return;
-        let due: string | null = null;
-        if (dueDate) {
-          if (dueAllDay) due = dueDate;
-          else {
-            const dt = parseYmdHm(dueDate, dueTime);
-            if (dt) due = dt.toISOString();
-          }
-        }
-        const input = {
-          title: title.trim(),
-          description,
-          all_day: false,
-          start: startDt.toISOString(),
-          end: endDt.toISOString(),
-          due,
-          color,
-          tags: tagList,
-          attendees: attendeeList,
-          location: locTrim || null,
-          source_note_path: event?.source_note_path ?? null,
-        };
-        if (event) {
-          const patch: CalendarEventPatch = { ...input };
-          const result = await updateCalendarEvent(event.id, patch);
-          upsertCalendarEvent(result);
-        } else {
-          const result = await createCalendarEvent(input);
-          upsertCalendarEvent(result);
-        }
-      }
+      await work();
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -291,23 +478,47 @@ export function EventEditorModal({
     }
   };
 
-  const handleDelete = async () => {
-    if (!event) return;
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
+  const handleSave = async () => {
+    if (!isValid || saving) return;
+    if (seriesId) {
+      setAskScope("edit");
       return;
     }
-    setSaving(true);
-    setError(null);
-    try {
-      await deleteCalendarEvent(event.id);
-      removeCalendarEvent(event.id);
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
+    const input = buildInput();
+    if (!input) return;
+    await run(async () => {
+      if (event) {
+        const { source_note_path: _kept, ...patch } = input;
+        upsertCalendarEvent(await updateCalendarEvent(event.id, patch satisfies CalendarEventPatch));
+      } else {
+        upsertCalendarEvent(await createCalendarEvent(input));
+      }
+    });
+  };
+
+  const handleScope = async (scope: SeriesScope) => {
+    const action = askScope;
+    const date = initial.occurrence;
+    setAskScope(null);
+    if (!event || !seriesId || !date) return;
+    await run(async () => {
+      if (action === "delete") {
+        await deleteOccurrence({ ...event, series_id: seriesId, occurrence_date: date }, scope);
+        return;
+      }
+      const input = buildInput();
+      if (!input) return;
+      await applySeriesPlan(planEdit(await getCalendarEvent(seriesId), date, scope, input));
+    });
+  };
+
+  const handleDelete = async () => {
+    if (!event) return;
+    if (seriesId) {
+      setAskScope("delete");
+      return;
     }
+    await run(() => deleteWithUndo(event));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -321,6 +532,7 @@ export function EventEditorModal({
   };
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
@@ -332,11 +544,11 @@ export function EventEditorModal({
         event && (
           <button
             type="button"
-            className={`event-editor-delete${confirmingDelete ? " confirming" : ""}`}
+            className="event-editor-delete"
             onClick={() => void handleDelete()}
             disabled={saving}
           >
-            <Trash2 size={14} /> {confirmingDelete ? "Confirm delete" : "Delete"}
+            <Trash2 size={14} /> Delete
           </button>
         )
       }
@@ -413,6 +625,8 @@ export function EventEditorModal({
             </div>
             <span className="event-editor-duration">Duration: {durationText}</span>
           </div>
+
+          <RepeatFields draft={repeat} start={startDate} onChange={setRepeat} />
 
           <div className="event-editor-field">
             <span className="event-editor-field-label">Reminder deadline</span>
@@ -522,5 +736,14 @@ export function EventEditorModal({
           {error && <div className="calendar-dialog-status error">{error}</div>}
         </div>
     </Modal>
+    {askScope && (
+      <SeriesScopeDialog
+        action={askScope}
+        allowThis={askScope === "delete" || !ruleChanged}
+        onChoose={(scope) => void handleScope(scope)}
+        onCancel={() => setAskScope(null)}
+      />
+    )}
+    </>
   );
 }

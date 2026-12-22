@@ -96,12 +96,12 @@ export function DestinationField({
       {inside && (
         <div className="ui-notice ui-notice-warning export-inside-vault" role="status">
           <div>
-            This destination is inside your vault — exported files would be indexed as notes.
+            This destination is inside your notes folder — exported files would be indexed as notes.
             <Switch
               size="sm"
               checked={allowInsideVault}
               onChange={onAllowInsideVault}
-              label="Export into the vault anyway"
+              label="Export into the notes folder anyway"
               className="export-inside-switch"
             />
           </div>

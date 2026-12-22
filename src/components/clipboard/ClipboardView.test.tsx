@@ -27,8 +27,6 @@ async function renderView() {
   return { ...utils, list };
 }
 
-const selectedOption = (list: HTMLElement) => within(list).getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
-
 beforeEach(async () => {
   setMockLatency(0);
   resetMockState();

@@ -22,6 +22,7 @@ export type ViewMode =
   // @anchor:mode:search
   | "history"
   // @anchor:mode:history
+  | "focus"
   // @anchor:mode:home
   | "vaulttasks"
   // @anchor:mode:vaulttasks
@@ -33,17 +34,18 @@ export type ViewMode =
   | "sync"
   // @anchor:mode:sync
   // @anchor:mode:onboarding
+  // @anchor:mode:files
+  // @anchor:mode:templates
+  | "study"
+  // @anchor:mode:study
+  | "planner"
+  | "files"
+  | "media"
+  | "reading"
+  | "apps"
+  | "tools"
+  // @anchor:mode:planner
   ;
-
-/** Navigation groups, in rail order. */
-export type ViewGroup = "knowledge" | "build" | "life" | "system";
-
-export const VIEW_GROUPS: { id: ViewGroup; label: string }[] = [
-  { id: "knowledge", label: "Knowledge" },
-  { id: "build", label: "Build" },
-  { id: "life", label: "Life" },
-  { id: "system", label: "System" },
-];
 
 /** The view the app opens with. */
 export const DEFAULT_VIEW: ViewMode = "dashboard";

@@ -16,7 +16,6 @@ type Tab = "export" | "import";
 export function CalendarImportExportDialog({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("export");
 
-  const todayIso = new Date().toISOString().slice(0, 10);
   const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const monthAhead = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 

@@ -35,17 +35,17 @@ export interface PermissionInfo {
 const DESCRIPTIONS: Record<PluginStaticPermission, Omit<PermissionInfo, "permission">> = {
   "vault:read": {
     label: "Read your notes",
-    description: "List every note in the vault, read their content and see which note is open.",
+    description: "List every note in the notes folder, read their content and see which note is open.",
     risk: "medium",
   },
   "vault:write": {
     label: "Change your notes",
-    description: "Overwrite existing notes and create notes at any path inside the vault.",
+    description: "Overwrite existing notes and create notes at any path inside the notes folder.",
     risk: "high",
   },
   "notes:create": {
     label: "Create notes",
-    description: "Add new notes to the vault. Existing notes are never overwritten.",
+    description: "Add new notes to the notes folder. Existing notes are never overwritten.",
     risk: "low",
   },
   "ui:commands": {
@@ -59,8 +59,8 @@ const DESCRIPTIONS: Record<PluginStaticPermission, Omit<PermissionInfo, "permiss
     risk: "low",
   },
   "ui:statusbar": {
-    label: "Status bar item",
-    description: "Show a short text in the status bar.",
+    label: "Status entry",
+    description: "Show a short text in the status menu.",
     risk: "low",
   },
   "ai:query": {

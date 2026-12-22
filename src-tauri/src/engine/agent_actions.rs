@@ -34,17 +34,32 @@ pub enum AgentAction {
     SaveAetherNote { title: String, content: String },
     /// Create a new calendar event. Routed through a dedicated command
     /// (`cmd_create_calendar_event`); `execute_action` rejects it.
+    /// Only `title` and `start` are required; the frontend fills in the end.
     CreateCalendarEvent {
         title: String,
-        description: String,
-        all_day: bool,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default)]
+        all_day: Option<bool>,
         start: String,
-        end: String,
+        #[serde(default)]
+        end: Option<String>,
+        #[serde(default)]
         due: Option<String>,
+        #[serde(default)]
         color: Option<String>,
-        tags: Vec<String>,
-        attendees: Vec<String>,
+        #[serde(default)]
+        tags: Option<Vec<String>>,
+        #[serde(default)]
+        attendees: Option<Vec<String>>,
+        #[serde(default)]
         location: Option<String>,
+        /// daily | weekdays | weekly | biweekly | monthly | yearly
+        #[serde(default)]
+        repeat: Option<String>,
+        /// Last day of a repeating event (YYYY-MM-DD).
+        #[serde(default)]
+        repeat_until: Option<String>,
     },
     /// Update an existing calendar event by id. Routed through
     /// `cmd_update_calendar_event`. Not "safe" — requires approval.
@@ -113,6 +128,34 @@ pub enum AgentAction {
     /// Toggle the Markdown checkbox on a 1-based line of a vault note.
     /// Routed through `cmd_intel_toggle_vault_task`.
     ToggleVaultTask { note_path: String, line: usize },
+    /// Find notes by content (read-only; the result goes back to the model).
+    SearchNotes {
+        query: String,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
+    /// Read one note in full (read-only; the result goes back to the model).
+    ReadNote { path: String },
+    /// Open tasks from the boards and the notes (read-only). `scope` is
+    /// `overdue`, `today`, `week` or `all`.
+    ListTasks {
+        #[serde(default)]
+        scope: Option<String>,
+        #[serde(default)]
+        query: Option<String>,
+    },
+    /// Change a task on the task board. Routed through `cmd_update_task`.
+    UpdateTask {
+        task_id: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default)]
+        priority: Option<String>,
+        #[serde(default)]
+        due_date: Option<String>,
+    },
 }
 
 /// How much user involvement an action needs before it runs. Mirrors
@@ -141,12 +184,16 @@ pub fn action_risk(action: &AgentAction) -> ActionRisk {
         | AgentAction::SaveAetherNote { .. }
         | AgentAction::CreateCalendarEvent { .. }
         | AgentAction::ListCalendarEvents { .. }
-        | AgentAction::CreateTask { .. } => ActionRisk::Safe,
+        | AgentAction::CreateTask { .. }
+        | AgentAction::SearchNotes { .. }
+        | AgentAction::ReadNote { .. }
+        | AgentAction::ListTasks { .. } => ActionRisk::Safe,
         AgentAction::UpdateCalendarEvent { .. }
         | AgentAction::ImportCalendarIcs { .. }
         | AgentAction::MoveNote { .. }
         | AgentAction::GitCommit { .. }
-        | AgentAction::ToggleVaultTask { .. } => ActionRisk::Confirm,
+        | AgentAction::ToggleVaultTask { .. }
+        | AgentAction::UpdateTask { .. } => ActionRisk::Confirm,
         AgentAction::DeleteCalendarEvent { .. }
         | AgentAction::DeleteNote { .. }
         | AgentAction::RunCommand { .. } => ActionRisk::Dangerous,
@@ -174,6 +221,10 @@ pub fn action_kind(action: &AgentAction) -> &'static str {
         AgentAction::GitCommit { .. } => "git_commit",
         AgentAction::CreateTask { .. } => "create_task",
         AgentAction::ToggleVaultTask { .. } => "toggle_vault_task",
+        AgentAction::SearchNotes { .. } => "search_notes",
+        AgentAction::ReadNote { .. } => "read_note",
+        AgentAction::ListTasks { .. } => "list_tasks",
+        AgentAction::UpdateTask { .. } => "update_task",
     }
 }
 
@@ -246,6 +297,14 @@ pub fn describe_action(action: &AgentAction) -> String {
         AgentAction::ToggleVaultTask { note_path, line } => {
             format!("Toggle task on line {line} of {}", truncate(note_path, 60))
         }
+        AgentAction::SearchNotes { query, .. } => {
+            format!("Search notes for \"{}\"", truncate(query, 60))
+        }
+        AgentAction::ReadNote { path } => format!("Read note {}", truncate(path, 80)),
+        AgentAction::ListTasks { scope, .. } => {
+            format!("List tasks ({})", scope.as_deref().unwrap_or("all"))
+        }
+        AgentAction::UpdateTask { task_id, .. } => format!("Update task {task_id}"),
     }
 }
 
@@ -318,6 +377,13 @@ pub fn execute_action(reader: &VaultReader, action: &AgentAction) -> Result<Stri
         | AgentAction::CreateTask { .. }
         | AgentAction::ToggleVaultTask { .. } => Err(AetherError::InvalidInput(format!(
             "{} needs approval and must go through its cmd_intel_* command",
+            action_kind(action)
+        ))),
+        AgentAction::SearchNotes { .. }
+        | AgentAction::ReadNote { .. }
+        | AgentAction::ListTasks { .. }
+        | AgentAction::UpdateTask { .. } => Err(AetherError::InvalidInput(format!(
+            "{} is executed by the agent panel, not by the vault",
             action_kind(action)
         ))),
     }

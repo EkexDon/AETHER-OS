@@ -18,6 +18,10 @@ export interface IntelSettings {
   llm_tag_suggestions: boolean;
   /** Timeout of agent `run_command` actions in seconds. */
   command_timeout_secs: number;
+  /** Context window requested from local (Ollama) models, in tokens. */
+  local_context_tokens: number;
+  /** Most model calls one question may take when the agent uses tools. */
+  agent_max_steps: number;
 }
 
 /** Where a compaction summary came from. */
@@ -40,6 +44,24 @@ export interface ConversationContext {
   id: string | null;
   summary: string | null;
   history: ChatMessageRecord[];
+}
+
+/** One finished step of a multi-step answer (`engine/intel/agent_prompt.rs`). */
+export interface AgentStep {
+  /** What the model wrote, action blocks included. */
+  assistant: string;
+  /** What the app returned for the actions. */
+  results: string;
+}
+
+/** Outcome of `cmd_agent_query_with_notes`. */
+export interface AgentReply {
+  /** The complete answer (also streamed over `llm-stream-chunk`). */
+  text: string;
+  /** Notes whose text was part of the prompt, most relevant first. */
+  context_notes: string[];
+  /** The user stopped the answer; `text` is what had arrived by then. */
+  cancelled: boolean;
 }
 
 /** Why a note was suggested. */
@@ -90,6 +112,8 @@ export interface TrashedNote {
 export interface MovedNote {
   from: string;
   to: string;
+  /** Links in other notes that were changed to the new place. */
+  updated_links: number;
 }
 
 /** Result of an agent commit. */

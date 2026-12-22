@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+const desktop = vi.hoisted(() => ({ on: false }));
 vi.mock("../lib/ipc", () => ({
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: () => desktop.on,
   getBrowserInfo: vi.fn(),
   browserOpen: vi.fn(),
   browserOpenLibreWolf: vi.fn(),
@@ -18,9 +19,12 @@ vi.mock("../lib/ipc", () => ({
   browserWebviewHideAll: vi.fn(),
   onBrowserWebviewNav: vi.fn().mockResolvedValue(() => undefined),
   onBrowserWebviewTitle: vi.fn().mockResolvedValue(() => undefined),
+  onBrowserWebviewNewTab: vi.fn().mockResolvedValue(() => undefined),
+  onBrowserWebviewDownload: vi.fn().mockResolvedValue(() => undefined),
 }));
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import * as ipc from "../lib/ipc";
 import { Browser } from "./Browser";
 
 describe("Browser", () => {
@@ -37,5 +41,24 @@ describe("Browser", () => {
   it("renders browser error with Globe icon text", () => {
     render(<Browser />);
     expect(screen.getByText(/Browser requires the desktop runtime/i)).toBeTruthy();
+  });
+
+  it("closes a tab with the keyboard and brings it back", async () => {
+    desktop.on = true;
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    for (const call of [ipc.getBrowserInfo, ipc.browserWebviewClose, ipc.browserWebviewShow, ipc.browserWebviewHide, ipc.browserWebviewHideAll, ipc.browserWebviewSetBounds]) {
+      vi.mocked(call as () => Promise<unknown>).mockResolvedValue(undefined);
+    }
+    vi.mocked(ipc.browserWebviewList).mockResolvedValue([["browser-webview-1", "https://example.com/"]]);
+    vi.mocked(ipc.browserWebviewOpen).mockResolvedValue("browser-webview-2");
+    render(<Browser />);
+    const address = await screen.findByRole("textbox", { name: "Address" });
+    await screen.findByRole("button", { name: "Close tab" });
+    fireEvent.keyDown(address, { key: "w", ctrlKey: true });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close tab" })).toBeNull());
+    fireEvent.keyDown(address, { key: "t", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(ipc.browserWebviewOpen).toHaveBeenCalledWith("https://example.com/", expect.anything()));
+    desktop.on = false;
+    vi.unstubAllGlobals();
   });
 });

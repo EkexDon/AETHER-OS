@@ -20,7 +20,7 @@ import { useSearchStore } from "../../lib/searchStore";
 import { useToastStore } from "../../ui/Toast";
 import { isMacPlatform } from "../../lib/shortcuts";
 import { Launcher, alternateLabel, primaryLabel } from "./Launcher";
-import { hitItems } from "../../lib/search/launcherItems";
+import { closeNoteItems, hitItems } from "../../lib/search/launcherItems";
 // Registers the "Go to <view>" navigation commands, as the app does.
 import "../../views/registry";
 
@@ -59,7 +59,7 @@ describe("Launcher", () => {
     const onClose = vi.fn();
     render(<Launcher onClose={onClose} />);
     expect(await screen.findByText("Commands")).toBeInTheDocument();
-    expect(options()[0]).toHaveTextContent("Go to Home");
+    expect(options()[0]).toHaveTextContent("New note");
     expect(screen.queryByText("Command palette")).not.toBeInTheDocument();
     fireEvent.change(input(), { target: { value: "> calendar" } });
     expect(options()[0]).toHaveTextContent("Go to Calendar");
@@ -98,7 +98,7 @@ describe("Launcher", () => {
     expect(activeOption()).toBe(options()[0]);
   });
 
-  it("restricts to files with the / prefix and opens them in the IDE", async () => {
+  it("restricts to files with the / prefix and opens them in the editor", async () => {
     render(<Launcher onClose={() => undefined} />);
     await typeQuery("/readme");
     expect(screen.getByText("Files", { selector: ".launcher-prefix" })).toBeInTheDocument();
@@ -131,8 +131,7 @@ describe("Launcher", () => {
   it("shows an empty state and a hint for unknown queries", async () => {
     render(<Launcher onClose={() => undefined} />);
     await typeQuery("zzqqxxnotathing");
-    expect(screen.getByText(/No results for/)).toBeInTheDocument();
-    expect(screen.getByText(/Type \? to see/)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Create or ask" })).toBeInTheDocument();
   });
 
   it("adopts a pending query (Go to file) and opens from the global shortcut event", async () => {
@@ -173,8 +172,24 @@ describe("launcher labels", () => {
       ""
     );
     expect(primaryLabel(note)).toBe("Open note");
-    expect(alternateLabel(note, "cursor")).toBe("Open in IDE");
-    expect(primaryLabel(project)).toBe("Open in IDE");
+    expect(alternateLabel(note, "cursor")).toBe("Open in Editor");
+    expect(primaryLabel(project)).toBe("Open in Editor");
     expect(alternateLabel(project, "cursor")).toBe("Open in Cursor");
+  });
+});
+
+describe("Launcher without results", () => {
+  it("suggests the meant note for a typo", () => {
+    const notes = [{ name: "Circadian rhythm.md", path: "/n/Circadian rhythm.md" }];
+    expect(closeNoteItems("circadain", notes).map((i) => i.title)).toEqual(["Circadian rhythm"]);
+    expect(closeNoteItems("xylophone", notes)).toEqual([]);
+  });
+
+  it("offers to create a note with the typed words", async () => {
+    render(<Launcher onClose={() => undefined} />);
+    await typeQuery("qqzzy");
+    fireEvent.click(await screen.findByRole("option", { name: /Create note “qqzzy”/ }));
+    await waitFor(() => expect(useAetherStore.getState().selectedNotePath).toContain("qqzzy"));
+    expect(useAetherStore.getState().view).toBe("editor");
   });
 });

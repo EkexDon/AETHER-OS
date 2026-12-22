@@ -19,7 +19,7 @@ describe("mock export renderer", () => {
     expect(splitFrontmatter("# No fm").frontmatter).toBeNull();
   });
 
-  it("renders the vault's Markdown dialect", () => {
+  it("renders the notes folder's Markdown dialect", () => {
     const out = renderMarkdownBody(
       [
         "## Part One",

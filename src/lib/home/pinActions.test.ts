@@ -27,8 +27,8 @@ describe("openPin", () => {
     expect(d.setView).toHaveBeenCalledWith("editor");
   });
 
-  it("rejects notes that left the vault, but allows them before notes are loaded", async () => {
-    await expect(openPin(pin("note", "/v/gone.md"), deps())).rejects.toThrow(/no longer in the vault/);
+  it("rejects notes that left the notes folder, but allows them before notes are loaded", async () => {
+    await expect(openPin(pin("note", "/v/gone.md"), deps())).rejects.toThrow(/no longer in the notes folder/);
     const unloaded = deps({ notes: () => [] });
     await openPin(pin("note", "/v/gone.md"), unloaded);
     expect(unloaded.selectNote).toHaveBeenCalled();

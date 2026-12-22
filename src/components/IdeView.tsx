@@ -1,43 +1,100 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Code2,
   FileCode,
-  FolderGit2,
-  FolderOpen,
   GitBranch,
   Loader2,
   PanelBottomClose,
   PanelBottomOpen,
+  Play,
   Save,
+  SaveAll,
+  WrapText,
+  Search,
   TerminalSquare,
   X,
 } from "lucide-react";
 import { useIdeStore, isDirty } from "../lib/ideStore";
+import { isViewShown } from "../shell/split";
 import { useAetherStore } from "../lib/store";
 import {
   getProjectDirs,
+  ideCreateFile,
+  ideListDir,
   ideReadFile,
   ideRoots,
   ideWriteFile,
+  openInFinder,
   scanProjects,
 } from "../lib/ipc";
-import { EmptyState } from "../ui";
-import { CodeEditor } from "./CodeEditor";
+import { Button, confirmAction, EmptyState, Spinner, toast, ViewHeader } from "../ui";
+import { canRun, runCommandFor } from "../lib/projects/run";
+import { CodeEditor, storedWordWrap } from "./CodeEditor";
 import { IdeDiffView } from "./IdeDiffView";
 import { IdeFileTree } from "./IdeFileTree";
+import { IdeSearch } from "./IdeSearch";
 import { IdeSourceControl } from "./IdeSourceControl";
+import { ProjectCards } from "./projects/ProjectsView";
 import { Terminal } from "./Terminal";
 import { connectLanguage, type LspStatus } from "../lib/lspMonaco";
 import { setupMonaco } from "../lib/monaco";
+import { isMacPlatform } from "../lib/shortcuts";
 import { usePanelDrag } from "../lib/usePanelDrag";
 import type { Project } from "../types";
 
 const TREE_WIDTH = 240;
 
+/** Write a tab to disk; asks first when another program changed the file. */
+async function writeTab(path: string): Promise<void> {
+  const file = useIdeStore.getState().tabs.find((t) => t.path === path);
+  if (!file || !isDirty(file)) return;
+  const disk = await ideReadFile(path).catch(() => null);
+  if (disk === null) {
+    // Deleted or moved meanwhile: saving brings it back.
+    await ideCreateFile(path, file.content);
+  } else {
+    if (disk !== file.savedContent && disk !== file.content) {
+      const sure = await confirmAction({
+        title: `“${file.name}” was changed by another program`,
+        description: "Saving replaces that version with yours.",
+        action: "Save anyway",
+        danger: true,
+      });
+      if (!sure) return;
+    }
+    await ideWriteFile(path, file.content);
+  }
+  useIdeStore.getState().markSaved(path);
+}
+
+/** Close a tab; unsaved changes are only dropped after asking. */
+async function requestClose(path: string): Promise<void> {
+  const file = useIdeStore.getState().tabs.find((t) => t.path === path);
+  if (!file) return;
+  if (isDirty(file)) {
+    const sure = await confirmAction({
+      title: `Close “${file.name}” without saving?`,
+      description: "Your changes since the last save are lost.",
+      action: "Close without saving",
+      danger: true,
+    });
+    if (!sure) return;
+  }
+  useIdeStore.getState().closeFile(path);
+}
+
+const PANELS = [
+  { id: "files", label: "Files", icon: FileCode },
+  { id: "search", label: "Search", icon: Search },
+  { id: "git", label: "Git", icon: GitBranch },
+] as const;
+
 export function IdeView() {
-  const { rootPath, tabs, activePath, setRoot, openFile, closeFile, setActive, updateContent, markSaved, closeAll } =
-    useIdeStore();
+  const { rootPath, tabs, activePath, setRoot, openFile, setActive, updateContent } = useIdeStore();
+  const [wordWrap, setWordWrap] = useState(storedWordWrap);
+  const [run, setRun] = useState<{ id: number; command: string; root: string } | null>(null);
+  const runId = useRef(0);
   const setView = useAetherStore((s) => s.setView);
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -56,7 +113,8 @@ export function IdeView() {
     });
   }, []);
   const [saving, setSaving] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<"files" | "git">("files");
+  const sidebarTab = useIdeStore((s) => s.panel);
+  const setSidebarTab = useIdeStore((s) => s.setPanel);
   const [diff, setDiff] = useState<{ file: string; staged: boolean } | null>(null);
   const [lspStatuses, setLspStatuses] = useState<Record<string, LspStatus>>({});
   const [sidebarWidth, setSidebarWidth] = useState(TREE_WIDTH);
@@ -160,119 +218,154 @@ export function IdeView() {
         openFile(path, content);
         setError(null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        const reason = e instanceof Error ? e.message : String(e);
+        const name = path.split("/").pop() ?? path;
+        // Pictures, archives and huge files are not for the code editor.
+        if (/binary|UTF-8|too large/i.test(reason)) {
+          toast.info(`“${name}” cannot be shown as text`, {
+            action: { label: "Show in folder", onClick: () => void openInFinder(path).catch(() => undefined) },
+          });
+        } else setError(reason);
       }
     },
     [openFile]
   );
 
-  const handleSave = useCallback(async () => {
-    const file = useIdeStore.getState().tabs.find((t) => t.path === useIdeStore.getState().activePath);
-    if (!file || !isDirty(file)) return;
+  const save = useCallback(async (paths: string[]) => {
     setSaving(true);
     try {
-      await ideWriteFile(file.path, file.content);
-      markSaved(file.path);
+      for (const path of paths) await writeTab(path);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
-  }, [markSaved]);
+  }, []);
+  const handleSave = useCallback(async () => {
+    const path = useIdeStore.getState().activePath;
+    if (path) await save([path]);
+  }, [save]);
+  const saveAll = useCallback(() => save(useIdeStore.getState().tabs.filter(isDirty).map((t) => t.path)), [save]);
+
+  /** Save everything, then run the open file in the terminal below. */
+  const handleRun = useCallback(async () => {
+    const { rootPath: root, activePath: path } = useIdeStore.getState();
+    if (!root || !path || !canRun(path)) return;
+    await saveAll();
+    try {
+      const top = (await ideListDir(root)).map((e) => e.name);
+      let scripts: Record<string, string> = {};
+      if (top.includes("package.json")) {
+        try {
+          scripts = JSON.parse(await ideReadFile(`${root}/package.json`)).scripts ?? {};
+        } catch {
+          // A half-written package.json: run the file itself.
+        }
+      }
+      const command = runCommandFor(path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path, top, scripts);
+      if (!command) return;
+      runId.current += 1;
+      setRun({ id: runId.current, command, root });
+      setShowTerminal(true);
+      setTerminalMounted(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [saveAll]);
 
   // Cmd/Ctrl+S also works when focus is outside the editor (tabs, tree).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // The editor stays mounted behind other views.
+      if (!isViewShown("ide") || document.activeElement?.closest('.view-frame:not([data-view="ide"])')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave();
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "w") {
+        // Not in the terminal, where Ctrl+W deletes a word.
+        const path = useIdeStore.getState().activePath;
+        if (!path || document.activeElement?.closest(".terminal-view")) return;
+        e.preventDefault();
+        void requestClose(path);
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        void handleRun();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [handleSave, handleRun]);
 
-  const handleCloseFolder = useCallback(() => {
-    closeAll();
-    setRoot(null);
-  }, [closeAll, setRoot]);
-
-  // After a git mutation (branch switch, discard, commit) reload open tabs
-  // whose buffer has no unsaved edits, so they reflect the working tree.
-  const handleGitChanged = useCallback(async () => {
-    const { tabs, markSaved } = useIdeStore.getState();
+  // Git, the terminal and other programs change files too: tabs without
+  // unsaved edits follow what is on disk.
+  const reloadFromDisk = useCallback(async () => {
+    const { tabs, reload } = useIdeStore.getState();
     await Promise.all(
       tabs
-        .filter((t) => t.content === t.savedContent)
+        .filter((t) => !isDirty(t))
         .map(async (t) => {
           try {
-            const fresh = await ideReadFile(t.path);
-            updateContent(t.path, fresh);
-            markSaved(t.path);
+            reload(t.path, await ideReadFile(t.path));
           } catch {
             // File vanished (deleted in a commit/discard) — leave the tab.
           }
         })
     );
-  }, [updateContent]);
+  }, []);
+  useEffect(() => {
+    const check = () => {
+      if (isViewShown("ide")) void reloadFromDisk();
+    };
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, 4000);
+    return () => {
+      window.removeEventListener("focus", check);
+      window.clearInterval(timer);
+    };
+  }, [reloadFromDisk]);
+
+  // Opening another file leaves the diff.
+  useEffect(() => setDiff(null), [activePath, rootPath]);
 
   // ── Folder picker ────────────────────────────────────────────
   if (!rootPath) {
-    const openable = [
-      ...projects.map((p) => ({ name: p.name, path: p.path, language: p.language, branch: p.git_branch })),
-      ...roots
-        .filter((r) => !projects.some((p) => p.path === r))
-        .map((r) => ({
-          name: r.split("/").filter(Boolean).pop() ?? r,
-          path: r,
-          language: "folder",
-          branch: null as string | null,
-        })),
-    ];
-
+    const folders = roots.filter((r) => !projects.some((p) => p.path === r));
     return (
-      <div className="ide-picker">
-        <div className="ide-picker-inner">
-          <Code2 size={18} className="ide-picker-icon" aria-hidden="true" />
-          <h2>Open a project</h2>
-          <p className="ide-picker-sub">
-            The editor can only reach your configured project directories and the vault.
-          </p>
-
+      <div className="view is-column">
+        <ViewHeader title="Open a project" />
+        <div className="view-body">
           {error && (
-            <div className="ide-error">
-              <AlertCircle size={14} /> {error}
-            </div>
+            <p className="ui-notice ui-notice-danger" role="alert">
+              {error}
+            </p>
           )}
-
-          {scanning && (
-            <div className="ide-picker-loading">
-              <Loader2 size={16} className="spin" /> Scanning projects…
-            </div>
+          {scanning ? (
+            <Spinner label="Looking for projects" />
+          ) : projects.length === 0 ? (
+            <EmptyState
+              icon={Code2}
+              title="No projects yet"
+              description="Choose the folder your code lives in, clone a repository or start something new."
+              action={
+                <Button variant="primary" onClick={() => setView("projects")}>
+                  Go to Projects
+                </Button>
+              }
+            />
+          ) : (
+            <ProjectCards projects={projects} onOpen={setRoot} />
           )}
-
-          {!scanning && openable.length === 0 && (
-            <div className="ide-picker-empty">
-              <p>No project directories configured yet.</p>
-              <button className="btn btn-primary" onClick={() => setView("projects")}>
-                <FolderGit2 size={16} /> Add a directory
-              </button>
-            </div>
+          {folders.length > 0 && !scanning && (
+            <p className="ide-folders">
+              Or a whole folder:
+              {folders.map((folder) => (
+                <Button key={folder} size="sm" variant="ghost" title={folder} onClick={() => setRoot(folder)}>
+                  {folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}
+                </Button>
+              ))}
+            </p>
           )}
-
-          <div className="ide-picker-list">
-            {openable.map((item) => (
-              <button key={item.path} className="ide-picker-item" onClick={() => setRoot(item.path)}>
-                <FolderOpen size={16} className="ide-picker-item-icon" />
-                <div className="ide-picker-item-text">
-                  <span className="ide-picker-item-name">{item.name}</span>
-                  <span className="ide-picker-item-path">{item.path}</span>
-                </div>
-                {item.branch && <span className="ide-picker-item-branch">{item.branch}</span>}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     );
@@ -284,34 +377,35 @@ export function IdeView() {
       <div className="ide-sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
         <div className="ide-sidebar-header">
           <div className="ide-sidebar-tabs">
-            <button
-              className={`ide-side-tab${sidebarTab === "files" ? " ide-side-tab-active" : ""}`}
-              onClick={() => setSidebarTab("files")}
-              title="Files"
-            >
-              <FileCode size={14} /> Files
-            </button>
-            <button
-              className={`ide-side-tab${sidebarTab === "git" ? " ide-side-tab-active" : ""}`}
-              onClick={() => setSidebarTab("git")}
-              title="Source control"
-            >
-              <GitBranch size={14} /> Git
-            </button>
+            {PANELS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className={`ide-side-tab${sidebarTab === id ? " ide-side-tab-active" : ""}`}
+                aria-pressed={sidebarTab === id}
+                onClick={() => setSidebarTab(id)}
+              >
+                <Icon size={14} /> {label}
+              </button>
+            ))}
           </div>
-          {sidebarTab === "files" && (
-            <button className="btn btn-icon" onClick={handleCloseFolder} title="Close folder">
-              <X size={14} />
-            </button>
-          )}
         </div>
         {sidebarTab === "files" ? (
           <IdeFileTree rootPath={rootPath} activePath={activePath} onOpenFile={handleOpenFile} />
+        ) : sidebarTab === "search" ? (
+          <IdeSearch
+            rootPath={rootPath}
+            onOpen={(path, line, column) => {
+              useIdeStore.getState().setReveal({ path, line, column });
+              if (tabs.some((t) => t.path === path)) setActive(path);
+              else void handleOpenFile(path);
+            }}
+          />
         ) : (
           <IdeSourceControl
             rootPath={rootPath}
             onOpenDiff={(file, staged) => setDiff({ file, staged })}
-            onChanged={handleGitChanged}
+            onChanged={reloadFromDisk}
           />
         )}
       </div>
@@ -332,14 +426,22 @@ export function IdeView() {
                 className={`ide-tab${activePath === tab.path ? " ide-tab-active" : ""}`}
                 onClick={() => setActive(tab.path)}
                 title={tab.path}
+                onAuxClick={(e) => {
+                  if (e.button === 1) void requestClose(tab.path);
+                }}
               >
                 <span className="ide-tab-name">{tab.name}</span>
-                {isDirty(tab) && <span className="ide-tab-dirty">●</span>}
+                {isDirty(tab) && (
+                  <span className="ide-tab-dirty" role="img" aria-label="Unsaved">
+                    ●
+                  </span>
+                )}
                 <button
                   className="ide-tab-close"
+                  aria-label={`Close ${tab.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeFile(tab.path);
+                    void requestClose(tab.path);
                   }}
                 >
                   <X size={14} />
@@ -364,11 +466,31 @@ export function IdeView() {
                 </span>
               ))}
             {saving && <Loader2 size={14} className="spin" />}
+            {activeFile && canRun(activeFile.path) && (
+              <Button size="sm" variant="primary" iconLeft={<Play size={14} />} title="Save and run this file (F5)" onClick={() => void handleRun()}>
+                Run
+              </Button>
+            )}
+            <button
+              className={`btn btn-icon${wordWrap ? " btn-active" : ""}`}
+              onClick={() => setWordWrap((w) => !w)}
+              aria-label="Wrap long lines"
+              aria-pressed={wordWrap}
+              title="Wrap long lines"
+            >
+              <WrapText size={14} />
+            </button>
+            {tabs.filter(isDirty).length > 1 && (
+              <button className="btn btn-icon" onClick={() => void saveAll()} aria-label="Save all" title="Save all">
+                <SaveAll size={14} />
+              </button>
+            )}
             <button
               className="btn btn-icon"
+              aria-label="Save"
               onClick={() => void handleSave()}
               disabled={!activeFile || !isDirty(activeFile)}
-              title="Save (Cmd+S)"
+              title={isMacPlatform() ? "Save (⌘S)" : "Save (Ctrl+S)"}
             >
               <Save size={14} />
             </button>
@@ -376,6 +498,7 @@ export function IdeView() {
               className={`btn btn-icon${showTerminal ? " btn-active" : ""}`}
               onClick={toggleTerminal}
               title="Toggle terminal"
+              aria-label="Toggle terminal"
             >
               {showTerminal ? <PanelBottomClose size={14} /> : <PanelBottomOpen size={14} />}
             </button>
@@ -396,6 +519,7 @@ export function IdeView() {
               language={activeFile.language}
               onChange={(content) => updateContent(activeFile.path, content)}
               onSave={() => void handleSave()}
+              wordWrap={wordWrap}
             />
           ) : (
             <div className="ide-no-file">
@@ -435,7 +559,7 @@ export function IdeView() {
               </button>
             </div>
             <div className="ide-terminal-body">
-              <Terminal defaultCwd={rootPath} />
+              <Terminal defaultCwd={rootPath} run={run?.root === rootPath ? run : null} />
             </div>
           </div>
         )}

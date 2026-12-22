@@ -149,7 +149,7 @@ export function ExportWizard({ flow, initialScope, onClose }: ExportWizardProps)
     try {
       await exportOpenPath(path, reveal);
     } catch (e) {
-      toast.error(reveal ? "Could not reveal the export" : "Could not open the export", {
+      toast.error(reveal ? "Could not show the file" : "Could not open the export", {
         description: e instanceof Error ? e.message : String(e),
       });
     }

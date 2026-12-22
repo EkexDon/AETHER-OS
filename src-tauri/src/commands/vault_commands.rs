@@ -88,3 +88,18 @@ pub async fn cmd_read_vault_asset(
         .map_err(|e| format!("asset read failed: {e}"))?
         .map_err(|e| e.to_string())
 }
+
+/// Save a pasted or dropped file next to the notes; returns its name for
+/// `![[name]]` (see `VaultReader::save_asset`).
+#[tauri::command]
+pub async fn cmd_save_vault_asset(
+    state: State<'_, AppState>,
+    name: String,
+    data_base64: String,
+) -> Result<String, String> {
+    let vault = state.vault.clone();
+    tauri::async_runtime::spawn_blocking(move || vault.save_asset(&name, &data_base64))
+        .await
+        .map_err(|e| format!("asset write failed: {e}"))?
+        .map_err(|e| e.to_string())
+}

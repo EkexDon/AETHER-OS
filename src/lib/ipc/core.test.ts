@@ -42,7 +42,7 @@ describe("ipc core in mock mode", () => {
     await expect(call<string[]>("cmd_list_local_models")).resolves.toContain("qwen2.5:7b");
     const failure = call("cmd_get_note_content", { path: "/missing.md" });
     await expect(failure).rejects.toBeInstanceOf(Error);
-    await expect(failure).rejects.toThrow(/failed to read \/missing\.md/);
+    await expect(failure).rejects.toThrow(/^Failed to read \/missing\.md/);
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
@@ -69,7 +69,7 @@ describe("ipc core in the Tauri runtime", () => {
     expect(invokeMock).toHaveBeenCalledWith("cmd_list_local_models", undefined);
 
     invokeMock.mockRejectedValueOnce("vault error: boom");
-    await expect(call("cmd_get_vault_notes")).rejects.toThrow("vault error: boom");
+    await expect(call("cmd_get_vault_notes")).rejects.toThrow(/^Boom$/);
   });
 
   it("unwraps event payloads for listenSafe", async () => {

@@ -156,7 +156,7 @@ export const homeCommands: CommandContribution[] = [
   },
   {
     id: "home.openDailyNote",
-    title: "Home: open today's daily note",
+    title: "Open today's note",
     group: HOME_COMMAND_GROUPS.home,
     icon: CalendarCheck,
     keywords: ["daily", "journal", "today", "diary"],

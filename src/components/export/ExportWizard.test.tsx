@@ -39,7 +39,7 @@ const preview = (total: number): ScopePreview => ({
     { path: `${ROOT}/Beta.md`, rel: "Beta.md", title: "Beta" },
   ].slice(0, total),
   truncated: false,
-  label: total === 1 ? "Alpha" : `Whole vault (${total} notes)`,
+  label: total === 1 ? "Alpha" : `All notes (${total} notes)`,
 });
 
 function renderWizard(flow: "html" | "site" | "bundle", onClose = vi.fn()) {
@@ -90,20 +90,20 @@ describe("ExportWizard", () => {
     expect(ipc.exportNoteHtml).toHaveBeenCalledWith(NOTE, "/Users/demo/Desktop/Alpha.html", expect.objectContaining({ theme: "auto" }));
     fireEvent.click(screen.getByRole("button", { name: "Open in browser" }));
     expect(ipc.exportOpenPath).toHaveBeenCalledWith("/Users/demo/Desktop/Alpha.html", false);
-    fireEvent.click(screen.getByRole("button", { name: "Reveal in Finder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
     expect(ipc.exportOpenPath).toHaveBeenCalledWith("/Users/demo/Desktop/Alpha.html", true);
   });
 
-  it("guards destinations inside the vault", async () => {
+  it("guards destinations inside the notes folder", async () => {
     vi.mocked(ipc.exportResolveScope).mockResolvedValue(preview(1));
     renderWizard("html");
     const dest = screen.getByLabelText("File");
     fireEvent.change(dest, { target: { value: `${ROOT}/exports/a.html` } });
-    expect(await screen.findByText(/inside your vault/)).toBeInTheDocument();
+    expect(await screen.findByText(/inside your notes folder/)).toBeInTheDocument();
     const exportButton = screen.getByRole("button", { name: "Export HTML" });
     await waitFor(() => expect(ipc.exportResolveScope).toHaveBeenCalled());
     expect(exportButton).toBeDisabled();
-    fireEvent.click(screen.getByRole("switch", { name: "Export into the vault anyway" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Export into the notes folder anyway" }));
     await waitFor(() => expect(exportButton).not.toBeDisabled());
     fireEvent.change(dest, { target: { value: "relative/a.html" } });
     expect(screen.getByText("Enter an absolute path (starting with /).")).toBeInTheDocument();

@@ -453,10 +453,8 @@
   background: var(--color-fill-subtle);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -652,8 +650,14 @@
   flex: 1;
 }
 
-@media (max-width: 760px) {
+@container (max-width: 760px) {
   .task-detail-meta-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.task-kanban-card:focus-visible,
+.task-list-row:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 1px;
 }

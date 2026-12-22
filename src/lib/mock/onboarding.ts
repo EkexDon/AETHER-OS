@@ -4,7 +4,7 @@
  * - The wizard state starts as a first run (`completed_at: null`) so the
  *   setup wizard shows in the preview. Once it is finished or skipped, the
  *   state is kept in localStorage so reloads do not show it again;
- *   `window.__AETHER_MOCK__.reset()` (or "Help: run setup again") brings it
+ *   `window.__AETHER_MOCK__.reset()` (or "Run setup again") brings it
  *   back.
  * - Vault detection returns two fake vaults (Obsidian + plain Markdown).
  * - Model pulls stream fake `ollama-pull-progress` events over ≈3 s and
@@ -242,7 +242,7 @@ export const onboardingHandlers: MockHandlerMap = {
     return MOCK_DETECTED_VAULTS;
   },
   cmd_onboarding_suggest_vault_path: (): string => {
-    const base = `${MOCK_HOME}/Documents/AETHER Vault`;
+    const base = `${MOCK_HOME}/Documents/AETHER Notes`;
     if (!folderExists(base)) return base;
     for (let n = 2; n < 1000; n++) {
       const candidate = `${base} ${n}`;
@@ -307,7 +307,7 @@ export const onboardingHandlers: MockHandlerMap = {
       description,
     });
     return [
-      entry("aether", true, 48_200, "Saved AI answers (AI Notes)"),
+      entry("aether", true, 48_200, "Saved agent answers"),
       entry("ai", true, 212, "AI provider settings, including the OpenRouter key"),
       entry("calendar", true, 18_900, "Calendar events and reminder settings"),
       entry("crash-reports", true, 2_140, "Local crash reports"),

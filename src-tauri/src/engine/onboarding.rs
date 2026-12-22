@@ -51,7 +51,7 @@ pub const OLLAMA_ENDPOINT: &str = "http://localhost:11434";
 /// Tauri event carrying [`PullProgress`] payloads.
 pub const PULL_PROGRESS_EVENT: &str = "ollama-pull-progress";
 /// Name of the starter vault folder suggested by the wizard.
-pub const DEFAULT_VAULT_NAME: &str = "AETHER Vault";
+pub const DEFAULT_VAULT_NAME: &str = "AETHER Notes";
 
 const MAX_SKIPPED_STEPS: usize = 16;
 const MAX_STEP_ID_CHARS: usize = 32;
@@ -602,8 +602,8 @@ pub fn resolve_new_vault_path(input: &str, allowed_root: &Path) -> Result<PathBu
     Ok(resolved)
 }
 
-/// A free location for a new vault: `~/Documents/AETHER Vault`, or
-/// `AETHER Vault 2`, `3`, … when taken (an empty folder counts as free).
+/// A free location for a new vault: `~/Documents/AETHER Notes`, or
+/// `AETHER Notes 2`, `3`, … when taken (an empty folder counts as free).
 pub fn suggest_vault_path(home: &Path) -> PathBuf {
     let documents = home.join("Documents");
     let base = if documents.is_dir() {
@@ -629,7 +629,7 @@ fn is_empty_dir(path: &Path) -> bool {
 }
 
 /// Create a starter vault at `target` (an empty or new folder): a
-/// `Welcome` note, a `README` explaining wikilinks, tags and tasks, today's
+/// `Welcome` note, a guide explaining wikilinks, tags and tasks, today's
 /// daily note, an example project and a Markdown cheat sheet, plus the
 /// `Projects/` and `Resources/` folders and the daily folder from `prefs`.
 /// Never overwrites anything.
@@ -693,90 +693,84 @@ pub fn starter_files(prefs: &VaultPrefs, today: NaiveDate) -> Vec<(PathBuf, Stri
         .format("%Y-%m-%d")
         .to_string();
     let daily_location = if prefs.daily_folder.is_empty() {
-        "the vault root".to_owned()
+        "your notes folder".to_owned()
     } else {
-        format!("`{}/`", prefs.daily_folder)
+        format!("the folder `{}`", prefs.daily_folder)
     };
 
     let welcome = format!(
         "---\ntags: [start-here]\ncreated: {date}\n---\n\n\
-# Welcome to your vault\n\n\
-This folder is your vault: plain Markdown files that AETHER-OS reads, links and searches. \
-Everything stays on this machine — you can open the same folder in any editor.\n\n\
-## Start here\n\n\
-1. Read [[README]] — how links, tags and tasks work in two minutes.\n\
-2. Open today's note: [[{daily_link}]].\n\
-3. Look at the example project: [[Projects/Getting started]].\n\
-4. Keep [[Resources/Markdown cheat sheet]] handy while you write.\n\n\
-## Keyboard first\n\n\
-| Action | Shortcut |\n| --- | --- |\n\
-| Command palette — find anything | ⌘K |\n\
-| Quick capture to today's note | ⌘⇧N |\n\
-| New note | ⌘N |\n\
-| Toggle the AI agent panel | ⌘J |\n\
-| All shortcuts | ⌘/ |\n\n\
-## Ask your notes\n\n\
-Open the agent panel (⌘J) and ask a question. When semantic search is set up, \
-AETHER finds the most relevant notes and answers with them as context — locally through Ollama \
-unless you pick a cloud model.\n\n\
-#start-here\n"
+# Welcome\n\n\
+This folder is yours: plain Markdown files that every editor can open. AETHER reads, links and searches them, \
+and nothing leaves this computer.\n\n\
+## Where things are\n\n\
+The dock on the left has seven places. Their views are the tabs at the top.\n\n\
+| Place | What for |\n| --- | --- |\n\
+| **Today** | What is due, what comes next, and where you left off |\n\
+| **Notes** | Writing, flashcards, the map of your links |\n\
+| **Calendar** | Events, boards and every to-do from your notes |\n\
+| **Code** | Your projects with editor, Git and terminal |\n\
+| **Files** | Your folders, photos and music |\n\
+| **Web** | A browser that saves pages as notes |\n\
+| **System** | Apps, calculator, timer and this computer |\n\n\
+## Five keys that are enough\n\n\
+| Key | What it does |\n| --- | --- |\n\
+| ⌘K | Find anything: notes, files, commands, even `200 + 19%` |\n\
+| ⌘N | New note |\n\
+| ⌘⇧T | New to-do, written as you would say it |\n\
+| ⌘J | Ask the agent |\n\
+| ⌘/ | All other keys |\n\n\
+On Windows and Linux it is Ctrl instead of ⌘.\n\n\
+## Next\n\n\
+- [[How notes work]] explains links, to-dos and flashcards in two minutes.\n\
+- [[{daily_link}]] is the note for today.\n\
+- [[Projects/Getting started]] is an example of a project note.\n"
     );
 
-    let readme = format!(
+    let guide = format!(
         "---\ntags: [guide]\ncreated: {date}\n---\n\n\
-# How this vault works\n\n\
-AETHER-OS understands a few simple Markdown conventions. None of them lock you in — \
-they are plain text that other tools (Obsidian, NoPes, any editor) read as well.\n\n\
-## Links: `[[wikilinks]]`\n\n\
-- `[[Welcome]]` links to the note named *Welcome*. Folders are optional: `[[Projects/Getting started]]`.\n\
-- `[[Welcome|start page]]` shows *start page* but links to *Welcome*.\n\
-- Links are two-way: open the backlinks panel of a note to see every note that points to it.\n\
-- The Graph view draws all links as a map of your knowledge.\n\n\
-## Tags: `#tags`\n\n\
-- Write `#idea`, `#reading` or nested tags like `#project/aether` anywhere in a line.\n\
-- Or list them in the frontmatter at the top: `tags: [idea, reading]`.\n\
-- Tags are counted in the vault stats and help semantic search group related notes.\n\n\
-## Tasks: `- [ ]`\n\n\
-- `- [ ] Call the dentist` is an open task, `- [x] Call the dentist` a finished one.\n\
-- Add a due date with `📅 {soon}` (or `due: {soon}`).\n\
-- Tasks can carry tags: `- [ ] Draft the outline #writing`.\n\n\
-Try it — tick these off in the editor:\n\n\
-- [ ] Create your first note with ⌘N\n\
-- [ ] Capture a thought with ⌘⇧N — it lands in today's note\n\
-- [ ] Ask the agent (⌘J) what this vault is about\n\n\
+# How notes work\n\n\
+AETHER understands a few simple signs. They are plain text, so other programs such as Obsidian read them as well.\n\n\
+## Links\n\n\
+- `[[Welcome]]` links to the note *Welcome*.\n\
+- `[[Welcome|start page]]` shows *start page* and links to *Welcome*.\n\
+- Links work both ways: below a note you see who points to it, and **Graph** draws the whole map.\n\n\
+## Tags\n\n\
+Write `#idea` or `#uni/algorithms` anywhere in a line, or `tags: [idea]` at the top of a note.\n\n\
+## To-dos\n\n\
+- `- [ ] Call the dentist` is open, `- [x] Call the dentist` is done.\n\
+- A date goes behind it: `- [ ] Hand in exercise 3 📅 {soon}`.\n\
+- They all show up in **Today** and in **Calendar → To-dos**.\n\n\
+## Flashcards\n\n\
+A line with two colons is a card to learn with. **Notes → Study** asks you when it is time to repeat it:\n\n\
+Big-O of binary search :: O(log n) #flashcards\n\n\
 ## Daily notes\n\n\
-Quick capture (⌘⇧N) and the agent's \"add to today\" action append timestamped bullets to today's daily note \
-in {daily_location}. Today's note is [[{daily_link}]].\n\n\
-## Flashcards: `front :: back`\n\n\
-A line like `Capital of France :: Paris` becomes a flashcard in NoPes.\n\n\
-## Frontmatter\n\n\
-The block between `---` lines at the top of a note holds metadata (`tags`, `created`, `status`, …).\n"
+Thoughts you capture with ⌘⇧N land in the note of the day, in {daily_location}. Today that is [[{daily_link}]].\n\n\
+## The block at the top\n\n\
+Lines between `---` hold facts about the note, such as `tags` and `created`.\n"
     );
 
     let daily = format!(
         "# {date}\n\n\
 *{long_date}*\n\n\
 ## Focus\n\n\
-- [ ] Finish setting up AETHER-OS 📅 {date}\n\
-- [ ] Move one existing note into this vault\n\n\
+- [ ] Look around in AETHER 📅 {date}\n\n\
 ## Log\n\n\
-- Created this vault. Start with [[Welcome]].\n"
+- Started this folder. [[Welcome]] shows the way.\n"
     );
 
     let project = format!(
         "---\ntags: [project]\nstatus: active\ncreated: {date}\n---\n\n\
 # Getting started\n\n\
-A project note collects the goal, the next actions and the links that belong together. \
-Copy this note for your own projects.\n\n\
+A project note keeps the goal, the next steps and the links in one place. Copy it for your own projects.\n\n\
 ## Goal\n\n\
-Get comfortable with AETHER-OS in the first week.\n\n\
-## Next actions\n\n\
-- [ ] Import or write five notes about something you are working on #project\n\
-- [ ] Link them to each other with `[[wikilinks]]` 📅 {soon}\n\
-- [ ] Index the vault and try a semantic search 📅 {soon}\n\
-- [ ] Review the week in a daily note 📅 {next_week}\n\n\
-## References\n\n\
-- [[README]] — conventions\n\
+Feel at home in AETHER within a week.\n\n\
+## Next steps\n\n\
+- [ ] Write or bring in a few notes you are working with 📅 {soon}\n\
+- [ ] Link two of them with `[[…]]`\n\
+- [ ] Look back at the week 📅 {next_week}\n\n\
+## Links\n\n\
+- [[How notes work]]\n\
 - [[Resources/Markdown cheat sheet]]\n"
     );
 
@@ -791,11 +785,11 @@ Get comfortable with AETHER-OS in the first week.\n\n\
 | `` `code` `` | Inline code |\n\
 | `[text](https://example.com)` | An external link |\n\
 | `[[Note]]` | A link to another note |\n\
-| `![alt](image.png)` | An image from the vault |\n\
+| `![alt](image.png)` | An image from your notes folder |\n\
 | `---` | A divider |\n\n\
 ## Code blocks\n\n\
 Wrap code in three backticks and name the language for highlighting:\n\n\
-```ts\nconst greeting = \"hello vault\";\n```\n\n\
+```ts\nconst greeting = \"hello\";\n```\n\n\
 ## Diagrams\n\n\
 Mermaid diagrams render in the preview:\n\n\
 ```mermaid\nflowchart LR\n  Capture --> Link --> Review\n```\n\n\
@@ -805,7 +799,7 @@ Mermaid diagrams render in the preview:\n\n\
 
     vec![
         (PathBuf::from("Welcome.md"), welcome),
-        (PathBuf::from("README.md"), readme),
+        (PathBuf::from("How notes work.md"), guide),
         (prefs.daily_rel_path(today), daily),
         (
             PathBuf::from("Projects").join("Getting started.md"),
@@ -1218,7 +1212,7 @@ fn describe_entry(name: &str) -> &'static str {
         "config.json" => "Vault connection (which folder AETHER-OS reads)",
         "ai" => "AI provider settings, including the OpenRouter key",
         "vectors" => "Semantic search index (embeddings of your notes)",
-        "aether" => "Saved AI answers (AI Notes)",
+        "aether" => "Saved agent answers",
         "memory" => "Agent memory facts and recent conversations",
         "calendar" => "Calendar events and reminder settings",
         "tasks" => "Task projects and issues",
@@ -1584,7 +1578,7 @@ mod tests {
             &home
                 .path()
                 .join("Documents")
-                .join("AETHER Vault")
+                .join("AETHER Notes")
                 .to_string_lossy(),
             home.path(),
         )
@@ -1592,12 +1586,12 @@ mod tests {
         let info = create_starter_vault(&target, &VaultPrefs::default(), day(2026, 9, 22))
             .expect("create");
 
-        assert_eq!(info.name, "AETHER Vault");
+        assert_eq!(info.name, "AETHER Notes");
         assert_eq!(info.kind, VaultKind::Plain);
         assert_eq!(info.note_count, 5);
         for rel in [
             "Welcome.md",
-            "README.md",
+            "How notes work.md",
             "daily/2026-09-22.md",
             "Projects/Getting started.md",
             "Resources/Markdown cheat sheet.md",
@@ -1609,11 +1603,11 @@ mod tests {
         assert_eq!(count_notes(&target), 5);
 
         let welcome = fs::read_to_string(target.join("Welcome.md")).expect("welcome");
-        assert!(welcome.contains("[[README]]"));
+        assert!(welcome.contains("[[How notes work]]"));
         assert!(welcome.contains("[[daily/2026-09-22]]"));
-        let readme = fs::read_to_string(target.join("README.md")).expect("readme");
-        for needle in ["[[wikilinks]]", "#tags", "- [ ]", "📅 2026-09-25"] {
-            assert!(readme.contains(needle), "README lacks {needle}");
+        let readme = fs::read_to_string(target.join("How notes work.md")).expect("guide");
+        for needle in ["[[Welcome]]", "#idea", "- [ ]", "📅 2026-09-25", " :: "] {
+            assert!(readme.contains(needle), "guide lacks {needle}");
         }
         let project =
             fs::read_to_string(target.join("Projects/Getting started.md")).expect("project");
@@ -1699,7 +1693,7 @@ mod tests {
         fs::write(first.join("note.md"), "x").expect("write");
         assert_eq!(
             suggest_vault_path(home.path()),
-            home.path().join("Documents").join("AETHER Vault 2")
+            home.path().join("Documents").join("AETHER Notes 2")
         );
     }
 

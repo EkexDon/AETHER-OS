@@ -78,8 +78,6 @@
   margin: 0 var(--space-1) var(--space-3);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -205,10 +203,8 @@
   overflow: hidden;
   white-space: nowrap;
   padding: var(--space-2) var(--space-2-5);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -498,6 +494,12 @@
   white-space: nowrap;
 }
 
+/* In a narrow column the title keeps its room and the time gives way. */
+.calendar-event-block.compact .calendar-event-block-title {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
 .calendar-event-block:hover {
   z-index: 10;
   background: color-mix(in srgb, var(--event-color) 34%, var(--color-elevated));
@@ -633,8 +635,115 @@
   font-size: var(--text-sm);
 }
 
-@container (max-width: 640px) {
+@container (max-width: 760px) {
   .calendar-event-list {
     display: none;
   }
+}
+
+/* Repeating events */
+.calendar-repeat-mark {
+  flex-shrink: 0;
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+  opacity: 0.75;
+}
+
+.series-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.event-editor-number {
+  width: 88px;
+}
+
+.event-editor-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.event-editor-weekday {
+  min-width: 42px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.event-editor-weekday[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-fill-subtle);
+  color: var(--color-accent);
+}
+
+.event-editor-repeat-error {
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+}
+
+/* Dragging on the week and day grid */
+.calendar-week-grid,
+.calendar-day-grid {
+  user-select: none;
+  touch-action: pan-x;
+}
+
+.calendar-event-block {
+  cursor: grab;
+}
+
+.calendar-event-block.is-dragging {
+  z-index: 11;
+  cursor: grabbing;
+  box-shadow: inset 3px 0 0 var(--event-color), var(--shadow-md);
+}
+
+.calendar-event-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.calendar-draft-block {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 3;
+  overflow: hidden;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--color-accent-text);
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-active);
+  color: var(--color-fg-primary);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-title-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.calendar-jump {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.calendar-month-cell.is-drop-target {
+  background: var(--color-fill-active);
 }

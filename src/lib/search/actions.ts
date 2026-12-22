@@ -10,7 +10,8 @@
  * Search view (Enter loads the conversation into the agent panel).
  */
 import type { SearchHit } from "../../types";
-import { browserOpen, copyClip, ideReadFile, launchApp, openProject, recordSearchRecent } from "../ipc";
+import { browserOpen, copyClip, createNote, getVaultNotes, ideReadFile, launchApp, openProject, recordSearchRecent } from "../ipc";
+import { useIntelStore } from "../intelStore";
 import { useAetherStore } from "../store";
 import { isDirty, useIdeStore } from "../ideStore";
 import { runCommand } from "../commands/registry";
@@ -49,13 +50,8 @@ function remember(id: string, kind: string, title: string) {
  */
 export async function openInIde(root: string, file?: string): Promise<void> {
   const ide = useIdeStore.getState();
-  if (ide.rootPath !== root) {
-    if (ide.tabs.some(isDirty)) {
-      throw new Error("Save or close the files with unsaved changes in the IDE first.");
-    }
-    ide.closeAll();
-    ide.setRoot(root);
-  }
+  // Each project keeps its open files, unsaved changes included.
+  if (ide.rootPath !== root) ide.setRoot(root);
   if (file) {
     const content = await ideReadFile(file);
     useIdeStore.getState().openFile(file, content);
@@ -74,7 +70,7 @@ export async function openHit(hit: SearchHit, options: OpenOptions = {}): Promis
       case "note": {
         if (alternate) {
           const vault = aether.vaultPath;
-          if (!vault) throw new Error("No vault is configured.");
+          if (!vault) throw new Error("No notes folder is connected.");
           await openInIde(vault, hit.path);
         } else {
           aether.selectNote(hit.path);
@@ -184,4 +180,27 @@ export async function openClip(id: string, preview: string, options: OpenOptions
   } catch (e) {
     toast.error("Could not copy the clip", { description: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** Show a note of the notes folder. */
+export function openNotePath(path: string): void {
+  useAetherStore.getState().selectNote(path);
+  useAetherStore.getState().setView("editor");
+}
+
+/** Create a note called `title` and open it. */
+export async function createNamedNote(title: string): Promise<void> {
+  try {
+    const path = await createNote(title, `# ${title}\n\n`);
+    useAetherStore.getState().setVaultNotes(await getVaultNotes());
+    openNotePath(path);
+  } catch (e) {
+    toast.error("Could not create the note", { description: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+/** Open the agent panel with `prompt` in its input, ready to send. */
+export function askAgent(prompt: string): void {
+  useIntelStore.getState().setDraft(prompt);
+  useAetherStore.getState().setChatOpen(true);
 }

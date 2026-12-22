@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ExternalLink,
   FileCode2,
@@ -11,7 +11,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { Badge, Button, Card, EmptyState, IconButton, Kbd, ListRow, Spinner, ViewHeader, useToast } from "../../ui";
+import { Badge, Button, Card, EmptyState, IconButton, Kbd, ListRow, Select, Spinner, ViewHeader, useToast } from "../../ui";
 import { useAetherStore } from "../../lib/store";
 import { useExportStore } from "../../lib/exportStore";
 import { exportOpenPath, exportPrintDocument } from "../../lib/ipc";
@@ -37,10 +37,9 @@ interface FlowCardProps {
   shortcut: string;
   featured?: boolean;
   children: ReactNode;
-  aside?: ReactNode;
 }
 
-function FlowCard({ icon: Icon, title, description, features, shortcut, featured, children, aside }: FlowCardProps) {
+function FlowCard({ icon: Icon, title, description, features, shortcut, featured, children }: FlowCardProps) {
   return (
     <Card padding="none" raised={featured} className={featured ? "export-flow is-featured" : "export-flow"}>
       <div className="export-flow-main">
@@ -59,31 +58,7 @@ function FlowCard({ icon: Icon, title, description, features, shortcut, featured
         </ul>
         <div className="export-flow-actions">{children}</div>
       </div>
-      {aside}
     </Card>
-  );
-}
-
-/** The folder structure of a published site, shown on the featured card. */
-function SiteSketch() {
-  const rows: [string, string][] = [
-    ["index.html", "notes by folder"],
-    ["notes/", "one page per note"],
-    ["tags/", "a page per tag"],
-    ["files/", "attachments"],
-    ["search-index.js", "instant search"],
-    ["sitemap.xml", "for search engines"],
-  ];
-  return (
-    <div className="export-site-sketch" aria-hidden="true">
-      <div className="export-site-sketch-head">my-garden/</div>
-      {rows.map(([name, note]) => (
-        <div key={name} className="export-site-sketch-row">
-          <span className="export-site-sketch-name">{name}</span>
-          <span className="export-site-sketch-note">{note}</span>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -104,20 +79,26 @@ export function ExportView() {
     void loadRecents();
   }, [loadRecents]);
 
+  const notes = useAetherStore((s) => s.vaultNotes);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+  // The note to hand in: the one picked here, else the one open in the editor.
+  const pdfNote = notes.find((n) => n.path === (picked ?? selectedNotePath))?.path ?? "";
+
   const open = (flow: ExportFlow) => {
     openWizard(flow, flow === "html" && selectedNotePath ? { kind: "note", value: selectedNotePath } : null);
   };
 
-  const printCurrent = async () => {
-    if (!selectedNotePath) {
-      openWizard("html");
-      return;
-    }
+  const printNote = async () => {
+    if (!pdfNote) return;
+    setPrinting(true);
     try {
-      const doc = await exportPrintDocument(selectedNotePath, loadFlowOptions("html"));
+      const doc = await exportPrintDocument(pdfNote, loadFlowOptions("html"));
       await printDocument(doc);
     } catch (e) {
-      toast.error("Could not print the note", { description: e instanceof Error ? e.message : String(e) });
+      toast.error("Could not make the PDF", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -141,49 +122,72 @@ export function ExportView() {
   };
 
   return (
-    <div className="view export-view">
+    <div className="view is-column export-view">
       <ViewHeader
         title="Export"
-        subtitle="HTML, PDF, websites and Markdown bundles — generated on this machine, nothing is uploaded."
+        subtitle="Made on this computer. Nothing is uploaded."
       />
       <div className="view-body export-body">
         <section className="export-flows" aria-label="Export formats">
           <FlowCard
             featured
-            icon={Globe}
-            title="Static site"
-            description="A self-hosted Obsidian Publish: an index, one page per note with backlinks, tag pages and instant search. Open it from a folder or upload it to GitHub Pages or any static host."
-            features={["Backlinks", "Tag pages", "Client-side search", "Light & dark", "Sitemap"]}
-            shortcut="mod+alt+w"
-            aside={<SiteSketch />}
+            icon={Printer}
+            title="Note as PDF"
+            description="For handing in or printing. Your computer’s print window opens — choose “Save as PDF” there and pick the folder."
+            features={["A4 pages", "Images included", "Code highlighted"]}
+            shortcut="mod+alt+p"
           >
-            <Button variant="primary" iconLeft={<Globe size={14} />} onClick={() => open("site")}>
-              Publish site…
+            <Select
+              className="export-pdf-note"
+              aria-label="Note to save as PDF"
+              value={pdfNote}
+              onChange={(e) => setPicked(e.target.value)}
+              options={[
+                { value: "", label: notes.length ? "Choose a note…" : "No notes yet", disabled: true },
+                ...notes.map((n) => ({ value: n.path, label: n.name })),
+              ]}
+            />
+            <Button
+              variant="primary"
+              iconLeft={<Printer size={14} />}
+              loading={printing}
+              disabled={!pdfNote}
+              onClick={() => void printNote()}
+            >
+              Save as PDF…
             </Button>
           </FlowCard>
           <FlowCard
             icon={FileCode2}
-            title="Single note"
-            description="One note as a self-contained HTML file with inlined styles and images, or printed to PDF."
-            features={["Syntax highlighting", "Wikilinks & tags", "Print to PDF"]}
+            title="Note as web page"
+            description="One HTML file with images and styles inside. Opens in any browser, easy to send."
+            features={["Single file", "Light & dark"]}
             shortcut="mod+shift+e"
           >
             <Button variant="secondary" iconLeft={<FileCode2 size={14} />} onClick={() => open("html")}>
               Export HTML…
             </Button>
-            <Button variant="ghost" iconLeft={<Printer size={14} />} onClick={() => void printCurrent()}>
-              Print / PDF
+          </FlowCard>
+          <FlowCard
+            icon={Globe}
+            title="Website"
+            description="Your notes as a website with links, tags and search. Put it on GitHub Pages or any web host."
+            features={["One page per note", "Backlinks", "Search"]}
+            shortcut="mod+alt+w"
+          >
+            <Button variant="secondary" iconLeft={<Globe size={14} />} onClick={() => open("site")}>
+              Publish site…
             </Button>
           </FlowCard>
           <FlowCard
             icon={PackageOpen}
-            title="Markdown bundle"
-            description="A zip of notes with their attachments and a manifest. Wikilinks become standard Markdown links, so it reads well anywhere."
-            features={["Folder structure kept", "Attachments", "manifest.json"]}
+            title="Zip of Markdown files"
+            description="Notes and their attachments in one zip. Links keep working in other editors."
+            features={["Folders kept", "Attachments"]}
             shortcut="mod+alt+z"
           >
             <Button variant="secondary" iconLeft={<PackageOpen size={14} />} onClick={() => open("bundle")}>
-              Create bundle…
+              Create zip…
             </Button>
           </FlowCard>
         </section>
@@ -212,7 +216,7 @@ export function ExportView() {
               size="sm"
               icon={Share}
               title="No exports yet"
-              description="Exports you create show up here with shortcuts to reveal or open them."
+              description="Files you export are listed here, so you can find them again."
             />
           ) : (
             <div className="export-recents-list" role="list">
@@ -248,7 +252,7 @@ export function ExportView() {
                           )}
                           <IconButton
                             size="sm"
-                            label="Reveal in Finder"
+                            label="Show in folder"
                             icon={<FolderOpen size={14} />}
                             onClick={() => void openPath(r.path, true)}
                           />

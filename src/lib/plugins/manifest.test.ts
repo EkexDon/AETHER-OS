@@ -19,7 +19,8 @@ describe("validateManifest", () => {
   it("accepts the bundled examples", () => {
     for (const raw of [wordCount, dailyReview, randomNote]) {
       const manifest = validateManifest(raw, APP_VERSION);
-      expect(manifest.minAppVersion).toBe(APP_VERSION);
+      const [needed, app] = [parseSemver(manifest.minAppVersion ?? ""), parseSemver(APP_VERSION)];
+      expect(needed && app && compareSemver(needed, app)).toBeLessThanOrEqual(0);
       expect(manifest.id.startsWith("aether.")).toBe(true);
       expect(manifest.main).toBe("main.js");
     }

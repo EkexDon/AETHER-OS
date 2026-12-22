@@ -78,7 +78,7 @@ export function createVaultImageView(): VaultImageView {
         return;
       case "blocked":
         img.removeAttribute("src");
-        setState(dom, "error", label, "Only vault files and web images can be shown.");
+        setState(dom, "error", label, "Only files from your notes folder and web images can be shown.");
         return;
       default: {
         const { selectedNotePath, vaultPath } = useAetherStore.getState();

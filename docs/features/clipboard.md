@@ -17,7 +17,7 @@ without sending anything to a cloud service.
 
 ## How to use
 
-Open **Clipboard** in the rail (System group), press **⌘⇧V** anywhere, or
+Open **Clipboard** in the dock (System), press **⌘⇧V** anywhere, or
 run *Clipboard: open history* from the palette (⌘K). The search field is
 focused, so you can type immediately.
 
@@ -84,7 +84,7 @@ focused, so you can type immediately.
   `max_items` unpinned clips (oldest first). **Pinned clips are never
   pruned** and do not count towards the limit.
 - Every change emits `clipboard-changed { id, reason }`; the store
-  (`src/lib/clipboardStore.ts`) refreshes the stats (status bar) and, while
+  (`src/lib/clipboardStore.ts`) refreshes the stats (status menu) and, while
   the view is mounted, the list.
 
 ### Privacy

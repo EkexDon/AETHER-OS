@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
+  AppWindow,
+  Columns2,
   Command as CommandIcon,
   Settings,
   Keyboard,
@@ -14,10 +16,17 @@ import {
   Zap,
   Scissors,
   FilePlus2,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  CalendarPlus,
+  ListPlus,
 } from "lucide-react";
 import { createCommandContext, type CommandContext } from "./context";
 import { matchesShortcut, type KeyLike } from "../shortcuts";
 import type { ViewMode } from "../../views/modes";
+import { AREAS, neighbourTab } from "../../views/areas";
+import { useSplitStore } from "../../shell/split";
+import { canOpenWindow, openInWindow } from "../../shell/windows";
 // Feature command imports go directly above your anchor:
 import { clipboardCommands } from "../clipboard/commands";
 // @anchor:command-import:clipboard
@@ -39,6 +48,17 @@ import { syncCommands } from "../sync/commands";
 // @anchor:command-import:sync
 import { onboardingCommands } from "../onboarding/commands";
 // @anchor:command-import:onboarding
+import { filesCommands } from "../files/commands";
+// @anchor:command-import:files
+import { templatesCommands } from "../templates/commands";
+import { writingCommands } from "../writing/commands";
+// @anchor:command-import:templates
+import { studyCommands } from "../study/commands";
+// @anchor:command-import:study
+import { plannerCommands } from "../planner/commands";
+import { projectCommands } from "../projects/commands";
+import { toolCommands } from "../tools/commands";
+// @anchor:command-import:planner
 
 export type { CommandContext } from "./context";
 
@@ -58,6 +78,8 @@ export interface CommandContribution {
   /** Extra search terms. */
   keywords?: string[];
   run: (ctx: CommandContext) => void | Promise<void>;
+  /** `false` keeps it out of the palette, for keys whose target has a command of its own there. */
+  palette?: false;
   /** Hide/disable the command unless this returns true. */
   when?: (ctx: CommandContext) => boolean;
 }
@@ -187,6 +209,17 @@ export function viewNavigationCommands(views: NavigableView[]): CommandContribut
   }));
 }
 
+/** One key per area of the dock; the palette lists the views themselves. */
+const areaCommands: CommandContribution[] = AREAS.map((area) => ({
+  id: `area.${area.id}`,
+  title: area.label,
+  group: COMMAND_GROUPS.navigation,
+  icon: area.icon,
+  shortcut: area.shortcut,
+  palette: false,
+  run: (ctx) => ctx.openArea(area.id),
+}));
+
 /** Built-in commands. Feature agents add `...yourCommands,` above their anchor. */
 export const CORE_COMMANDS: CommandContribution[] = [
   {
@@ -204,8 +237,26 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.capture,
     icon: FilePlus2,
     shortcut: "mod+n",
-    keywords: ["create", "page", "document"],
+    keywords: ["create", "page", "document", "neue notiz"],
     run: (ctx) => ctx.openNewNote(),
+  },
+  {
+    id: "task.new",
+    title: "New task",
+    group: COMMAND_GROUPS.capture,
+    icon: ListPlus,
+    shortcut: "mod+shift+t",
+    keywords: ["create", "todo", "add", "due", "neue aufgabe"],
+    run: (ctx) => ctx.openCreate("task"),
+  },
+  {
+    id: "calendar.newEvent",
+    title: "New event",
+    group: COMMAND_GROUPS.capture,
+    icon: CalendarPlus,
+    shortcut: "mod+alt+n",
+    keywords: ["create", "appointment", "meeting", "neuer termin"],
+    run: (ctx) => ctx.openCreate("event"),
   },
   {
     id: "capture.quick",
@@ -234,13 +285,34 @@ export const CORE_COMMANDS: CommandContribution[] = [
     keywords: ["chat", "assistant", "ai", "ollama", "openrouter"],
     run: (ctx) => ctx.toggleAgentPanel(),
   },
+  ...areaCommands,
+  {
+    id: "app.nextTab",
+    title: "Next tab",
+    group: COMMAND_GROUPS.navigation,
+    icon: ArrowRightToLine,
+    shortcut: "mod+alt+arrowright",
+    palette: false,
+    when: (ctx) => neighbourTab(ctx.view, 1) !== null,
+    run: (ctx) => ctx.stepTab(1),
+  },
+  {
+    id: "app.previousTab",
+    title: "Previous tab",
+    group: COMMAND_GROUPS.navigation,
+    icon: ArrowLeftToLine,
+    shortcut: "mod+alt+arrowleft",
+    palette: false,
+    when: (ctx) => neighbourTab(ctx.view, -1) !== null,
+    run: (ctx) => ctx.stepTab(-1),
+  },
   {
     id: "app.settings",
     title: "Open settings",
     group: COMMAND_GROUPS.general,
     icon: Settings,
     shortcut: "mod+,",
-    keywords: ["preferences", "config", "vault", "api key"],
+    keywords: ["preferences", "config", "vault", "api key", "einstellungen"],
     run: (ctx) => ctx.openSettings(),
   },
   {
@@ -249,7 +321,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.general,
     icon: Keyboard,
     shortcut: "mod+/",
-    keywords: ["help", "keys", "hotkeys", "cheatsheet"],
+    keywords: ["help", "keys", "hotkeys", "cheatsheet", "tastenkürzel", "kurzbefehle"],
     run: (ctx) => ctx.openShortcuts(),
   },
   {
@@ -258,7 +330,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.appearance,
     icon: SunMoon,
     shortcut: "mod+shift+l",
-    keywords: ["theme", "dark mode", "light mode", "appearance"],
+    keywords: ["theme", "dark mode", "light mode", "appearance", "dunkel", "hell"],
     run: (ctx) => ctx.toggleTheme(),
   },
   {
@@ -286,13 +358,31 @@ export const CORE_COMMANDS: CommandContribution[] = [
     run: (ctx) => ctx.setThemePreference("system"),
   },
   {
-    id: "appearance.toggleRailLabels",
-    title: "Toggle navigation labels",
+    id: "appearance.toggleSidebar",
+    title: "Show or hide the notes sidebar",
     group: COMMAND_GROUPS.appearance,
     icon: PanelLeft,
-    shortcut: "mod+\\",
-    keywords: ["sidebar", "rail", "expand", "collapse", "labels"],
-    run: (ctx) => ctx.toggleRailLabels(),
+    shortcut: "mod+shift+s",
+    keywords: ["sidebar", "tree", "folders", "collapse"],
+    run: (ctx) => ctx.toggleSidebar(),
+  },
+  {
+    id: "appearance.split",
+    title: "Split view on or off",
+    group: COMMAND_GROUPS.appearance,
+    icon: Columns2,
+    shortcut: "mod+shift+b",
+    keywords: ["beside", "two", "half", "side by side", "tile"],
+    run: () => useSplitStore.getState().toggle(),
+  },
+  {
+    id: "appearance.window",
+    title: "Open this view in its own window",
+    group: COMMAND_GROUPS.appearance,
+    icon: AppWindow,
+    keywords: ["second", "screen", "monitor", "detach"],
+    when: (ctx) => canOpenWindow(ctx.view),
+    run: (ctx) => openInWindow(ctx.view),
   },
   {
     id: "appearance.toggleDensity",
@@ -322,6 +412,17 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:sync
   ...onboardingCommands,
   // @anchor:command:onboarding
+  ...filesCommands,
+  // @anchor:command:files
+  ...templatesCommands,
+  ...writingCommands,
+  // @anchor:command:templates
+  ...studyCommands,
+  // @anchor:command:study
+  ...plannerCommands,
+  ...projectCommands,
+  ...toolCommands,
+  // @anchor:command:planner
 ];
 
 registerCommands(CORE_COMMANDS);

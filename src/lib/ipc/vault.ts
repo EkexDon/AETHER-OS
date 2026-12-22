@@ -22,3 +22,6 @@ export const getVaultStats = () => call<VaultStats>("cmd_get_vault_stats");
  * paths outside the vault, other file types and files above 25 MB.
  */
 export const readVaultAsset = (path: string) => call<VaultAsset>("cmd_read_vault_asset", { path });
+
+/** Save a pasted or dropped file next to the notes; returns its name for `![[name]]`. */
+export const saveVaultAsset = (name: string, dataBase64: string) => call<string>("cmd_save_vault_asset", { name, dataBase64 });

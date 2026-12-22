@@ -1,5 +1,6 @@
 import errorRs from "../../../src-tauri/src/engine/error.rs?raw";
 import { describe, expect, it } from "vitest";
+import { ERROR_CATEGORIES, humanizeError } from "../errors";
 import type { SyncReport, SyncStatus } from "../../types";
 import {
   baseName,
@@ -7,8 +8,6 @@ import {
   displayPath,
   errorText,
   formatBytes,
-  ERROR_CATEGORIES,
-  humanizeError,
   intervalLabel,
   progressPercent,
   progressText,
@@ -134,7 +133,7 @@ describe("progress and reports", () => {
       "The sync folder is not reachable: /Volumes/x"
     );
     expect(humanizeError("I/O error: disk full")).toBe("Disk full");
-    expect(errorText(new Error("vault error: no vault"))).toBe("No vault");
+    expect(errorText(new Error("vault error: no vault"))).toBe("No notes folder");
     expect(errorText("plain")).toBe("Plain");
   });
 
@@ -147,7 +146,7 @@ describe("progress and reports", () => {
 
   it("strips nested prefixes and leaves unknown text alone", () => {
     expect(humanizeError("invalid input: invalid input: asset not found: x.png")).toBe("Asset not found: x.png");
-    expect(humanizeError("  vault error:   no vault  ")).toBe("No vault");
+    expect(humanizeError("  vault error:   no vault  ")).toBe("No notes folder");
     expect(humanizeError("Error: custom")).toBe("Error: custom");
     expect(humanizeError("")).toBe("");
   });

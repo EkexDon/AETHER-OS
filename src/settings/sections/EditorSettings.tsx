@@ -85,7 +85,7 @@ export function EditorSettings() {
   };
 
   return (
-    <SettingsPage title="Editor" description="How notes look while you write, and how AETHER-OS opens code outside the built-in IDE.">
+    <SettingsPage title="Editor" description="How notes look while you write, and how AETHER-OS opens code outside its own code editor.">
       <SettingsGroup title="Note editor" description="Applies instantly to the Notes view.">
         <SettingsRow
           label="Text size"

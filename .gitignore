@@ -35,6 +35,8 @@ src-tauri/.cargo
 *.db
 *.db-journal
 src-tauri/icons/*.png
+src-tauri/icons/android/
+src-tauri/icons/ios/
 src-tauri/gen
 
 # tooling scratch

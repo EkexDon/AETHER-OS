@@ -52,7 +52,7 @@ describe("scope helpers", () => {
   it("summarises scopes", () => {
     expect(scopeSummary({ kind: "note", value: `${ROOT}/Projects/Alpha.md` }, ROOT)).toBe("Alpha");
     expect(scopeSummary({ kind: "folder", value: `${ROOT}/Projects` }, ROOT)).toBe("Projects/");
-    expect(scopeSummary({ kind: "folder", value: ROOT }, ROOT)).toBe("Whole vault");
+    expect(scopeSummary({ kind: "folder", value: ROOT }, ROOT)).toBe("All notes");
     expect(scopeSummary({ kind: "tag", value: "#rust" }, ROOT)).toBe("#rust");
     expect(scopeSummary({ kind: "selection", value: ["a"] }, ROOT)).toBe("1 selected note");
   });

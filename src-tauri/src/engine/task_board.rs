@@ -34,7 +34,8 @@ pub struct TaskProjectPatch {
     pub description: Option<String>,
     #[serde(default)]
     pub color: Option<String>,
-    #[serde(default)]
+    /// Absent = unchanged, `null` = cleared.
+    #[serde(default, deserialize_with = "present")]
     pub icon: Option<Option<String>>,
 }
 
@@ -54,6 +55,16 @@ pub struct TaskItem {
     pub updated_at: String,
 }
 
+/// Deserialize a tri-state patch field. Plain serde maps `null` to the outer
+/// `None` ("leave alone"), which made it impossible to clear a due date.
+fn present<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
 /// Patch for updating a task item.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TaskItemPatch {
@@ -67,7 +78,8 @@ pub struct TaskItemPatch {
     pub status: Option<String>,
     #[serde(default)]
     pub priority: Option<String>,
-    #[serde(default)]
+    /// Absent = unchanged, `null` = cleared.
+    #[serde(default, deserialize_with = "present")]
     pub due_date: Option<Option<String>>,
     #[serde(default)]
     pub labels: Option<Vec<String>>,
@@ -428,6 +440,39 @@ mod tests {
         assert!(
             victim.exists(),
             "files outside the folders are never deleted"
+        );
+    }
+
+    #[test]
+    fn a_json_patch_can_keep_set_and_clear_the_due_date() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let engine = TaskBoardEngine::new(temp.path()).expect("engine");
+        let project = engine.create_project("P", "", "#112233", None).expect("p");
+        let due = Some("2026-12-24".to_owned());
+        let task = engine
+            .create_task(
+                &project.id,
+                "T",
+                "",
+                "todo",
+                "none",
+                due.clone(),
+                vec![],
+                None,
+            )
+            .expect("task");
+        let patched = |json: &str| {
+            let patch: TaskItemPatch = serde_json::from_str(json).expect("patch");
+            engine
+                .update_task(&task.id, patch)
+                .expect("update")
+                .due_date
+        };
+        assert_eq!(patched(r#"{"title":"New"}"#), due);
+        assert_eq!(patched(r#"{"due_date":null}"#), None);
+        assert_eq!(
+            patched(r#"{"due_date":"2027-01-02"}"#),
+            Some("2027-01-02".to_owned())
         );
     }
 

@@ -50,7 +50,7 @@ export function VaultTasksStatusItem() {
     .join(" · ");
 
   return (
-    <Tooltip content={`${tooltip} — open Note Tasks`} shortcut="mod+alt+c" placement="top">
+    <Tooltip content={`${tooltip} — open To-dos`} shortcut="mod+alt+c" placement="top">
       <button
         type="button"
         className={`statusbar-item vt-status${dueToday === 0 ? " is-overdue" : ""}`}

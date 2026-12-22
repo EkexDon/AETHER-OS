@@ -5,7 +5,6 @@ import type {
   CalendarView,
   Conversation,
   GraphData,
-  IcsImportResult,
   MemoryFact,
   Project,
   ReminderSettings,
@@ -18,6 +17,7 @@ import type {
 } from "../types";
 
 import type { ViewMode } from "../views/modes";
+import { todayIso } from "./vaulttasks/dates";
 
 /** Re-exported for existing imports; the source of truth is `src/views/modes.ts`. */
 export type { ViewMode };
@@ -56,9 +56,9 @@ function loadModelByProvider(): Record<AiProvider, string> {
 
 function loadChatOpen(): boolean {
   try {
-    return localStorage.getItem(CHAT_OPEN_STORAGE_KEY) !== "false";
+    return localStorage.getItem(CHAT_OPEN_STORAGE_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -218,7 +218,7 @@ export const useAetherStore = create<AetherState>((set) => ({
   // Calendar
   calendarEvents: [],
   calendarView: "month",
-  calendarDate: new Date().toISOString().slice(0, 10),
+  calendarDate: todayIso(),
   calendarImportExportOpen: false,
   calendarRemindersOpen: false,
   reminderSettings: loadReminderSettings(),

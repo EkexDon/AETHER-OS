@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { TaskBoard } from "./TaskBoard";
+import { relativeDueLabel, todayIso } from "../lib/vaulttasks/dates";
 import { useAetherStore } from "../lib/store";
 import type { TaskProject, TaskItem } from "../types";
 
@@ -101,7 +102,7 @@ describe("TaskBoard", () => {
 
     // Columns
     expect(screen.getByText("Backlog")).toBeInTheDocument();
-    expect(screen.getByText("Todo")).toBeInTheDocument();
+    expect(screen.getByText("To do")).toBeInTheDocument();
     expect(screen.getByText("In Progress")).toBeInTheDocument();
     expect(screen.getByText("Done")).toBeInTheDocument();
 
@@ -112,7 +113,7 @@ describe("TaskBoard", () => {
 
     // Labels & Due date
     expect(screen.getAllByText("gameplay").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("2026-10-15")).toBeInTheDocument();
+    expect(screen.getByText(relativeDueLabel("2026-10-15", todayIso()))).toBeInTheDocument();
   });
 
   it("filters tasks by search query", () => {
@@ -161,5 +162,13 @@ describe("TaskBoard", () => {
     fireEvent.click(newBtn);
 
     expect(useAetherStore.getState().taskDetailModalOpen).toBe(true);
+  });
+
+  it("moves a focused card with Alt and the arrow keys", () => {
+    useAetherStore.setState({ taskProjects: [mockProject], selectedProjectId: "p1", tasks: mockTasks });
+    render(<TaskBoard />);
+    const card = screen.getByText("Sound Effects").closest<HTMLElement>(".task-kanban-card")!;
+    fireEvent.keyDown(card, { key: "ArrowLeft", altKey: true });
+    expect(useAetherStore.getState().tasks.find((t) => t.title === "Sound Effects")?.status).toBe("in_progress");
   });
 });

@@ -6,6 +6,7 @@ use crate::commands::ide_commands::workspace;
 use crate::engine::desktop;
 use crate::engine::diagnostics::open_in_file_manager;
 use crate::engine::fs_guard;
+use crate::engine::projects::{detect_code_folders, detect_language, scan_directory, CodeFolder};
 use crate::engine::workspace::Workspace;
 use crate::AppState;
 use tauri::State;
@@ -54,31 +55,6 @@ pub struct Project {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectDirsConfig {
     pub directories: Vec<String>,
-}
-
-fn is_project_dir(path: &Path) -> bool {
-    path.join(".git").exists()
-        || path.join("package.json").exists()
-        || path.join("Cargo.toml").exists()
-}
-
-fn detect_language(path: &Path) -> String {
-    if path.join("Cargo.toml").exists() {
-        return "rust".to_owned();
-    }
-    if path.join("package.json").exists() {
-        if path.join("tsconfig.json").exists() {
-            return "typescript".to_owned();
-        }
-        return "javascript".to_owned();
-    }
-    if path.join("pyproject.toml").exists() || path.join("requirements.txt").exists() {
-        return "python".to_owned();
-    }
-    if path.join("go.mod").exists() {
-        return "go".to_owned();
-    }
-    "unknown".to_owned()
 }
 
 fn run_git(path: &Path, args: &[&str]) -> Option<String> {
@@ -132,33 +108,6 @@ fn git_info(path: &Path) -> (Option<String>, Option<String>, Option<String>, Opt
     };
 
     (branch, status, msg, date)
-}
-
-fn scan_directory(dir: &Path, depth: u32) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    if depth > 3 {
-        return found;
-    }
-    if is_project_dir(dir) {
-        found.push(dir.to_path_buf());
-        return found;
-    }
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return found,
-    };
-    for entry in entries.filter_map(|e| e.ok()) {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || name == "node_modules" || name == "target" || name == "dist" {
-            continue;
-        }
-        found.extend(scan_directory(&path, depth + 1));
-    }
-    found
 }
 
 /// Folders a project path from the UI may live in: the configured project
@@ -259,6 +208,19 @@ fn validate_project_dir(dir: &str, config_dir: &Path) -> Result<String, String> 
 /// Find code projects below `directories`. Only folders inside the
 /// configured project folders or the vault are scanned; others are skipped
 /// like missing ones.
+/// The usual code folders in the home folder that hold projects.
+#[tauri::command]
+pub async fn cmd_detect_code_folders(app: tauri::AppHandle) -> Result<Vec<CodeFolder>, String> {
+    use tauri::Manager;
+    let home = app
+        .path()
+        .home_dir()
+        .map_err(|e| format!("cannot find your home folder: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || detect_code_folders(&home))
+        .await
+        .map_err(|e| format!("the search was interrupted: {e}"))
+}
+
 #[tauri::command]
 pub async fn cmd_scan_projects(
     state: State<'_, AppState>,
@@ -272,7 +234,7 @@ pub async fn cmd_scan_projects(
         let Ok(dir) = resolve_in_roots(&roots, dir_str) else {
             continue;
         };
-        for path in scan_directory(&dir, 0) {
+        for path in scan_directory(&dir) {
             let path_str = path.to_string_lossy().to_string();
             if !seen.insert(path_str.clone()) {
                 continue;
@@ -281,7 +243,7 @@ pub async fn cmd_scan_projects(
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| path_str.clone());
-            let language = detect_language(&path);
+            let language = detect_language(&path).to_owned();
             let (git_branch, git_status, last_commit_msg, last_commit_date) = git_info(&path);
             projects.push(Project {
                 name,
@@ -402,11 +364,7 @@ pub async fn cmd_remove_project_dir(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        detect_language, is_project_dir, resolve_editor, resolve_folder_in_roots, resolve_in_roots,
-        scan_directory, validate_project_dir,
-    };
-    use std::path::Path;
+    use super::{resolve_editor, resolve_folder_in_roots, resolve_in_roots, validate_project_dir};
 
     /// Table: good path, `..` path, symlink escape, absolute outside path.
     #[test]
@@ -441,7 +399,7 @@ mod tests {
         let root = std::fs::canonicalize(root_dir.path()).expect("canonicalize");
         std::fs::create_dir_all(root.join("project")).expect("mkdir");
         std::fs::create_dir_all(root.join("Tool.app/Contents")).expect("mkdir");
-        touch(&root, "file.txt");
+        std::fs::write(root.join("file.txt"), "").expect("file");
         let roots = vec![root.clone()];
         assert!(resolve_folder_in_roots(&roots, &root.join("project").to_string_lossy()).is_ok());
         assert!(resolve_folder_in_roots(&roots, &root.join("Tool.app").to_string_lossy()).is_err());
@@ -482,96 +440,5 @@ mod tests {
         std::fs::create_dir(data.path().join("tasks")).expect("mkdir");
         assert!(!ok(&data.path().join("tasks").to_string_lossy()));
         assert!(!ok("/definitely/not/here/xyz"));
-    }
-
-    fn touch(dir: &Path, name: &str) {
-        std::fs::write(dir.join(name), "").expect("marker file must be written");
-    }
-
-    #[test]
-    fn detects_a_git_repository_as_a_project() {
-        let dir = tempfile::tempdir().expect("temp dir must be created");
-        std::fs::create_dir(dir.path().join(".git")).expect(".git must be created");
-        assert!(is_project_dir(dir.path()));
-    }
-
-    #[test]
-    fn detects_manifest_files_as_projects() {
-        for manifest in ["package.json", "Cargo.toml"] {
-            let dir = tempfile::tempdir().expect("temp dir must be created");
-            touch(dir.path(), manifest);
-            assert!(is_project_dir(dir.path()), "{manifest} must mark a project");
-        }
-    }
-
-    #[test]
-    fn ignores_plain_directories() {
-        let dir = tempfile::tempdir().expect("temp dir must be created");
-        touch(dir.path(), "notes.md");
-        assert!(!is_project_dir(dir.path()));
-    }
-
-    #[test]
-    fn identifies_rust_projects() {
-        let dir = tempfile::tempdir().expect("temp dir must be created");
-        touch(dir.path(), "Cargo.toml");
-        assert_eq!(detect_language(dir.path()), "rust");
-    }
-
-    #[test]
-    fn distinguishes_typescript_from_javascript() {
-        let js = tempfile::tempdir().expect("temp dir must be created");
-        touch(js.path(), "package.json");
-        assert_eq!(detect_language(js.path()), "javascript");
-
-        let ts = tempfile::tempdir().expect("temp dir must be created");
-        touch(ts.path(), "package.json");
-        touch(ts.path(), "tsconfig.json");
-        assert_eq!(detect_language(ts.path()), "typescript");
-    }
-
-    #[test]
-    fn identifies_python_and_go_projects() {
-        let py = tempfile::tempdir().expect("temp dir must be created");
-        touch(py.path(), "requirements.txt");
-        assert_eq!(detect_language(py.path()), "python");
-
-        let go = tempfile::tempdir().expect("temp dir must be created");
-        touch(go.path(), "go.mod");
-        assert_eq!(detect_language(go.path()), "go");
-    }
-
-    #[test]
-    fn falls_back_to_unknown_language() {
-        let dir = tempfile::tempdir().expect("temp dir must be created");
-        assert_eq!(detect_language(dir.path()), "unknown");
-    }
-
-    #[test]
-    fn finds_nested_projects_without_descending_into_them() {
-        let root = tempfile::tempdir().expect("temp dir must be created");
-        let project = root.path().join("my-app");
-        std::fs::create_dir(&project).expect("project dir must be created");
-        touch(&project, "Cargo.toml");
-
-        // A nested manifest inside the project must not be reported separately.
-        let nested = project.join("sub-crate");
-        std::fs::create_dir(&nested).expect("nested dir must be created");
-        touch(&nested, "Cargo.toml");
-
-        let found = scan_directory(root.path(), 0);
-        assert_eq!(found, vec![project]);
-    }
-
-    #[test]
-    fn skips_dependency_and_build_directories() {
-        let root = tempfile::tempdir().expect("temp dir must be created");
-        for ignored in ["node_modules", "target", "dist", ".cache"] {
-            let dir = root.path().join(ignored);
-            std::fs::create_dir(&dir).expect("ignored dir must be created");
-            touch(&dir, "package.json");
-        }
-
-        assert!(scan_directory(root.path(), 0).is_empty());
     }
 }

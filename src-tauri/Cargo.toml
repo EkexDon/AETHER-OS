@@ -1,6 +1,6 @@
 [package]
 name = "aether-core"
-version = "0.2.0"
+version = "0.4.0"
 description = "AETHER-OS local-first cognitive workspace"
 edition = "2021"
 rust-version = "1.77"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.0", features = [] }
 
 [dependencies]
-tauri = { version = "2.0", features = ["unstable"] }
+tauri = { version = "2.0", features = ["unstable", "protocol-asset"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -64,13 +64,24 @@ argon2 = { version = "0.5", features = ["zeroize"] }
 blake3 = "1"
 rand = "0.8"
 zeroize = "1"
+trash = "5"
+pulldown-latex = "0.8.0"
 # @anchor:deps:sync
 # @anchor:deps:onboarding
+# @anchor:deps:files
+# @anchor:deps:templates
+# @anchor:deps:study
+# @anchor:deps:planner
 
 # Unix-only: process groups for agent commands (`intel/shell_exec.rs`) and
 # the login shell lookup (`shell_env.rs`).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Places web pages above the app (`engine/linux_webview.rs`); the version
+# Tauri itself uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
 
 [dev-dependencies]
 tempfile = "3.8"

@@ -17,6 +17,8 @@ import { NoteEditor } from "./NoteEditor";
 import { useAetherStore } from "../lib/store";
 import { useVaultTasksStore } from "../lib/vaultTasksStore";
 import { LINE_FLASH_CLASS } from "../lib/editor/lineFlash";
+import { activeNoteEditor } from "../lib/writing/editorBridge";
+import { useStudyStore } from "../lib/studyStore";
 
 const PATH = "/vault/Projects/Review.md";
 const NOTE = `---
@@ -61,7 +63,8 @@ describe("NoteEditor front matter", () => {
     expect(canvas.textContent).not.toContain("title:");
     expect(canvas.textContent).not.toContain("weekly");
     expect(container.querySelector(".ProseMirror hr")).toBeNull();
-    expect(container.querySelector(".note-title")?.textContent).toBe("Review");
+    // The body already opens with the file's name, so it is not shown twice.
+    await waitFor(() => expect(container.querySelector(".note-title")).toBeNull());
     expect(screen.getByText("#weekly")).toBeInTheDocument();
   });
 
@@ -271,5 +274,44 @@ describe("NoteEditor note switching", () => {
     await waitFor(() => expect(ipc.writeNote.mock.calls.some(([path]) => path === PATH)).toBe(true), { timeout: 2500 });
     expect(ipc.writeNote.mock.calls.some(([path]) => path === other)).toBe(false);
     expect(ipc.writeNote).toHaveBeenLastCalledWith(PATH, NOTE.replace("# Review", "# Late Review"));
+  });
+});
+
+describe("NoteEditor tools", () => {
+  it("opens the flashcard dialog with the selected line split into question and answer", async () => {
+    ipc.getNoteContent.mockResolvedValue("Heap - a tree\n");
+    const { container } = render(<NoteEditor />);
+    open();
+    await waitFor(() => expect(container.querySelector(".ProseMirror p")?.textContent).toBe("Heap - a tree"));
+    act(() => {
+      activeNoteEditor()!.editor.commands.selectAll();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Make a flashcard from the selection" }));
+    expect(useStudyStore.getState().addDraft).toEqual({ front: "Heap", back: "a tree" });
+    expect(useStudyStore.getState().addTo).toBe(PATH);
+  });
+
+  it("offers row and column actions inside a table and lists headings with a word count", async () => {
+    ipc.getNoteContent.mockResolvedValue("## Sorting\n\n| a | b |\n| - | - |\n| c | d |\n");
+    const { container } = render(<NoteEditor />);
+    open();
+    await waitFor(() => expect(container.querySelector(".ProseMirror td")).not.toBeNull());
+    act(() => {
+      activeNoteEditor()!.editor.commands.setTextSelection(1);
+    });
+    expect(screen.queryByRole("button", { name: "Add row" })).toBeNull();
+    act(() => {
+      const { editor } = activeNoteEditor()!;
+      let cell = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === "tableCell" && !cell) cell = pos;
+      });
+      editor.commands.setTextSelection(cell + 2);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
+    expect(container.querySelectorAll(".ProseMirror tr")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Outline and word count" }));
+    expect(screen.getByRole("menuitem", { name: "Sorting" })).toBeInTheDocument();
+    expect(screen.getByText("5 words")).toBeInTheDocument();
   });
 });

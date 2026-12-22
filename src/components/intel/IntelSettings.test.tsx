@@ -31,13 +31,13 @@ describe("IntelSettings", () => {
     expect(await screen.findByText(/Run `git status`/)).toBeInTheDocument();
     expect(screen.getByText("denied")).toBeInTheDocument();
     await waitFor(() => expect(useIntelStore.getState().settingsLoaded).toBe(true));
-    expect(screen.getByRole("switch", { name: "Compact automatically" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: "Shorten long chats automatically" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("saves changes through the backend", async () => {
     renderSettings();
     await waitFor(() => expect(useIntelStore.getState().settingsLoaded).toBe(true));
-    fireEvent.click(screen.getByRole("switch", { name: "Compact automatically" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Shorten long chats automatically" }));
     await waitFor(() => expect(useIntelStore.getState().settings.auto_compact).toBe(false));
     fireEvent.change(screen.getByLabelText("Threshold"), { target: { value: "12000" } });
     await waitFor(() => expect(useIntelStore.getState().settings.compact_threshold_tokens).toBe(12_000));

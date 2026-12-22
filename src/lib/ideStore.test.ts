@@ -142,3 +142,16 @@ describe("useIdeStore", () => {
     expect(useIdeStore.getState().activePath).toBe("/p/a.ts");
   });
 });
+
+describe("reload", () => {
+  it("follows the disk, but never over unsaved edits", () => {
+    useIdeStore.getState().closeAll();
+    const { openFile, reload, updateContent } = useIdeStore.getState();
+    openFile("/p/a.py", "one");
+    reload("/p/a.py", "two");
+    expect(useIdeStore.getState().tabs[0].content).toBe("two");
+    updateContent("/p/a.py", "mine");
+    reload("/p/a.py", "three");
+    expect(useIdeStore.getState().tabs[0].content).toBe("mine");
+  });
+});

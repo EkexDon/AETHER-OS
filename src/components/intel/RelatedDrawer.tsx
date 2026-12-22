@@ -148,7 +148,7 @@ export function RelatedDrawer() {
                     size="sm"
                     icon={Link2}
                     title="Nothing related yet"
-                    description="Write a little more, or index the vault for semantic matches."
+                    description="Write a little more, or index your notes for semantic matches."
                   />
                 ) : (
                   suggestions.map((s) => (

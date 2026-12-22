@@ -64,7 +64,7 @@ describe("UnlockModal", () => {
     useSyncStore.setState({ status: status({}), settings, unlockOpen: true });
     unlockSync.mockResolvedValue(status({ unlocked: true, initialized: true }));
     render(<UnlockModal />);
-    const dialog = await screen.findByRole("dialog", { name: "Set a sync passphrase" });
+    const dialog = await screen.findByRole("dialog", { name: "Choose a passphrase" });
     const submit = within(dialog).getByRole("button", { name: "Set passphrase" });
     const first = within(dialog).getByLabelText("Passphrase");
     const second = within(dialog).getByLabelText("Repeat passphrase");
@@ -91,7 +91,7 @@ describe("UnlockModal", () => {
     useSyncStore.setState({ status: status({ initialized: true }), settings, unlockOpen: true });
     unlockSync.mockResolvedValue(status({ unlocked: true, initialized: true, remembered: true }));
     render(<UnlockModal />);
-    const dialog = await screen.findByRole("dialog", { name: "Unlock sync" });
+    const dialog = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
     expect(within(dialog).queryByLabelText("Repeat passphrase")).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /Remember on this device/ }));
@@ -105,7 +105,7 @@ describe("UnlockModal", () => {
     useSyncStore.setState({ status: status({ initialized: true }), settings, unlockOpen: true });
     unlockSync.mockRejectedValue(new Error("crypto error: wrong passphrase"));
     render(<UnlockModal />);
-    const dialog = await screen.findByRole("dialog", { name: "Unlock sync" });
+    const dialog = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
     fireEvent.change(within(dialog).getByLabelText("Passphrase"), { target: { value: "nope nope" } });
     fireEvent.keyDown(within(dialog).getByLabelText("Passphrase"), { key: "Enter" });
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Wrong passphrase");
@@ -115,13 +115,13 @@ describe("UnlockModal", () => {
   it("clears the typed passphrase when closed", async () => {
     useSyncStore.setState({ status: status({ initialized: true }), settings, unlockOpen: true });
     const { rerender } = render(<UnlockModal />);
-    const dialog = await screen.findByRole("dialog", { name: "Unlock sync" });
+    const dialog = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
     fireEvent.change(within(dialog).getByLabelText("Passphrase"), { target: { value: "secret words" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     useSyncStore.setState({ unlockOpen: true });
     rerender(<UnlockModal />);
-    const again = await screen.findByRole("dialog", { name: "Unlock sync" });
+    const again = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
     expect(within(again).getByLabelText("Passphrase")).toHaveValue("");
     expect(useSyncStore.getState().prompted).toBe(true);
   });

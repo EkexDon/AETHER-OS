@@ -154,7 +154,7 @@ export function VaultTasksView() {
 
   const header = (
     <ViewHeader
-      title="Note Tasks"
+      title="To-dos"
       subtitle={subtitle}
       actions={
         <>
@@ -190,13 +190,13 @@ export function VaultTasksView() {
 
   if (!vaultPath) {
     return (
-      <div className="view vt-view">
+      <div className="view is-column vt-view">
         {header}
         <div className="view-body">
           <EmptyState
             icon={FolderOpen}
-            title="No vault connected"
-            description="Note Tasks collects every - [ ] checkbox from your Markdown notes. Connect a vault to begin."
+            title="No notes folder yet"
+            description="To-dos collects every - [ ] checkbox from your Markdown notes. Choose a notes folder to begin."
             action={
               <Button variant="primary" onClick={() => openSettings("vault")}>
                 Choose a vault
@@ -262,7 +262,7 @@ export function VaultTasksView() {
   }
 
   return (
-    <div className="view vt-view">
+    <div className="view is-column vt-view">
       {header}
       <div className="view-body vt-body">
         <div className="vt-toolbar">

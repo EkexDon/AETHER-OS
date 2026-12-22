@@ -28,7 +28,7 @@ makes every other feature reachable in two keystrokes.
 
 | Key | Action |
 | --- | --- |
-| ⌘K | Open / close the launcher (also the titlebar search pill and "Commands ⌘K" in the status bar) |
+| ⌘K | Open / close the launcher (also the magnifier in the toolbar) |
 | ⌥Space | Open the launcher from anywhere on the Mac (configurable, see Settings → Search) |
 | ⌘P | *Go to file* — opens the launcher with the `/` prefix |
 | ⌘⇧P | *Run a command* — opens the launcher with the `>` prefix |
@@ -71,8 +71,12 @@ previous list stays visible while a query runs, so the list never flickers.
 | Bookmark | System browser | — |
 | Clipboard item | Copies it back to the clipboard | Clipboard history view |
 
-The IDE refuses to switch folders while files of another folder have
-unsaved changes (a toast explains why).
+Every project keeps its open files, unsaved changes included, when another
+one is opened.
+
+**Sums and typos**: `200 + 19%` shows the result on top (Enter copies it). A
+mistyped note title offers *Did you mean …*, and when nothing fits, *Create
+note* and *Ask the agent*.
 
 ### Universal Search view
 
@@ -84,8 +88,7 @@ badge when a result was found by meaning.
 
 - **Semantic** switch: fuses the vault's vector index (Ollama
   `nomic-embed-text`) into the ranking. Without an embedded vault the view
-  shows a notice with an **Index vault** button (same action as the status
-  bar "Index" item) and falls back to keyword results.
+  shows a notice with an **Index vault** button (same action as the status menu "Index" item) and falls back to keyword results.
 - **Reindex**: rebuilds every kind; the header shows progress per kind and a
   toast summarises the `IndexReport` ("412 notes · 3 180 files · 21 apps · 2.4 s").
 

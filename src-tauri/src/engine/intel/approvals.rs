@@ -182,7 +182,7 @@ fn outside(path: &Path) -> AetherError {
 
 /// True when any component of `path` below `root` starts with a dot
 /// (`.trash`, `.git`, `.obsidian`, `.nopes`).
-fn has_hidden_component(root: &Path, path: &Path) -> bool {
+pub(crate) fn has_hidden_component(root: &Path, path: &Path) -> bool {
     path.strip_prefix(root).map_or(true, |rel| {
         rel.components().any(|c| match c {
             Component::Normal(part) => part.to_string_lossy().starts_with('.'),
@@ -191,7 +191,7 @@ fn has_hidden_component(root: &Path, path: &Path) -> bool {
     })
 }
 
-fn ensure_note_inside(root: &Path, canonical: &Path) -> Result<(), AetherError> {
+pub(crate) fn ensure_note_inside(root: &Path, canonical: &Path) -> Result<(), AetherError> {
     if !canonical.starts_with(root) || canonical == root {
         return Err(outside(canonical));
     }
@@ -378,9 +378,12 @@ pub struct TrashedNote {
 pub struct MovedNote {
     pub from: String,
     pub to: String,
+    /// Links in other notes that were changed to the new place.
+    #[serde(default)]
+    pub updated_links: usize,
 }
 
-fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> {
+pub(crate) fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> {
     match std::fs::rename(from, to) {
         Ok(()) => Ok(()),
         Err(_) => {
@@ -390,57 +393,6 @@ fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> {
             Ok(())
         }
     }
-}
-
-/// Move `note` (already resolved) to `<root>/.trash/<YYYYmmdd-HHMMSS>-<name>`.
-pub fn trash_note(
-    root: &Path,
-    note: &Path,
-    now: chrono::DateTime<chrono::Local>,
-) -> Result<TrashedNote, AetherError> {
-    ensure_note_inside(root, note)?;
-    let trash = root.join(TRASH_DIR);
-    std::fs::create_dir_all(&trash)?;
-    // A symlinked `.trash` must not carry notes out of the vault.
-    if !std::fs::canonicalize(&trash)?.starts_with(root) {
-        return Err(outside(&trash));
-    }
-    let name = note
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .ok_or_else(|| AetherError::InvalidInput("note has no file name".to_owned()))?;
-    let stamp = now.format("%Y%m%d-%H%M%S").to_string();
-    let mut target = trash.join(format!("{stamp}-{name}"));
-    let mut counter = 2;
-    while target.exists() {
-        target = trash.join(format!("{stamp}-{counter}-{name}"));
-        counter += 1;
-    }
-    rename_or_copy(note, &target)?;
-    Ok(TrashedNote {
-        original_path: note.to_string_lossy().into_owned(),
-        trash_path: target.to_string_lossy().into_owned(),
-    })
-}
-
-/// Move `from` to the already-resolved `to`, creating parent folders.
-pub fn move_note(root: &Path, from: &Path, to: &Path) -> Result<MovedNote, AetherError> {
-    ensure_note_inside(root, from)?;
-    ensure_note_inside(root, to)?;
-    if to.exists() {
-        return Err(AetherError::InvalidInput(format!(
-            "a note already exists at {}",
-            to.display()
-        )));
-    }
-    if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    rename_or_copy(from, to)?;
-    Ok(MovedNote {
-        from: from.to_string_lossy().into_owned(),
-        to: to.to_string_lossy().into_owned(),
-    })
 }
 
 /// A toggled Markdown checkbox.
@@ -678,7 +630,6 @@ pub fn normalize_due_date(due: Option<&str>) -> Result<Option<String>, AetherErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     fn vault() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("vault");
@@ -708,13 +659,6 @@ mod tests {
                 mtime: 0,
             })
             .collect()
-    }
-
-    fn at() -> chrono::DateTime<chrono::Local> {
-        chrono::Local
-            .with_ymd_and_hms(2026, 9, 22, 14, 5, 9)
-            .single()
-            .expect("valid time")
     }
 
     #[test]
@@ -859,47 +803,6 @@ mod tests {
     }
 
     #[test]
-    fn trashes_notes_with_a_timestamp_and_never_overwrites() {
-        let (_dir, root) = vault();
-        let first = note(&root, "inbox/Old idea.md", "one");
-        let trashed = trash_note(&root, &first, at()).expect("trash");
-        assert!(!first.exists());
-        assert_eq!(
-            PathBuf::from(&trashed.trash_path),
-            root.join(".trash/20260922-140509-Old idea.md")
-        );
-        assert_eq!(
-            std::fs::read_to_string(&trashed.trash_path).expect("read"),
-            "one"
-        );
-
-        let second = note(&root, "inbox/Old idea.md", "two");
-        let again = trash_note(&root, &second, at()).expect("trash");
-        assert_eq!(
-            PathBuf::from(&again.trash_path),
-            root.join(".trash/20260922-140509-2-Old idea.md")
-        );
-        // The trashed files are hidden from note resolution.
-        assert!(resolve_existing_note(&root, ".trash/20260922-140509-Old idea.md", &[]).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_symlinked_trash_folder_never_receives_notes() {
-        let (_dir, root) = vault();
-        let (_other, other_root) = vault();
-        std::os::unix::fs::symlink(&other_root, root.join(TRASH_DIR)).expect("symlink");
-        let doomed = note(&root, "inbox/Keep me.md", "keep");
-        assert!(trash_note(&root, &doomed, at()).is_err());
-        assert!(doomed.exists(), "the note stays where it was");
-        assert_eq!(
-            std::fs::read_dir(&other_root).expect("read").count(),
-            0,
-            "nothing lands outside the vault"
-        );
-    }
-
-    #[test]
     fn audit_lines_stay_one_record_per_line() {
         let dir = tempfile::tempdir().expect("dir");
         let log = AuditLog::new(dir.path().join("audit.jsonl"));
@@ -950,17 +853,6 @@ mod tests {
             "exists"
         );
         assert!(resolve_move_target(&root, &from, " ").is_err());
-    }
-
-    #[test]
-    fn moves_notes_and_creates_folders() {
-        let (_dir, root) = vault();
-        let from = note(&root, "Idea.md", "content");
-        let to = resolve_move_target(&root, &from, "deep/nested/Idea v2").expect("target");
-        let moved = move_note(&root, &from, &to).expect("move");
-        assert!(!from.exists());
-        assert_eq!(std::fs::read_to_string(&to).expect("read"), "content");
-        assert_eq!(moved.to, to.to_string_lossy());
     }
 
     #[test]

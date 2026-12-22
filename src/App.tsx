@@ -2,18 +2,21 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useAetherStore } from "./lib/store";
 import { initTheme } from "./lib/theme";
 import { initAppearance, useAppearanceStore } from "./lib/appearance";
-import { getVaultPath, getVaultNotes, getVaultStats, getVaultGraph, getHealth } from "./lib/ipc";
+import { getVaultPath, getVaultNotes, getVaultStats, getVaultGraph, getHealth, isTauriRuntime } from "./lib/ipc";
 import { getView } from "./views/registry";
+import { useAreaStore } from "./views/areas";
+import type { ViewMode } from "./views/modes";
 import { VaultSidebar } from "./components/VaultSidebar";
 import { AgentChat } from "./components/AgentChat";
 import { Launcher } from "./components/launcher/Launcher";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { QuickCapture } from "./components/QuickCapture";
 import { WebClipper } from "./components/WebClipper";
-import { Titlebar } from "./shell/Titlebar";
-import { NavRail } from "./shell/NavRail";
-import { StatusBar } from "./shell/StatusBar";
+import { Toolbar } from "./shell/Toolbar";
+import { Dock } from "./shell/Dock";
+import { useSky } from "./shell/sky";
 import { ViewHost } from "./shell/ViewHost";
+import { NAVIGATE_EVENT } from "./shell/windows";
 import { ShortcutsOverlay } from "./shell/ShortcutsOverlay";
 import { NewNoteDialog } from "./shell/NewNoteDialog";
 import { FeatureHosts } from "./shell/FeatureHosts";
@@ -44,7 +47,7 @@ function readWidth(key: string, fallback: number, min: number, max: number): num
 export function App() {
   const { view, setVaultPath, setVaultNotes, setVaultStats, setGraph, setHealth, showQuickCapture, chatOpen } =
     useAetherStore();
-  const railExpanded = useAppearanceStore((s) => s.railExpanded);
+  const sidebarHidden = useAppearanceStore((s) => s.sidebarHidden);
   const shell = useShellStore();
 
   const [sidebarWidth, setSidebarWidth] = useState(() => readWidth("aether-sidebar-width", 232, SIDEBAR_MIN, SIDEBAR_MAX));
@@ -54,6 +57,30 @@ export function App() {
   latestWidths.current = { sidebar: sidebarWidth, chat: chatWidth };
 
   useGlobalShortcuts();
+  useSky();
+
+  useEffect(() => useAreaStore.getState().remember(view), [view]);
+
+  // Windows with a single view send everything else here.
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void (async () => {
+      const [{ listen }, { getCurrentWindow }] = await Promise.all([import("@tauri-apps/api/event"), import("@tauri-apps/api/window")]);
+      const off = await listen<ViewMode>(NAVIGATE_EVENT, ({ payload }) => {
+        if (!getView(payload)) return;
+        useAetherStore.getState().setView(payload);
+        void getCurrentWindow().setFocus();
+      });
+      if (gone) off();
+      else stop = off;
+    })().catch((e: unknown) => console.error("Window messages are off:", e));
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
 
   // Drag updates are coalesced into animation frames: one layout pass per
   // frame instead of one React render per mousemove event.
@@ -62,7 +89,7 @@ export function App() {
     let frame: number | null = null;
     let nextSidebar: number | undefined;
     let nextChat: number | undefined;
-    const railRight = document.querySelector(".nav-rail")?.getBoundingClientRect().right ?? 52;
+    const stageLeft = document.querySelector(".app-stage")?.getBoundingClientRect().left ?? 84;
 
     const apply = () => {
       frame = null;
@@ -72,7 +99,7 @@ export function App() {
 
     const onMove = (e: MouseEvent) => {
       if (dragging === "sidebar") {
-        nextSidebar = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, e.clientX - railRight));
+        nextSidebar = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, e.clientX - stageLeft));
         nextChat = undefined;
       } else {
         nextChat = Math.max(CHAT_MIN, Math.min(CHAT_MAX, window.innerWidth - e.clientX));
@@ -129,36 +156,34 @@ export function App() {
     })();
   }, [setVaultPath, setVaultNotes, setVaultStats, setGraph, setHealth]);
 
-  const current = getView(view);
-  const showSidebar = !current?.hidesVaultSidebar;
+  const showSidebar = !!getView(view)?.vaultSidebar && !sidebarHidden;
 
   return (
     <ToastProvider>
-      <div className={cx("app-root", railExpanded && "is-rail-expanded", dragging && "is-resizing")}>
-        <Titlebar />
+      <div className={cx("app-root", dragging && "is-resizing")}>
+        <Toolbar />
         <div className="app-shell">
-          <NavRail />
+          <Dock />
+          <div className="app-stage">
+            {showSidebar && (
+              <>
+                <ShellErrorBoundary label="Notes sidebar">
+                  <VaultSidebar width={sidebarWidth} />
+                </ShellErrorBoundary>
+                <div
+                  className="resizer resizer-sidebar"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize sidebar"
+                  onMouseDown={() => startDrag("sidebar")}
+                />
+              </>
+            )}
 
-          {/* The IDE brings its own project tree, so the vault tree would only
-              compete with it for space. */}
-          {showSidebar && (
-            <>
-              <ShellErrorBoundary label="Vault sidebar">
-                <VaultSidebar width={sidebarWidth} />
-              </ShellErrorBoundary>
-              <div
-                className="resizer resizer-sidebar"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize sidebar"
-                onMouseDown={() => startDrag("sidebar")}
-              />
-            </>
-          )}
-
-          <main className="main-content" data-view={view}>
-            <ViewHost view={view} />
-          </main>
+            <main className="main-content" data-view={view}>
+              <ViewHost view={view} />
+            </main>
+          </div>
 
           {chatOpen && (
             <>
@@ -175,7 +200,6 @@ export function App() {
             </>
           )}
         </div>
-        <StatusBar />
 
         {shell.settingsOpen && (
           <SettingsPanel

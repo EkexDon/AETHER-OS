@@ -1,14 +1,14 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { useThemeStore, type ThemePreference } from "../../lib/theme";
 import { ACCENTS, useAppearanceStore, type AccentId, type Density } from "../../lib/appearance";
-import { SegmentedControl, Switch, cx } from "../../ui";
+import { SegmentedControl, cx } from "../../ui";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
-/** Theme, accent, density and navigation-label preferences. */
+/** Theme, accent and density preferences. */
 export function AppearanceSettings() {
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
-  const { accent, setAccent, density, setDensity, railExpanded, setRailExpanded } = useAppearanceStore();
+  const { accent, setAccent, density, setDensity } = useAppearanceStore();
 
   return (
     <SettingsPage title="Appearance" description="Make AETHER-OS feel like yours. Changes apply instantly.">
@@ -31,7 +31,7 @@ export function AppearanceSettings() {
         />
         <SettingsRow
           label="Accent"
-          hint="Used sparingly: primary actions, focus and the active workspace."
+          hint="Used sparingly: main buttons, links and where the keyboard is."
           control={
             <div className="accent-picker" role="radiogroup" aria-label="Accent color">
               {ACCENTS.map((a) => {
@@ -58,7 +58,7 @@ export function AppearanceSettings() {
         />
         <SettingsRow
           label="Density"
-          hint="Compact fits more rows on screen; comfortable adds breathing room."
+          hint="Compact fits more on screen. Comfortable leaves more space."
           control={
             <SegmentedControl<Density>
               aria-label="Density"
@@ -69,13 +69,6 @@ export function AppearanceSettings() {
                 { value: "compact", label: "Compact" },
               ]}
             />
-          }
-        />
-        <SettingsRow
-          label="Navigation labels"
-          hint="Show workspace names next to the icons in the left rail."
-          control={
-            <Switch checked={railExpanded} onChange={setRailExpanded} aria-label="Show navigation labels" />
           }
         />
       </SettingsGroup>

@@ -133,6 +133,20 @@ export function repoLog(path: string, limit: number): CommitInfo[] {
     .map((c) => ({ id: c.id.slice(0, 7), summary: c.summary, author: c.author, time: c.time }));
 }
 
+/** Add a repository with these files; without a message nothing is committed yet. */
+export function addMockRepo(root: string, files: Record<string, string>, message: string | null): void {
+  mockFs.mkdir(root);
+  for (const [rel, content] of Object.entries(files)) mockFs.write(`${root}/${rel}`, content);
+  const tree = new Map(message === null ? [] : Object.entries(files));
+  const commits = message === null ? [] : [{ id: fakeSha(root), summary: message, author: "Demo User", time: nowSeconds() }];
+  repos.set(root, { root, current: "main", branches: new Map([["main", { commits, tree }]]), index: new Map(tree), ahead: 0, behind: 0 });
+}
+
+/** Set how far a repository is ahead of and behind its server. */
+export function changeMockSync(path: string, sync: { ahead?: number; behind?: number }): void {
+  Object.assign(openRepo(path), sync);
+}
+
 /** Absolute roots of all fake repositories. */
 export function repoRoots(): string[] {
   return [...repos.keys()];
@@ -193,13 +207,25 @@ export const gitHandlers: MockHandlerMap = {
     const name = argString(args, "branch");
     const target = repo.branches.get(name);
     if (!target) throw new Error(`invalid input: no such branch: ${name}`);
-    // Force checkout, like `checkout_head` with `force()` in git_repo.rs.
-    for (const rel of head(repo).tree.keys()) {
-      if (!target.tree.has(rel)) mockFs.remove(`${repo.root}/${rel}`);
+    // A safe checkout, like git_repo.rs: uncommitted changes stay, unless the
+    // other branch would overwrite one of them.
+    const from = head(repo).tree;
+    const changes = [...new Set([...from.keys(), ...target.tree.keys()])].filter((rel) => from.get(rel) !== target.tree.get(rel));
+    const onDisk = (rel: string) => (mockFs.isFile(`${repo.root}/${rel}`) ? mockFs.read(`${repo.root}/${rel}`) : undefined);
+    if (changes.some((rel) => onDisk(rel) !== from.get(rel) && onDisk(rel) !== target.tree.get(rel))) {
+      throw new Error(`Your uncommitted changes would be overwritten by “${name}”. Commit or discard them first.`);
     }
-    for (const [rel, content] of target.tree) mockFs.write(`${repo.root}/${rel}`, content);
+    for (const rel of changes) {
+      const content = target.tree.get(rel);
+      if (content === undefined) {
+        mockFs.remove(`${repo.root}/${rel}`);
+        repo.index.delete(rel);
+      } else {
+        mockFs.write(`${repo.root}/${rel}`, content);
+        repo.index.set(rel, content);
+      }
+    }
     repo.current = name;
-    repo.index = new Map(target.tree);
   },
   cmd_git_create_branch: (args) => {
     const repo = openRepo(argString(args, "path"));

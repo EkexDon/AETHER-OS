@@ -10,6 +10,8 @@ import type { AuditEntry, IntelSettings as Settings } from "../../types";
 const THRESHOLDS = [3_000, 4_000, 6_000, 8_000, 12_000, 16_000, 32_000];
 const KEEP = [2, 4, 6, 8, 12];
 const TIMEOUTS = [15, 30, 60, 120, 300];
+const CONTEXT = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
+const STEPS = [1, 3, 6, 9, 12];
 
 /** "just now", "5 min ago", "3 h ago", or a date. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
@@ -106,7 +108,7 @@ export function IntelSettings() {
 
   return (
     <SettingsPage
-      title="AI Intelligence"
+      title="Agent"
       description="Conversation memory, writing suggestions and what the agent may do on its own."
     >
       <SettingsGroup
@@ -114,11 +116,11 @@ export function IntelSettings() {
         description="Long chats are summarised so the model keeps the thread without running out of context. The full transcript stays saved."
       >
         <SettingsRow
-          label="Compact automatically"
+          label="Shorten long chats automatically"
           hint="Summarise older messages once the chat grows past the threshold."
           control={
             <Switch
-              aria-label="Compact automatically"
+              aria-label="Shorten long chats automatically"
               checked={settings.auto_compact}
               onChange={(v) => void save({ auto_compact: v })}
             />
@@ -126,7 +128,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Threshold"
-          hint="Estimated tokens (≈ 4 characters each) in the chat window before compaction."
+          hint="How long a chat may get before older messages are summarised (a token is about 4 characters)."
           htmlFor="intel-threshold"
           control={
             <Select
@@ -158,12 +160,50 @@ export function IntelSettings() {
         />
       </SettingsGroup>
 
+      <SettingsGroup
+        title="Answers"
+        description="How much the agent reads and how long it may keep looking things up for one question."
+      >
+        <SettingsRow
+          label="Context window for local models"
+          hint="Tokens Ollama reserves per answer. More fits longer notes but needs more memory and is slower."
+          htmlFor="intel-context"
+          control={
+            <Select
+              id="intel-context"
+              size="sm"
+              value={String(settings.local_context_tokens)}
+              onChange={(e) => void save({ local_context_tokens: Number(e.target.value) })}
+              options={[...new Set([...CONTEXT, settings.local_context_tokens])]
+                .sort((a, b) => a - b)
+                .map((t) => ({ value: String(t), label: `${t.toLocaleString()} tokens` }))}
+            />
+          }
+        />
+        <SettingsRow
+          label="Steps per question"
+          hint="After a lookup the model is asked again with the result. With 1 it answers right away and never sees results."
+          htmlFor="intel-steps"
+          control={
+            <Select
+              id="intel-steps"
+              size="sm"
+              value={String(settings.agent_max_steps)}
+              onChange={(e) => void save({ agent_max_steps: Number(e.target.value) })}
+              options={[...new Set([...STEPS, settings.agent_max_steps])]
+                .sort((a, b) => a - b)
+                .map((n) => ({ value: String(n), label: n === 1 ? "1 step" : `${n} steps` }))}
+            />
+          }
+        />
+      </SettingsGroup>
+
       <SettingsGroup title="Writing suggestions">
         <SettingsRow
           label="Related notes while writing"
           hint={
             <>
-              Shows “N related” in the editor’s status bar and the Related drawer (<Kbd shortcut="mod+shift+r" />).
+              Shows “N related” in the editor’s footer and the Related drawer (<Kbd shortcut="mod+shift+r" />).
             </>
           }
           control={
@@ -176,7 +216,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Let the model rank tags"
-          hint="Asks the current chat model to order the tag suggestions. It can only pick existing vault tags."
+          hint="Asks the current chat model to order the tag suggestions. It can only pick existing tags."
           control={
             <Switch
               aria-label="Let the model rank tags"
@@ -189,7 +229,7 @@ export function IntelSettings() {
 
       <SettingsGroup
         title="Agent approvals"
-        description="Commands, deletions, moves and commits always ask first. Deleted notes go to .trash in your vault."
+        description="Commands, deletions, moves and commits always ask first. Deleted notes go to .trash in your notes folder."
       >
         <SettingsRow
           label="Command timeout"

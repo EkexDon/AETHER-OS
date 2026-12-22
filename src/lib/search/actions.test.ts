@@ -14,7 +14,7 @@ vi.mock("../ipc/core", async (importOriginal) => {
 import { mockInvoke, resetMockState, setMockLatency } from "../mock/backend";
 import type { RecentHit, SearchHit } from "../../types";
 import { useAetherStore } from "../store";
-import { useIdeStore } from "../ideStore";
+import { useIdeStore, unsavedFiles } from "../ideStore";
 import { useShellStore } from "../../shell/shellStore";
 import { useSearchStore } from "../searchStore";
 import { useToastStore } from "../../ui/Toast";
@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("openHit", () => {
-  it("opens projects and files in the IDE and records a recent", async () => {
+  it("opens projects and files in the editor and records a recent", async () => {
     const [project] = await search("aether", ["project"]);
     await openHit(project);
     expect(useIdeStore.getState().rootPath).toBe(project.path);
@@ -57,7 +57,7 @@ describe("openHit", () => {
     });
   });
 
-  it("opens notes in the editor, or raw in the IDE with mod+Enter", async () => {
+  it("opens notes in the editor, or raw in the editor with mod+Enter", async () => {
     const [note] = await search("ownership", ["note"]);
     await openHit(note);
     expect(useAetherStore.getState()).toMatchObject({ view: "editor", selectedNotePath: note.path });
@@ -114,14 +114,17 @@ describe("openHit", () => {
     expect(useToastStore.getState().toasts.some((t) => t.title === "Could not open Evil")).toBe(true);
   });
 
-  it("refuses to switch IDE folders over unsaved changes", async () => {
+  it("switches projects and keeps unsaved changes of the other one", async () => {
     useIdeStore.setState({
       rootPath: "/somewhere",
       tabs: [{ path: "/somewhere/a.ts", name: "a.ts", content: "changed", savedContent: "orig", language: "typescript" }],
       activePath: "/somewhere/a.ts",
     });
-    await expect(openInIde("/Users/demo/Developer/aether-demo-app")).rejects.toThrow(/unsaved changes/);
-    expect(useIdeStore.getState().rootPath).toBe("/somewhere");
+    await openInIde("/Users/demo/Developer/aether-demo-app");
+    expect(useIdeStore.getState()).toMatchObject({ rootPath: "/Users/demo/Developer/aether-demo-app", tabs: [] });
+    expect(unsavedFiles()).toBe(1);
+    useIdeStore.getState().setRoot("/somewhere");
+    expect(useIdeStore.getState().tabs[0].content).toBe("changed");
   });
 
   it("opens bookmarks in the system browser", async () => {

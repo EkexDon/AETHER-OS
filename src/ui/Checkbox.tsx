@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useRef, type ChangeEvent, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Check, Minus } from "lucide-react";
 import { cx, mergeRefs } from "./utils";
 
@@ -23,6 +23,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
   const autoId = useId();
   const inputId = id ?? autoId;
   const innerRef = useRef<HTMLInputElement | null>(null);
+  // Ticked by hand just now — not merely shown as ticked.
+  const [fresh, setFresh] = useState(false);
 
   useEffect(() => {
     if (innerRef.current) innerRef.current.indeterminate = indeterminate;
@@ -33,6 +35,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
       className={cx(
         "ui-checkbox",
         checked && "is-checked",
+        checked && fresh && "is-fresh",
         indeterminate && "is-indeterminate",
         disabled && "is-disabled",
         className
@@ -48,7 +51,10 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         disabled={disabled}
         aria-label={label ? undefined : aria["aria-label"]}
         aria-checked={indeterminate ? "mixed" : checked}
-        onChange={(e) => onChange(e.target.checked, e)}
+        onChange={(e) => {
+          setFresh(e.target.checked);
+          onChange(e.target.checked, e);
+        }}
       />
       <span className="ui-checkbox-box" aria-hidden="true">
         {indeterminate ? <Minus size={14} strokeWidth={3} /> : checked ? <Check size={14} strokeWidth={3} /> : null}

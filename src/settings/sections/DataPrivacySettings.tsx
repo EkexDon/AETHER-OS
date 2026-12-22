@@ -16,6 +16,7 @@ import {
 import type { AppInfo, AppLogTail, CrashReport, CrashReportSummary, DataLocation } from "../../types";
 import {
   clearCrashReports,
+  disableFiles,
   getAppInfo,
   getDataLocations,
   isDesktopRuntime,
@@ -27,6 +28,7 @@ import {
   resetAppData,
   revealVault,
 } from "../../lib/ipc";
+import { useFinderStore } from "../../lib/finder/store";
 import { useAetherStore } from "../../lib/store";
 import { copyText } from "../../lib/onboarding/clipboard";
 import { formatBytes } from "../../lib/onboarding/models";
@@ -149,7 +151,7 @@ function ResetDialog({ open, onClose, keepVault }: { open: boolean; onClose: () 
             <li>
               <ShieldCheck size={14} />
               <span>
-                <strong>Your vault folder is never touched.</strong>{" "}
+                <strong>Your notes folder is never touched.</strong>{" "}
                 {keepVault ? "It stays connected after the restart." : "You will connect it again in the setup wizard."}
               </span>
             </li>
@@ -273,6 +275,11 @@ export function DataPrivacySettings() {
     }
   };
 
+  const filesAllowed = useFinderStore((s) => s.enabled);
+  useEffect(() => {
+    if (filesAllowed === null) void useFinderStore.getState().init();
+  }, [filesAllowed]);
+
   const totalSize = locations?.reduce((n, l) => n + l.size_bytes, 0) ?? 0;
 
   return (
@@ -280,12 +287,34 @@ export function DataPrivacySettings() {
       title="Data & Privacy"
       description="Everything AETHER-OS stores lives on this computer. Here is where, and what — if anything — leaves it."
     >
+      <SettingsGroup title="Access">
+        <SettingsRow
+          label="Your folders"
+          hint="Files and Media can show, move and delete what is in your home folder. Hidden and system folders stay closed."
+          control={
+            <Switch
+              checked={!!filesAllowed}
+              aria-label="Let AETHER open your folders"
+              onChange={(on) =>
+                void act("Could not change the access", async () => {
+                  if (on) await useFinderStore.getState().allow();
+                  else {
+                    await disableFiles();
+                    useFinderStore.setState({ enabled: false, listing: null, selection: [] });
+                  }
+                })
+              }
+            />
+          }
+        />
+      </SettingsGroup>
+
       <SettingsGroup title="Where your data lives">
         <SettingsRow
           label="Your notes"
-          hint={vaultPath ?? "No vault connected."}
+          hint={vaultPath ?? "No notes folder yet."}
           control={
-            <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void act("Could not reveal the vault", revealVault)}>
+            <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void act("Could not reveal the notes folder", revealVault)}>
               Reveal
             </Button>
           }
@@ -432,15 +461,15 @@ export function DataPrivacySettings() {
 
       <SettingsGroup title="Danger zone" className="obs-danger">
         <SettingsRow
-          label="Keep the vault connection"
-          hint="After the reset, AETHER-OS still points at your vault folder."
-          control={<Switch checked={keepVault} onChange={setKeepVault} aria-label="Keep the vault connection" />}
+          label="Keep the notes folder"
+          hint="After the reset, AETHER-OS still points at your notes folder."
+          control={<Switch checked={keepVault} onChange={setKeepVault} aria-label="Keep the notes folder" />}
         />
         <SettingsRow
           label="Reset app data"
           hint={
             isTauriRuntime()
-              ? "Moves the data folder to a dated backup and restarts with a fresh setup. Your vault is never touched."
+              ? "Moves the data folder to a dated backup and restarts with a fresh setup. Your notes folder is never touched."
               : "Browser preview: resets the mock backend and reloads the page."
           }
           control={

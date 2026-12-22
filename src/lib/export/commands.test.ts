@@ -31,7 +31,10 @@ function ctx(): CommandContext & { views: string[]; infos: string[] } {
     openNewNote: vi.fn(),
     toggleTheme: vi.fn(),
     setThemePreference: vi.fn(),
-    toggleRailLabels: vi.fn(),
+    toggleSidebar: vi.fn(),
+    openCreate: vi.fn(),
+    openArea: vi.fn(),
+    stepTab: vi.fn(),
     toggleDensity: vi.fn(),
     toggleAgentPanel: vi.fn(),
     toast: {

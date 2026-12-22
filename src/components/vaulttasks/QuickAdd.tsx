@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ListPlus, Plus } from "lucide-react";
 import type { VaultTaskItem, VaultTaskPriority } from "../../types";
-import { Button, Input, Kbd, Modal, Select, useToast } from "../../ui";
+import { Button, Input, Modal, Select, useToast } from "../../ui";
 import { useVaultTasksStore } from "../../lib/vaultTasksStore";
 import { composeTaskText } from "../../lib/vaulttasks/edit";
+import { todayIso } from "../../lib/vaulttasks/dates";
+import { dueText, parseQuickTask } from "../../lib/planner/plan";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -16,9 +18,12 @@ function useAddToDaily() {
     setBusy(true);
     try {
       const store = useVaultTasksStore.getState();
-      const task = await store.addToDailyNote(text);
-      toast.success("Task added to today's daily note", {
-        description: task.text_clean || task.text_raw,
+      const today = todayIso();
+      const parsed = parseQuickTask(text, today);
+      const task = await store.addToDailyNote(composeTaskText(parsed.title, parsed.due, parsed.priority));
+      const title = task.text_clean || task.text_raw;
+      toast.success("To-do added to today’s note", {
+        description: parsed.due ? `${title} · ${dueText(parsed.due, today)}` : title,
         action: { label: "Open note", onClick: () => useVaultTasksStore.getState().openTaskNote(task) },
       });
       return task;
@@ -54,12 +59,11 @@ export function QuickAddInline() {
         ref={inputRef}
         className="vt-quickadd-input"
         iconLeft={<Plus size={14} />}
-        placeholder="Add task to today's daily note"
+        placeholder="Add a to-do to today’s note… “Abgabe Freitag”"
         aria-label="New task for today's daily note"
         value={text}
         maxLength={2000}
         onChange={(e) => setText(e.target.value)}
-        suffix={!text ? <Kbd shortcut="mod+shift+t" /> : undefined}
       />
       <Button type="submit" variant="primary" loading={busy} disabled={!text.trim()}>
         Add

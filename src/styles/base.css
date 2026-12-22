@@ -184,9 +184,6 @@ select:focus-visible,
 .spin {
   animation: aether-spin 0.9s linear infinite;
 }
-
-.text-primary { color: var(--color-fg-primary); }
-.text-secondary { color: var(--color-fg-secondary); }
 .text-tertiary { color: var(--color-fg-tertiary); }
 
 .mono {
@@ -236,7 +233,6 @@ select:focus-visible,
 /* ── Hit areas ──────────────────────────────────────────────────
    Dense controls keep their visual size; an invisible ring makes them
    at least ~28 px to point at (Button / IconButton: see button.css). */
-.dir-chip-remove,
 .terminal-tab-close,
 .vt-stat,
 .ui-segment,
@@ -246,7 +242,6 @@ select:focus-visible,
   position: relative;
 }
 
-.dir-chip-remove::after,
 .terminal-tab-close::after,
 .vt-stat::after,
 .ui-segment::after,
@@ -258,7 +253,6 @@ select:focus-visible,
   position: absolute;
 }
 
-.dir-chip-remove::after,
 .terminal-tab-close::after {
   inset: -6px;
 }

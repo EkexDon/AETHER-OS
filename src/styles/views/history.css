@@ -553,10 +553,8 @@
   grid-template-columns: 1fr 1fr;
   border-bottom: 1px solid var(--color-border-subtle);
   font-family: var(--font-ui);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   color: var(--color-fg-tertiary);
 }
 
@@ -646,7 +644,7 @@
 .ui-modal-backdrop:has(> .history-drawer) {
   justify-content: flex-end;
   align-items: stretch;
-  padding: calc(var(--titlebar-height) + var(--space-2)) var(--space-2) calc(var(--statusbar-height) + var(--space-2));
+  padding: calc(var(--toolbar-height) + var(--space-2)) var(--space-2) var(--space-4);
 }
 
 .ui-modal.history-drawer {
@@ -682,4 +680,14 @@
   .ui-modal.history-drawer {
     animation: none;
   }
+}
+
+/* Narrow panes: the buttons move under the hint instead of squeezing it. */
+.history-pane-foot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.history-pane-foot .history-foot-hint {
+  flex: 1 1 140px;
 }

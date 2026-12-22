@@ -74,7 +74,7 @@ export function HistorySettings() {
   const openInIde = () => {
     if (!status?.vault_path) return;
     const error = openVaultRepoInIde(status.vault_path);
-    if (error) toast.error("Cannot open the vault in the IDE", { description: error });
+    if (error) toast.error("Cannot open the notes folder in the IDE", { description: error });
   };
 
   const enabled = status?.enabled ?? true;
@@ -83,7 +83,7 @@ export function HistorySettings() {
   return (
     <SettingsPage
       title="History"
-      description="Every note save is committed to a local Git repository inside your vault, so you can browse, compare and restore any version. Nothing leaves this machine."
+      description="Every note save is committed to a local Git repository inside your notes folder, so you can browse, compare and restore any version. Nothing leaves this machine."
     >
       {statusError && (
         <div className="ui-notice ui-notice-danger" role="alert">
@@ -135,7 +135,7 @@ export function HistorySettings() {
             ) : hasVault ? (
               enabled ? "Created with the first snapshot." : "No history repository yet."
             ) : (
-              "Connect a vault first."
+              "Choose a notes folder first."
             )
           }
           control={
@@ -159,7 +159,7 @@ export function HistorySettings() {
         />
         <SettingsRow
           label="File watcher"
-          hint="Watches the vault folder for saved notes."
+          hint="Watches the notes folder for saved notes."
           control={
             status?.watching ? (
               <Badge variant="success" dot>

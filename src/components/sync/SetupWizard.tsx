@@ -125,7 +125,7 @@ export function SetupWizard() {
       open={open}
       onClose={close}
       title="Set up encrypted sync"
-      description="Sync your vault through a folder you already use — iCloud Drive, Dropbox, Syncthing, a USB stick or a NAS."
+      description="Sync your notes folder through a folder you already use — iCloud Drive, Dropbox, Syncthing, a USB stick or a NAS."
       icon={FolderSync}
       size="md"
       dismissible={!busy}
@@ -176,7 +176,7 @@ export function SetupWizard() {
             <div className={`ui-notice ${info.initialized ? "ui-notice-success" : ""} sync-notice`} role="status">
               {info.initialized ? (
                 <span>
-                  This folder already holds an encrypted AETHER store with{" "}
+                  This folder already holds locked AETHER notes from{" "}
                   <strong>
                     {info.device_count} device{info.device_count === 1 ? "" : "s"}
                   </strong>
@@ -184,7 +184,7 @@ export function SetupWizard() {
                   {info.created_at ? ` (${absoluteTime(info.created_at)})` : ""}. You will join it.
                 </span>
               ) : (
-                <span>A new encrypted store will be created in this folder.</span>
+                <span>A new locked copy will be created in this folder.</span>
               )}
             </div>
           )}
@@ -194,8 +194,8 @@ export function SetupWizard() {
                 <Lock size={16} />
               </span>
               <div>
-                <strong>Encrypted on this device.</strong> A key derived from your passphrase (Argon2id) encrypts
-                every file with AES-256-GCM before it reaches the folder.
+                <strong>Encrypted on this device.</strong> Every file is locked with your passphrase
+                before it reaches the folder.
               </div>
             </li>
             <li>
@@ -203,7 +203,7 @@ export function SetupWizard() {
                 <ShieldCheck size={16} />
               </span>
               <div>
-                <strong>Your sync tool only sees noise.</strong> Contents and file names are hidden; nobody — not
+                <strong>Your cloud only sees noise.</strong> Contents and file names are hidden; nobody — not
                 Apple, Dropbox or a thief with the USB stick — can read them.
               </div>
             </li>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, ArchiveRestore, FileArchive, RefreshCw, ShieldCheck } from "lucide-react";
 import { useSyncStore } from "../../lib/syncStore";
 import { absoluteTime, errorText, formatBytes, relativeTime } from "../../lib/sync/format";
@@ -18,6 +18,7 @@ export function BackupsCard() {
   const loadBackups = useSyncStore((s) => s.loadBackups);
   const createBackup = useSyncStore((s) => s.createBackup);
   const openUnlock = useSyncStore((s) => s.openUnlock);
+  const unlockOpen = useSyncStore((s) => s.unlockOpen);
   const toast = useToast();
 
   const [dir, setDir] = useState(backupsDir ?? settings?.backup_dir ?? "");
@@ -44,8 +45,12 @@ export function BackupsCard() {
     }
   };
 
+  /** "Back up now" was pressed while locked: carry on once unlocked. */
+  const wanted = useRef(false);
+
   const create = async () => {
     if (!status?.unlocked) {
+      wanted.current = true;
       openUnlock();
       return;
     }
@@ -68,6 +73,12 @@ export function BackupsCard() {
     }
   };
 
+  useEffect(() => {
+    if (!wanted.current || unlockOpen) return;
+    wanted.current = false;
+    if (status?.unlocked) void create();
+  }, [unlockOpen, status?.unlocked]);
+
   const restoreFromFile = async () => {
     const file = await pickBackupFile(dir || null).catch(() => null);
     if (file) setRestorePath(file);
@@ -80,7 +91,9 @@ export function BackupsCard() {
           <h2 className="sync-card-title" id="sync-backups-title">
             Backups
           </h2>
-          <p className="sync-card-subtitle">One-click encrypted snapshots you can verify and restore anywhere.</p>
+          <p className="sync-card-subtitle">
+            A copy of your notes, locked with your passphrase, in a folder you choose — for example on a USB stick.
+          </p>
         </div>
         <div className="sync-card-actions">
           <Button variant="ghost" size="sm" iconLeft={<ArchiveRestore size={14} />} onClick={() => void restoreFromFile()}>
@@ -93,7 +106,7 @@ export function BackupsCard() {
             onClick={() => void create()}
             loading={creating}
           >
-            {status?.unlocked ? "Back up now" : "Unlock to back up"}
+            {status?.unlocked || !status?.initialized ? "Back up now" : "Unlock and back up"}
           </Button>
         </div>
       </header>
@@ -122,7 +135,7 @@ export function BackupsCard() {
         checked={includeAppData}
         onChange={setIncludeAppData}
         label="Include app data"
-        description="Memory, calendar, tasks and AETHER notes."
+        description="Memory, calendar, to-dos and saved answers."
       />
 
       {loading && backups.length === 0 ? (

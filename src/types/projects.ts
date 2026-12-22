@@ -11,3 +11,10 @@ export interface Project {
   last_commit_date: number | null;
   language: string;
 }
+
+/** A folder with projects, offered during setup (`cmd_detect_code_folders`). */
+export interface CodeFolder {
+  path: string;
+  name: string;
+  project_count: number;
+}

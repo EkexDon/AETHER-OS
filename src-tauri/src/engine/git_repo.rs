@@ -500,15 +500,29 @@ impl GitRepo {
             .ok()
             .map(str::to_string)
             .ok_or_else(|| AetherError::InvalidInput(format!("branch has no reference: {name}")))?;
+        let target = branch
+            .get()
+            .peel(git2::ObjectType::Commit)
+            .map_err(|e| AetherError::Vault(format!("cannot read {name}: {e}")))?;
+
+        // A safe checkout first: it keeps uncommitted changes, and refuses
+        // when the other branch would overwrite one of them.
+        let mut opts = git2::build::CheckoutBuilder::new();
+        opts.safe();
+        self.repo
+            .checkout_tree(&target, Some(&mut opts))
+            .map_err(|e| {
+                if e.code() == git2::ErrorCode::Conflict {
+                    AetherError::Message(format!(
+                        "Your uncommitted changes would be overwritten by “{name}”. Commit or discard them first."
+                    ))
+                } else {
+                    AetherError::Vault(format!("checkout failed: {e}"))
+                }
+            })?;
         self.repo
             .set_head(&refname)
-            .map_err(|e| AetherError::Vault(format!("cannot switch to {name}: {e}")))?;
-
-        let mut opts = git2::build::CheckoutBuilder::new();
-        opts.force();
-        self.repo
-            .checkout_head(Some(&mut opts))
-            .map_err(|e| AetherError::Vault(format!("checkout failed: {e}")))
+            .map_err(|e| AetherError::Vault(format!("cannot switch to {name}: {e}")))
     }
 
     /// Create a branch at HEAD without switching to it.
@@ -660,6 +674,39 @@ fn head_target_of_unborn(repo: &Repository) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn switching_branches_never_throws_away_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        git2::Repository::init(dir.path()).expect("init");
+        let file = dir.path().join("a.txt");
+        let repo = GitRepo::open(dir.path()).expect("open");
+        {
+            let mut config = repo.repo.config().expect("config");
+            config.set_str("user.name", "Test").expect("name");
+            config
+                .set_str("user.email", "test@example.com")
+                .expect("mail");
+        }
+        let commit = |text: &str| {
+            std::fs::write(&file, text).expect("write");
+            repo.stage(&["a.txt".to_string()]).expect("stage");
+            repo.commit(text).expect("commit");
+        };
+        commit("one");
+        let main = repo.status().expect("status").branch;
+        repo.create_branch("other").expect("branch");
+        commit("two");
+
+        std::fs::write(&file, "mine").expect("write");
+        assert!(repo.switch_branch("other").is_err());
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "mine");
+        assert_eq!(repo.status().expect("status").branch, main);
+
+        repo.create_branch("feature").expect("branch");
+        repo.switch_branch("feature").expect("switch");
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "mine");
+    }
+
     #[test]
     fn debug_upstream_resolution() {
         use super::*;

@@ -75,8 +75,8 @@ export function FocusSettings() {
 
   return (
     <SettingsPage
-      title="Focus & Pomodoro"
-      description="Work in focused intervals with short breaks. Completed sessions feed the focus statistics on Home."
+      title="Focus"
+      description="Work in focused intervals with short breaks. Completed sessions feed the focus statistics on Today."
     >
       <SettingsGroup title="Durations">
         <SettingsRow

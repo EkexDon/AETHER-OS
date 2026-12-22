@@ -1,5 +1,5 @@
 /** AI, indexing and search commands (`src-tauri/src/commands/ai_commands.rs`). */
-import type { IndexingResult, SystemHealth, VectorMatch } from "../../types";
+import type { AgentReply, IndexingResult, SystemHealth, VectorMatch } from "../../types";
 import { call, listenSafe, type UnlistenFn } from "./core";
 
 /** Embed every vault note with the local model and store the vectors. */
@@ -18,7 +18,7 @@ export const agentQueryWithNotes = (
   notePaths: string[],
   model: string,
   provider?: "ollama" | "openrouter"
-) => call<void>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider });
+) => call<AgentReply>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider });
 /** Store (or clear with `null`) the OpenRouter API key. Returns whether a key is configured. */
 export const setOpenRouterKey = (key: string | null) => call<boolean>("cmd_set_openrouter_key", { key });
 /** OpenRouter model ids (requires a configured key). */

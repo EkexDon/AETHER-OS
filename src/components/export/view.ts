@@ -10,7 +10,6 @@ export const exportView: ViewDefinition = {
   mode: "export",
   label: "Export",
   icon: Share,
-  group: "knowledge",
   component: ExportView,
   description: "Publish notes as HTML, PDF, a website or a Markdown bundle",
 };

@@ -574,6 +574,11 @@ impl NoteHistory {
                         coalesce_changes(&roots, paths.iter().cloned())
                             .into_iter()
                             .filter(|rel| is_candidate(repo, root, rel))
+                            // Watchers also report files that were only read.
+                            .filter(|rel| {
+                                repo.status_file(Path::new(rel))
+                                    .map_or(true, |status| !status.is_empty())
+                            })
                             .collect()
                     }
                 };

@@ -1,3 +1,7 @@
+import { confirmAction } from "../ui";
+import { isMacPlatform } from "../lib/shortcuts";
+import { useProjectsStore } from "../lib/projects/store";
+import { RemoteActions } from "./projects/RemoteActions";
 import { useCallback, useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -8,11 +12,10 @@ import {
   GitCommitHorizontal,
   Loader2,
   Plus,
-  RefreshCw,
 } from "lucide-react";
 import type { BranchInfo, CommitInfo, GitChangeKind, GitStatusEntry, RepoStatus } from "../types";
 import { gitBranches, gitCommit, gitCreateBranch, gitDiscard, gitLog, gitStage, gitStatus, gitSwitchBranch, gitUnstage } from "../lib/ipc";
-import { CHANGE_COLORS, changeLabel, describeSyncState, fileNameOf, formatRelativeTime, groupChanges } from "../lib/gitView";
+import { CHANGE_COLORS, changeLabel, fileNameOf, formatRelativeTime, groupChanges } from "../lib/gitView";
 
 interface IdeSourceControlProps {
   rootPath: string;
@@ -47,11 +50,17 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
     }
   }, [rootPath]);
 
+  // A pull brings new files: the open ones are read again.
+  const version = useProjectsStore((s) => s.version);
+  useEffect(() => {
+    if (version > 0) onChanged?.();
+  }, [version, onChanged]);
+
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, version]);
 
   const run = useCallback(
     async (fn: () => Promise<unknown>) => {
@@ -70,11 +79,16 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
     [refresh, onChanged]
   );
 
+  /** With nothing staged, a commit takes every change. */
   const handleCommit = () => {
     const msg = message.trim();
-    if (!msg) return;
-    setMessage("");
-    void run(() => gitCommit(rootPath, msg));
+    if (!msg || busy || !status || status.entries.length === 0) return;
+    const groups = groupChanges(status.entries);
+    void run(async () => {
+      if (groups.staged.length === 0) await gitStage(rootPath, groups.unstaged.map((e) => e.path));
+      await gitCommit(rootPath, msg);
+      setMessage("");
+    });
   };
 
   if (error && !status) {
@@ -95,15 +109,13 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
   }
 
   const { staged, unstaged } = groupChanges(status.entries);
+  const committing = staged.length || unstaged.length;
 
   return (
     <div className="scm-panel">
       <div className="scm-toolbar">
         <span className="scm-branch" title="Current branch">
           <GitBranch size={14} /> {status.branch}
-          {describeSyncState(status.ahead, status.behind) && (
-            <span className="scm-sync">{describeSyncState(status.ahead, status.behind)}</span>
-          )}
           <button
             className="btn btn-icon btn-sm"
             onClick={() => setShowBranches((v) => !v)}
@@ -112,9 +124,7 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
             <ChevronDown size={14} style={{ transform: showBranches ? "none" : "rotate(-90deg)" }} />
           </button>
         </span>
-        <button className="btn btn-icon btn-sm" onClick={() => void refresh()} title="Refresh status">
-          <RefreshCw size={14} />
-        </button>
+        <RemoteActions path={rootPath} status={status} compact />
       </div>
 
       {showBranches && (
@@ -140,16 +150,21 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
               if (!name) return;
               setNewBranchName("");
               setShowBranches(false);
-              void run(() => gitCreateBranch(rootPath, name));
+              // A new branch is made to work on it.
+              void run(async () => {
+                await gitCreateBranch(rootPath, name);
+                await gitSwitchBranch(rootPath, name);
+              });
             }}
           >
             <input
               value={newBranchName}
               onChange={(e) => setNewBranchName(e.target.value)}
-              placeholder="new branch name…"
+              aria-label="Name of the new branch"
+              placeholder="New branch name"
               spellCheck={false}
             />
-            <button type="submit" className="btn btn-icon btn-sm" disabled={!newBranchName.trim() || busy}>
+            <button type="submit" className="btn btn-icon btn-sm" aria-label="Create branch and switch to it" title="Create branch and switch to it" disabled={!newBranchName.trim() || busy}>
               <Plus size={14} />
             </button>
           </form>
@@ -175,7 +190,19 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
       </div>
 
       <div className="scm-section">
-        <h4>Changes ({unstaged.length})</h4>
+        <h4>
+          Changes ({unstaged.length})
+          {unstaged.length > 1 && (
+            <button
+              type="button"
+              className="scm-stage-all"
+              disabled={busy}
+              onClick={() => void run(() => gitStage(rootPath, unstaged.map((e) => e.path)))}
+            >
+              Stage all
+            </button>
+          )}
+        </h4>
         {unstaged.length === 0 && <p className="scm-empty">Working tree clean.</p>}
         {unstaged.map((entry) => (
           <ScmRow
@@ -186,11 +213,16 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
             busy={busy}
             onOpen={() => onOpenDiff(entry.path, false)}
             onStage={() => void run(() => gitStage(rootPath, [entry.path]))}
-            onDiscard={() => {
-              if (window.confirm(`Discard all changes in ${entry.path}? This cannot be undone.`)) {
-                void run(() => gitDiscard(rootPath, [entry.path]));
-              }
-            }}
+            onDiscard={() =>
+              void confirmAction({
+                title: `Discard the changes in ${entry.path}?`,
+                description: "They were never committed, so they cannot be brought back.",
+                action: "Discard",
+                danger: true,
+              }).then((ok) => {
+                if (ok) void run(() => gitDiscard(rootPath, [entry.path]));
+              })
+            }
           />
         ))}
       </div>
@@ -202,17 +234,18 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") handleCommit();
           }}
-          placeholder={staged.length === 0 ? "Stage changes first…" : "Commit message… (Cmd+Enter)"}
+          aria-label="Commit message"
+          placeholder={`What did you change? (${isMacPlatform() ? "⌘" : "Ctrl"}+Enter commits)`}
           rows={3}
           spellCheck={false}
         />
         <button
           className="btn btn-primary"
-          disabled={staged.length === 0 || !message.trim() || busy}
+          disabled={committing === 0 || !message.trim() || busy}
           onClick={handleCommit}
         >
           {busy ? <Loader2 size={14} className="spin" /> : <GitCommitHorizontal size={14} />}
-          Commit ({staged.length})
+          {staged.length === 0 && unstaged.length > 0 ? `Commit all (${committing})` : `Commit (${staged.length})`}
         </button>
       </div>
 

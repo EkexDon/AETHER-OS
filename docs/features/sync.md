@@ -22,8 +22,8 @@ to remembering the derived key on a device).
 
 ## How to use
 
-Open **Sync & Backup** in the rail (System group), click the sync item in the
-status bar, or use the command palette (⌘K).
+Open **Sync & Backup** in the dock (System), click the sync item in the
+status menu, or use the command palette (⌘K).
 
 1. **Set up sync** → choose the shared folder (Browse… opens the folder
    dialog). AETHER-OS tells you whether the folder already holds a store

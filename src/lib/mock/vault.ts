@@ -1,5 +1,6 @@
 /** Mock handlers for `commands/vault_commands.rs`. */
-import { argString, isWithin, normalizePath, type MockHandlerMap } from "./runtime";
+import { base64ToBytes } from "../bytes";
+import { argString, isWithin, normalizePath, registerReset, type MockHandlerMap } from "./runtime";
 import { mockVault } from "./vaultStore";
 import { mockPicture, toBase64 } from "./png";
 
@@ -32,6 +33,19 @@ export const MOCK_VAULT_ASSETS = [
   "attachments/garden-sketch.png",
 ];
 
+/** Files that were pasted or dropped in this session (lower-case path → bytes). */
+const saved = new Map<string, Uint8Array>();
+registerReset(() => saved.clear());
+
+function saveAsset(name: string, base64: string): string {
+  if (!/\.(png|jpe?g|gif|webp|svg|bmp|mp4|webm|mov|mp3|m4a|wav|pdf)$/i.test(name)) throw new Error("Only pictures, films, recordings and PDFs can go into a note.");
+  const dot = name.lastIndexOf(".");
+  let free = name;
+  for (let i = 2; saved.has(`attachments/${free}`.toLowerCase()); i++) free = `${name.slice(0, dot)} ${i}${name.slice(dot)}`;
+  saved.set(`attachments/${free}`.toLowerCase(), base64ToBytes(base64));
+  return free;
+}
+
 function readAsset(rawPath: string): { mime: string; data_base64: string; byte_len: number } {
   const trimmed = rawPath.trim();
   if (!trimmed || trimmed.includes("\0")) throw new Error("invalid input: asset path is empty");
@@ -43,6 +57,8 @@ function readAsset(rawPath: string): { mime: string; data_base64: string; byte_l
   if (rel.split("/").includes(".git")) throw new Error(`invalid input: assets inside .git are not served: ${trimmed}`);
   const ext = /\.([A-Za-z0-9]+)$/.exec(rel)?.[1]?.toLowerCase() ?? "";
   const mime = ASSET_MIME[ext];
+  const own = saved.get(rel.toLowerCase());
+  if (own && mime) return { mime, data_base64: toBase64(own), byte_len: own.length };
   const known = MOCK_VAULT_ASSETS.find((p) => p.toLowerCase() === rel.toLowerCase());
   if (!known) throw new Error(`invalid input: asset not found: ${trimmed}`);
   if (!mime) throw new Error(`invalid input: not an image, video, audio or PDF file: ${trimmed}`);
@@ -61,4 +77,5 @@ export const vaultHandlers: MockHandlerMap = {
   cmd_get_vault_graph: () => mockVault.graph(),
   cmd_get_vault_stats: () => mockVault.stats(),
   cmd_read_vault_asset: (args) => readAsset(argString(args, "path")),
+  cmd_save_vault_asset: (args) => saveAsset(argString(args, "name"), argString(args, "dataBase64")),
 };

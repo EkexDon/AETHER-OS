@@ -111,7 +111,7 @@ describe("embeds", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("shows ![[image]] from the vault at the requested width and keeps the source", async () => {
+  it("shows ![[image]] from the notes folder at the requested width and keeps the source", async () => {
     const root = mount("![[aether-architecture.png|480]]");
     const wrapper = root.querySelector<HTMLElement>(".editor-image")!;
     expect(wrapper).not.toBeNull();
@@ -133,13 +133,14 @@ describe("embeds", () => {
 });
 
 describe("raw source nodes", () => {
-  it("show math and comments verbatim and edit them as text on double-click", () => {
+  it("shows comments verbatim and edits them as text on double-click", () => {
     const root = mount("Euler $e^{i\\pi}$ and %%note%%");
     const raws = [...root.querySelectorAll<HTMLElement>(".md-raw")];
-    expect(raws.map((r) => r.textContent)).toEqual(["$e^{i\\pi}$", "%%note%%"]);
+    expect(raws.map((r) => r.textContent)).toEqual(["%%note%%"]);
     const pos = editor!.view.posAtDOM(raws[0], 0);
-    editor!.view.someProp("handleDoubleClickOn", (f) => f(editor!.view, pos, editor!.state.doc.nodeAt(pos)!, pos, new MouseEvent("dblclick"), true));
-    expect(editor!.state.doc.textContent).toBe("Euler $e^{i\\pi}$ and %%note%%");
+    const at = editor!.state.doc.nodeAt(pos) ? pos : pos - 1;
+    editor!.view.someProp("handleDoubleClickOn", (f) => f(editor!.view, at, editor!.state.doc.nodeAt(at)!, at, new MouseEvent("dblclick"), true));
+    expect(root.querySelector(".md-raw")).toBeNull();
     expect(editorMarkdown(editor!)).toBe("Euler $e^{i\\pi}$ and %%note%%");
   });
 });

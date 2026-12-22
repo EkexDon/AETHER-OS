@@ -115,7 +115,7 @@ function cacheKey(vaultRoot: string | null | undefined, path: string): string {
 
 /** Errors that mean "try the next candidate" (as opposed to "this file exists but cannot be shown"). */
 function isNotFound(message: string): boolean {
-  return /not found|outside the vault|no such file/i.test(message);
+  return /not found|outside the (vault|notes folder)|no such file/i.test(message);
 }
 
 function messageOf(error: unknown): string {

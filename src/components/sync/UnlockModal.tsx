@@ -77,18 +77,18 @@ export function UnlockModal() {
   };
 
   const description = creating
-    ? "Choose the passphrase that encrypts your data. Other devices need the same passphrase — it cannot be recovered."
+    ? "It locks your backups and synced notes. Nobody can reset it: if you forget it, they cannot be opened."
     : folder?.initialized && !status?.initialized
       ? `Enter the passphrase used on your other devices${folder.created_by ? ` (set up on ${folder.created_by})` : ""}.`
       : syncDir
-        ? `Decrypts the encrypted store in “${baseName(syncDir)}”.`
-        : "Decrypts your encrypted backups on this device.";
+        ? `Opens the locked notes in “${baseName(syncDir)}”.`
+        : "Opens your locked backups on this device.";
 
   return (
     <Modal
       open={open}
       onClose={close}
-      title={creating ? "Set a sync passphrase" : "Unlock sync"}
+      title={creating ? "Choose a passphrase" : "Unlock backups and sync"}
       description={description}
       icon={KeyRound}
       size="sm"

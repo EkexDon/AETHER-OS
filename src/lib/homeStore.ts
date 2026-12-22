@@ -1,8 +1,7 @@
 /**
- * Data behind the Home dashboard: today's agenda (kept in the global
- * `calendarEvents`, shared with the Calendar view), due tasks (task board and
- * — if the `vaulttasks` feature exists — note checkboxes), recent AI
- * conversations, focus statistics, the last "Index vault for AI" run
+ * Data behind Today: today's agenda (kept in the global
+ * `calendarEvents`, shared with the Calendar view), the tasks of all boards,
+ * recent AI conversations, focus statistics, the last "Index vault for AI" run
  * (persisted as `aether-home-last-index`) and the pins drawer flag.
  *
  * Every source loads independently: one failing backend call marks only its
@@ -14,14 +13,16 @@ import type {
   FocusStats,
   IndexingResult,
   TaskItem,
+  TaskItemPatch,
   TaskProject,
+  VaultPrefs,
 } from "../types";
 import {
-  call,
   focusStats,
   getProjectDirs,
   getRecentConversations,
   getVaultNotes,
+  getVaultPrefs,
   getVaultStats,
   indexVault,
   listCalendarEvents,
@@ -32,18 +33,13 @@ import {
 } from "./ipc";
 import { useAetherStore } from "./store";
 import { toast } from "../ui/Toast";
-import { parseNoteTasks, type HomeNoteTask } from "./home/dueTasks";
-import { dateKey } from "./home/focusStats";
 
 /** localStorage key of the last successful indexing run. */
 export const LAST_INDEX_KEY = "aether-home-last-index";
 /** Days of focus history Home shows. */
 export const HOME_FOCUS_DAYS = 7;
-/** Optional command contributed by the `vaulttasks` feature. */
-export const VAULT_TASKS_COMMAND = "cmd_vault_tasks_list";
-
 /** Independently loaded Home data sources. */
-export type HomeSource = "events" | "tasks" | "noteTasks" | "conversations" | "focus" | "projects";
+export type HomeSource = "events" | "tasks" | "conversations" | "focus" | "projects";
 
 /** The last indexing run shown in the Vault block. */
 export interface LastIndexRun {
@@ -87,8 +83,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 interface HomeState {
   boardTasks: TaskItem[];
   taskProjects: TaskProject[];
-  /** `null` when the `vaulttasks` feature is not available. */
-  noteTasks: HomeNoteTask[] | null;
+  /** Folder and name of daily notes; `null` until loaded. */
+  vaultPrefs: VaultPrefs | null;
   conversations: Conversation[];
   focusStats: FocusStats | null;
   /** Per-source error message of the last load. */
@@ -104,7 +100,6 @@ interface HomeState {
   refresh: () => Promise<void>;
   refreshEvents: () => Promise<void>;
   refreshTasks: () => Promise<void>;
-  refreshNoteTasks: () => Promise<void>;
   refreshConversations: () => Promise<void>;
   refreshFocus: () => Promise<void>;
   /** Scan the configured project folders when the projects list is empty. */
@@ -113,20 +108,20 @@ interface HomeState {
   refreshVault: () => Promise<void>;
   /** "Index vault for AI" with toast feedback; records the run. */
   runIndex: () => Promise<void>;
-  /** Mark a board task done (optimistic, rolled back on error). */
-  completeBoardTask: (id: string) => Promise<void>;
+  /** Change a board task (optimistic, rolled back on error; rejects with the reason). */
+  updateBoardTask: (id: string, patch: TaskItemPatch) => Promise<TaskItem>;
   setPinsDrawerOpen: (open: boolean) => void;
   togglePinsDrawer: () => void;
 }
 
 export const useHomeStore = create<HomeState>((set, get) => {
-  const track = async (source: HomeSource, load: () => Promise<void>, silent = false) => {
+  const track = async (source: HomeSource, load: () => Promise<void>) => {
     set((s) => ({ loading: { ...s.loading, [source]: true } }));
     try {
       await load();
       set((s) => ({ errors: { ...s.errors, [source]: undefined } }));
     } catch (e) {
-      set((s) => ({ errors: { ...s.errors, [source]: silent ? undefined : message(e) } }));
+      set((s) => ({ errors: { ...s.errors, [source]: message(e) } }));
     } finally {
       set((s) => ({ loading: { ...s.loading, [source]: false } }));
     }
@@ -135,7 +130,7 @@ export const useHomeStore = create<HomeState>((set, get) => {
   return {
     boardTasks: [],
     taskProjects: [],
-    noteTasks: null,
+    vaultPrefs: null,
     conversations: [],
     focusStats: null,
     errors: {},
@@ -149,10 +144,11 @@ export const useHomeStore = create<HomeState>((set, get) => {
       await Promise.all([
         s.refreshEvents(),
         s.refreshTasks(),
-        s.refreshNoteTasks(),
         s.refreshConversations(),
         s.refreshFocus(),
         s.ensureProjects(),
+        // Missing preferences mean the defaults.
+        getVaultPrefs().then((vaultPrefs) => set({ vaultPrefs })).catch(() => undefined),
       ]);
       set({ loaded: true });
     },
@@ -170,23 +166,6 @@ export const useHomeStore = create<HomeState>((set, get) => {
         // The task editor modal reads projects from the global store.
         useAetherStore.getState().setTaskProjects(projects);
       }),
-
-    refreshNoteTasks: () =>
-      track(
-        "noteTasks",
-        async () => {
-          try {
-            // Only what Home shows: due today or earlier (filtered again client-side).
-            const raw = await call<unknown>(VAULT_TASKS_COMMAND, { filter: { due_before: dateKey(new Date()) } });
-            set({ noteTasks: parseNoteTasks(raw) });
-          } catch (e) {
-            // Feature not installed (unknown command) or failing: hide the section.
-            set({ noteTasks: null });
-            throw e;
-          }
-        },
-        true
-      ),
 
     refreshConversations: () =>
       track("conversations", async () => {
@@ -227,7 +206,7 @@ export const useHomeStore = create<HomeState>((set, get) => {
         const run = { at: Date.now(), result };
         saveLastIndex(run);
         set({ lastIndex: run });
-        toast.success("Vault indexed", {
+        toast.success("Notes indexed", {
           description: `${result.indexed} of ${result.total} notes embedded${result.skipped ? `, ${result.skipped} unchanged` : ""}.`,
         });
       } catch (e) {
@@ -237,19 +216,21 @@ export const useHomeStore = create<HomeState>((set, get) => {
       }
     },
 
-    completeBoardTask: async (id) => {
-      const before = get().boardTasks;
-      const task = before.find((t) => t.id === id);
-      if (!task || task.status === "done") return;
-      set({ boardTasks: before.map((t) => (t.id === id ? { ...t, status: "done" } : t)) });
+    updateBoardTask: async (id, patch) => {
+      const task = get().boardTasks.find((t) => t.id === id);
+      if (!task) throw new Error("This task no longer exists.");
+      const replace = (next: TaskItem) => set((s) => ({ boardTasks: s.boardTasks.map((t) => (t.id === id ? next : t)) }));
+      replace({ ...task, ...patch });
       try {
-        const updated = await updateTask(id, { status: "done" });
-        set((s) => ({ boardTasks: s.boardTasks.map((t) => (t.id === id ? updated : t)) }));
-        useAetherStore.getState().upsertTaskItem(updated);
-        toast.success("Task completed", { description: updated.title });
+        const updated = await updateTask(id, patch);
+        replace(updated);
+        // The board view keeps the tasks of one project.
+        const aether = useAetherStore.getState();
+        if (aether.tasks.some((t) => t.id === id)) aether.upsertTaskItem(updated);
+        return updated;
       } catch (e) {
-        set((s) => ({ boardTasks: s.boardTasks.map((t) => (t.id === id ? task : t)) }));
-        toast.error("Could not complete the task", { description: message(e) });
+        replace(task);
+        throw e;
       }
     },
 

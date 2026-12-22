@@ -30,6 +30,12 @@ export function approvalTitle(action: AgentAction): string {
       return "Commit repository changes";
     case "toggle_vault_task":
       return "Tick or untick a task";
+    case "update_task":
+      return "Change a task";
+    case "open_url":
+      return "Open a link in your browser";
+    case "clip_url":
+      return "Load a web page and save it as a note";
     case "update_calendar_event":
       return "Change a calendar event";
     case "delete_calendar_event":
@@ -106,7 +112,7 @@ function ActionFields({ action, preview }: { action: AgentAction; preview: Actio
             <Code text={action.command} />
           </Field>
           <Field label="Directory">
-            <PathText text={target ?? (action.cwd || "the vault")} />
+            <PathText text={target ?? (action.cwd || "the notes folder")} />
           </Field>
         </dl>
       );
@@ -171,6 +177,29 @@ function ActionFields({ action, preview }: { action: AgentAction; preview: Actio
             <PathText text={action.id} />
           </Field>
           <Field label="Effect">Deleted permanently</Field>
+        </dl>
+      );
+    case "update_task": {
+      const changes = (["title", "status", "priority", "due_date"] as const)
+        .filter((k) => action[k] !== null && action[k] !== undefined)
+        .map((k) => `${k.replace("_", " ")}: ${action[k] === "" ? "none" : String(action[k])}`);
+      return (
+        <dl className="intel-approval-fields">
+          <Field label="Task">
+            <PathText text={target ?? action.task_id} />
+          </Field>
+          <Field label="Changes">{changes.length ? <Exact text={changes.join(" · ")} /> : "—"}</Field>
+        </dl>
+      );
+    }
+    case "open_url":
+    case "clip_url":
+      return (
+        <dl className="intel-approval-fields">
+          <Field label="Address">
+            <PathText text={action.url} />
+          </Field>
+          <Field label="Why you are asked">You did not write this link. It could come from a note or a web page.</Field>
         </dl>
       );
     case "import_calendar_ics":

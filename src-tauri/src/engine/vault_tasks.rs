@@ -1344,7 +1344,19 @@ impl VaultTasksEngine {
         force: bool,
     ) -> Result<(Vec<VaultTaskItem>, usize), AetherError> {
         let root = vault_root(vault)?;
-        let notes = vault.scan_vault(&root)?;
+        let mut notes = vault.scan_vault(&root)?;
+        // Checkboxes in templates are blanks to fill in, not tasks.
+        if let Some(templates) = super::templates::folder_prefix(vault.config_dir()) {
+            notes.retain(|note| {
+                Path::new(&note.path)
+                    .strip_prefix(&root)
+                    .map_or(true, |rel| {
+                        !rel.to_string_lossy()
+                            .replace('\\', "/")
+                            .starts_with(&templates)
+                    })
+            });
+        }
         let mut cache = self.lock();
         let mut changed = false;
         if force || cache.vault_root.as_deref() != Some(root.as_str()) {
@@ -2313,6 +2325,16 @@ mod tests {
             .expect("list");
         assert_eq!(focus.len(), 1);
         assert_eq!(engine.rescan(&fx.reader).expect("rescan").len(), 3);
+    }
+
+    #[test]
+    fn templates_are_not_tasks() {
+        let fx = fixture();
+        fx.note("Templates/Weekly.md", "- [ ] fill me in\n");
+        fx.note("Notes/Templates.md", "- [ ] real\n");
+        let tasks = fx.engine().scan(&fx.reader).expect("scan");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].text_clean, "real");
     }
 
     #[test]

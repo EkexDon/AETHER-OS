@@ -38,7 +38,7 @@ export function canPickFolder(): boolean {
 }
 
 /** Open the native folder picker; `null` when cancelled or unavailable. */
-export async function pickFolder(title = "Choose a vault folder"): Promise<string | null> {
+export async function pickFolder(title = "Choose a notes folder"): Promise<string | null> {
   if (!isTauriRuntime()) return null;
   const selected = await open({ directory: true, multiple: false, title });
   return typeof selected === "string" ? selected : null;

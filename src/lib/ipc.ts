@@ -46,3 +46,13 @@ export * from "./ipc/sync";
 // @anchor:ipc:sync
 export * from "./ipc/onboarding";
 // @anchor:ipc:onboarding
+export * from "./ipc/files";
+// @anchor:ipc:files
+export * from "./ipc/templates";
+// @anchor:ipc:templates
+export * from "./ipc/study";
+// @anchor:ipc:study
+export * from "./ipc/remote";
+export * from "./ipc/finder";
+export * from "./ipc/controls";
+// @anchor:ipc:planner

@@ -4,6 +4,8 @@ import type {
   ActionPreview,
   AddTagResult,
   AgentAction,
+  AgentReply,
+  AgentStep,
   AuditEntry,
   AuditStatus,
   ChatMessageRecord,
@@ -34,16 +36,38 @@ export const setIntelSettings = (settings: IntelSettings) =>
 /**
  * Ask the agent with selected notes as context *and* the chat window
  * (compaction summary + messages after it), so follow-up questions work.
- * Streams over `llm-stream-chunk` like `agentQueryWithNotes`.
+ * Streams over `llm-stream-chunk` like `agentQueryWithNotes`; `steps` are
+ * the tool calls already made for this question.
  */
 export const agentQueryWithConversation = (
   prompt: string,
   notePaths: string[],
   model: string,
   provider: "ollama" | "openrouter",
-  conversation: ConversationContext
+  conversation: ConversationContext,
+  steps: AgentStep[] = []
 ) =>
-  call<void>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider, conversation });
+  call<AgentReply>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider, conversation, steps });
+
+/** Stop the answer that is streaming; false when none was running. */
+export const cancelAgentAnswer = () => call<boolean>("cmd_agent_cancel");
+
+/**
+ * Run one prompt through a model and get the whole answer (no streaming, no
+ * vault context, no agent actions). Rejects with a readable message.
+ */
+export const intelComplete = (input: {
+  system: string;
+  user: string;
+  model: string;
+  provider: "ollama" | "openrouter";
+}) =>
+  call<string>("cmd_intel_complete", {
+    system: input.system,
+    user: input.user,
+    model: input.model,
+    provider: input.provider,
+  });
 
 /** Summarise all but the last `keepRecent` messages with the current model
  *  (extractive fallback when the model fails). */

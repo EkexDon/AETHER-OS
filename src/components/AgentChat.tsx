@@ -1,26 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Archive, ArrowUp, Bookmark, Check, Copy, FileText, History, Layers, RotateCcw, Square, SquarePen, X } from "lucide-react";
+import { Button, IconButton, confirmAction, cx, useToast } from "../ui";
+import { useShellStore } from "../shell/shellStore";
+import { AgentOrb } from "../shell/AgentOrb";
+import { useAetherStore } from "../lib/store";
 import {
-  Archive,
-  ArrowUp,
-  Bot,
-  Check,
-  Cloud,
-  FileText,
-  FoldVertical,
-  HardDrive,
-  History,
-  Layers,
-  RotateCcw,
-  Save,
-  SquarePen,
-  User,
-  X,
-  Zap,
-} from "lucide-react";
-import { IconButton, Select, Spinner, cx, useToast } from "../ui";
-import { useAetherStore, type AiProvider } from "../lib/store";
-import {
-  agentQueryWithConversation,
   createAetherNote,
   deleteConversation,
   getAetherNotes,
@@ -30,11 +14,12 @@ import {
   listLocalModels,
   onStreamChunk,
 } from "../lib/ipc";
-import { parseAgentActions, stripActionBlocks } from "../lib/agentActions";
+import { streamingText, stripActionBlocks } from "../lib/agentActions";
 import { supportsAgentActions } from "../lib/agentModelSupport";
 import { filterModels, parseSlashInput } from "../lib/slash";
 import { activeMessages, useIntelStore, type ChatMessage } from "../lib/intelStore";
-import { persistSession, processAgentActions, shouldAutoCompact } from "../lib/intel/pipeline";
+import { runAgentTurn, stopAgentTurn } from "../lib/intel/agentLoop";
+import { persistSession, shouldAutoCompact } from "../lib/intel/pipeline";
 import { compactNow } from "../lib/intel/commands";
 import { conversationTitle, isCompactionSummary } from "../lib/intel/summary";
 import { estimateConversationTokens } from "../lib/intel/tokens";
@@ -42,21 +27,26 @@ import { MarkdownRenderer } from "./MarkdownRenderer";
 import { ActionRunList } from "./intel/ActionRunList";
 import { ApprovalModal } from "./intel/ApprovalModal";
 import { CompactionCard } from "./intel/CompactionCard";
+import { AnswerSources } from "./intel/AnswerSources";
 import { RelatedContextChip } from "./intel/RelatedContextChip";
-import { TokenMeter } from "./intel/TokenMeter";
+import { EngineMenu } from "./intel/EngineMenu";
 
 /** Memoized so streaming updates never re-render the whole history. The
  *  ```action blocks are hidden — the "Tools used" panel shows them. */
-const ChatMessageRow = React.memo(function ChatMessageRow({ role, content }: ChatMessage) {
+const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sources, actions }: ChatMessage & { actions?: React.ReactNode }) {
   return (
     <div className={`chat-msg chat-msg-${role}`}>
-      <div className="chat-msg-icon">{role === "user" ? <User size={14} /> : <Bot size={14} />}</div>
       <div className="chat-msg-content">
         {role === "assistant" ? <MarkdownRenderer content={stripActionBlocks(content) || content} /> : content}
+        {sources && sources.length > 0 && <AnswerSources paths={sources} />}
+        {actions}
       </div>
     </div>
   );
 });
+
+/** Openers for an empty conversation. */
+const IDEAS = ["What should I do next?", "What did I write about this week?", "Plan my day around my events"];
 
 export function AgentChat({ width = 340 }: { width?: number }) {
   const toast = useToast();
@@ -88,14 +78,19 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   const settings = useIntelStore((s) => s.settings);
   const settingsLoaded = useIntelStore((s) => s.settingsLoaded);
   const compacting = useIntelStore((s) => s.compacting);
+  const pendingPrompt = useIntelStore((s) => s.pendingPrompt);
+  const awaitingApproval = useIntelStore((s) => s.approvals.length > 0);
 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingUserMsg = useRef<string | null>(null);
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [contextSearch, setContextSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const draft = useIntelStore((s) => s.draft);
+  const selectedNotePath = useAetherStore((s) => s.selectedNotePath);
   const [showEarlier, setShowEarlier] = useState(false);
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [cloudModels, setCloudModels] = useState<string[]>([]);
@@ -125,6 +120,14 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   const slash = parseSlashInput(input);
   const slashMatches = useMemo(() => (slash ? filterModels(providerModels, slash.query) : []), [slash, providerModels]);
+
+  // A question handed over from the launcher or Search.
+  useEffect(() => {
+    if (draft === null) return;
+    setInput(draft);
+    useIntelStore.getState().setDraft(null);
+    inputRef.current?.focus();
+  }, [draft]);
 
   useEffect(() => {
     setSlashIndex(0);
@@ -191,7 +194,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [agentOutput, session.messages.length, runs.length]);
+  }, [agentOutput, session.messages.length, runs.length, pendingPrompt]);
 
   const runCompaction = useCallback(
     async (auto: boolean) => {
@@ -199,8 +202,8 @@ export function AgentChat({ width = 340 }: { width?: number }) {
         await compactNow();
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        if (auto) toast.error("Automatic compaction failed", { description: message });
-        else toast.error("Could not compact the conversation", { description: message });
+        if (auto) toast.error("Could not shorten the conversation automatically", { description: message });
+        else toast.error("Could not shorten the conversation", { description: message });
       }
     },
     [toast]
@@ -217,20 +220,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     if (shouldAutoCompact()) await runCompaction(true);
   }, [runCompaction, toast]);
 
-  // A reply finished streaming: add the turn, run its actions, save.
-  useEffect(() => {
-    if (!busy && agentOutput && pendingUserMsg.current) {
-      const userMsg = pendingUserMsg.current;
-      const aiMsg = agentOutput;
-      pendingUserMsg.current = null;
-      clearAgentOutput();
-      useIntelStore.getState().appendTurn(userMsg, aiMsg);
-      const actions = parseAgentActions(aiMsg);
-      if (actions.length > 0) void processAgentActions(actions);
-      void afterTurn();
-    }
-  }, [busy, agentOutput, clearAgentOutput, afterTurn]);
-
   const loadConversation = (convId: string) => {
     const conv = conversations.find((c) => c.id === convId);
     if (!conv || busy) return;
@@ -240,8 +229,8 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     setShowHistory(false);
   };
 
-  const handleDeleteConversation = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteConversation = async (id: string, title: string) => {
+    if (!(await confirmAction({ title: `Delete “${title}”?`, description: "This conversation cannot be brought back.", action: "Delete", danger: true }))) return;
     try {
       await deleteConversation(id);
       setConversations(conversations.filter((c) => c.id !== id));
@@ -259,194 +248,152 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     setShowHistory(false);
   };
 
-  const handleSubmit = async () => {
-    if (!input.trim() || busy) return;
+  const handleSubmit = async (text = input) => {
+    const prompt = text.trim();
+    if (!prompt || busy) return;
     setError(null);
-    const prompt = input.trim();
-    pendingUserMsg.current = prompt;
+    const intel = useIntelStore.getState();
     clearAgentOutput();
+    intel.clearRuns();
+    intel.setPendingPrompt(prompt);
     setBusy(true);
     setInput("");
 
+    let answered = false;
     try {
       const notePaths = activeContextPaths.length > 0 ? activeContextPaths : vaultNotes.map((n) => n.path);
-      setAgentContext(notePaths);
-      const current = useIntelStore.getState().session;
-      await agentQueryWithConversation(prompt, notePaths, currentModel, provider, {
-        id: current.conversationId,
-        summary: current.compaction?.summary ?? null,
-        history: activeMessages(current),
-      });
-    } catch (e) {
-      // Nothing was answered: give the prompt back so it can be retried.
-      if (!useAetherStore.getState().agentOutput) {
-        pendingUserMsg.current = null;
-        setInput(prompt);
+      const turn = await runAgentTurn({ prompt, notePaths, model: currentModel, provider });
+      if (turn.error) setError(turn.error);
+      if (turn.text) {
+        setAgentContext(turn.sources);
+        intel.appendTurn(prompt, turn.text, turn.sources);
+        answered = true;
+      } else if (!turn.stopped) {
+        setError("The model sent an empty answer. Try again or pick another model.");
       }
+    } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      // Nothing was answered: give the prompt back so it can be retried.
+      if (!answered) setInput(prompt);
+      intel.setPendingPrompt(null);
+      clearAgentOutput();
       setBusy(false);
     }
+    if (answered) await afterTurn();
   };
 
-  const lastAssistantMsg = useMemo(
-    () => [...session.messages].reverse().find((m) => m.role === "assistant"),
-    [session.messages]
-  );
-  const savableContent = agentOutput.trim() || lastAssistantMsg?.content.trim() || "";
+  const stop = () => {
+    void stopAgentTurn().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
 
-  const handleSave = async () => {
-    if (!savableContent) return;
+  /** The question a given answer replied to. */
+  const questionOf = (index: number) =>
+    session.messages
+      .slice(0, index)
+      .reverse()
+      .find((m) => m.role === "user")?.content ?? "";
+
+  const copyAnswer = (content: string) => {
+    void navigator.clipboard.writeText(stripActionBlocks(content) || content).then(
+      () => toast.success("Answer copied"),
+      () => toast.error("Could not copy")
+    );
+  };
+
+  const saveAnswer = async (content: string, question: string) => {
     try {
-      const title = `AI Response — ${new Date().toLocaleString()}`;
-      const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content || "";
-      await createAetherNote(title, savableContent, lastUserMsg, useAetherStore.getState().agentContext);
+      const title = `Agent answer — ${new Date().toLocaleString()}`;
+      await createAetherNote(title, stripActionBlocks(content) || content, question, useAetherStore.getState().agentContext);
       setAetherNotes(await getAetherNotes());
-      toast.success("Saved to AETHER Notes");
+      toast.success("Answer kept", { description: "Notes → More → Saved answers" });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   };
 
+  const answerActions = (index: number) => {
+    const message = session.messages[index];
+    if (message?.role !== "assistant") return undefined;
+    const question = questionOf(index);
+    return (
+      <div className="chat-msg-actions">
+        <IconButton label="Copy answer" size="sm" icon={<Copy size={13} />} onClick={() => copyAnswer(message.content)} />
+        <IconButton label="Keep answer" size="sm" icon={<Bookmark size={13} />} onClick={() => void saveAnswer(message.content, question)} />
+        {index === session.messages.length - 1 && question && (
+          <IconButton label="Ask again" size="sm" icon={<RotateCcw size={13} />} disabled={busy} onClick={() => void handleSubmit(question)} />
+        )}
+      </div>
+    );
+  };
+
+  const streamed = useMemo(() => (busy ? streamingText(agentOutput) : ""), [busy, agentOutput]);
   const showPlaceholder = session.messages.length === 0 && !agentOutput && !busy;
+  const noModel = !!health && (provider === "ollama" ? !health.ollama_online : !health.openrouter_configured);
+  const visibleConversations = conversations.filter((c) => conversationTitle(c.summary).toLowerCase().includes(historySearch.trim().toLowerCase()));
+
+  /** Escape closes the topmost list of the panel and returns to the input. */
+  const onPanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || !(showHistory || showContextPicker)) return;
+    e.preventDefault();
+    setShowHistory(false);
+    setShowContextPicker(false);
+    inputRef.current?.focus();
+  };
 
   return (
-    <div className="agent-chat" style={{ width, minWidth: width }}>
+    <div className="agent-chat" style={{ width, minWidth: width }} onKeyDown={onPanelKeyDown}>
       <div className="agent-header">
-        <span className="agent-avatar" aria-hidden="true">
-          <Bot size={16} />
-        </span>
-        <span className="agent-title">AETHER Agent</span>
-        <span className={cx("agent-status", (busy || compacting) && "agent-busy")} role="status">
-          <span className="agent-status-dot" aria-hidden="true" />
-          {busy ? "Thinking…" : compacting ? "Compacting…" : "Ready"}
+        <AgentOrb size={20} active={busy || compacting} />
+        <span className="agent-title">Agent</span>
+        <span className="agent-status" role="status">
+          {awaitingApproval ? "Needs your approval" : busy ? "Thinking…" : compacting ? "Shortening…" : ""}
         </span>
         <span className="agent-header-actions">
           <IconButton
-            label="Compact conversation now"
-            size="sm"
-            icon={compacting ? <Spinner size={14} /> : <FoldVertical size={14} />}
-            onClick={() => void runCompaction(false)}
-            disabled={!compactable}
-            tooltipPlacement="bottom"
-          />
-          <IconButton
-            label="Conversation history"
-            size="sm"
+            label="Past conversations"
             active={showHistory}
-            icon={<History size={14} />}
+            icon={<History size={16} />}
             onClick={() => setShowHistory((v) => !v)}
             tooltipPlacement="bottom"
           />
-          <IconButton
-            label="New chat"
-            size="sm"
-            icon={<SquarePen size={14} />}
-            onClick={startNewChat}
-            disabled={busy}
-            tooltipPlacement="bottom"
-          />
-          <IconButton
-            label="Close panel"
-            shortcut="mod+j"
-            size="sm"
-            icon={<X size={14} />}
-            onClick={() => setChatOpen(false)}
-            tooltipPlacement="bottom"
-          />
+          <IconButton label="New chat" icon={<SquarePen size={16} />} onClick={startNewChat} disabled={busy} tooltipPlacement="bottom" />
+          <IconButton label="Close" shortcut="mod+j" icon={<X size={16} />} onClick={() => setChatOpen(false)} tooltipPlacement="bottom" />
         </span>
       </div>
 
-      <div className="agent-engine-bar">
-        <Select
-          size="sm"
-          className="agent-provider-select"
-          value={provider}
-          onChange={(e) => setProvider(e.target.value as AiProvider)}
-          title={provider === "ollama" ? "AI provider: Ollama, runs on this machine" : "AI provider: OpenRouter, cloud models"}
-          aria-label="AI provider"
-          iconLeft={provider === "ollama" ? <HardDrive size={14} /> : <Cloud size={14} />}
-        >
-          <option value="ollama">Ollama</option>
-          <option value="openrouter">OpenRouter</option>
-        </Select>
-        <Select
-          size="sm"
-          className="agent-model-select"
-          value={currentModel}
-          onChange={(e) => handleModelChange(e.target.value)}
-          title={`Model: ${currentModel}`}
-          aria-label="Model"
-        >
-          {providerModels.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </Select>
-        {(windowTokens > 0 || compacting) && (
-          <TokenMeter
-            tokens={windowTokens}
-            threshold={settings.compact_threshold_tokens}
-            autoCompact={settings.auto_compact}
-            compacting={compacting}
-            onCompact={compactable ? () => void runCompaction(false) : undefined}
-          />
-        )}
-        {(() => {
-          const online = provider === "ollama" ? !!health?.ollama_online : !!health?.openrouter_configured;
-          const tip =
-            provider === "ollama"
-              ? online
-                ? "Ollama is running locally"
-                : "Ollama is offline — start it with `ollama serve`"
-              : online
-                ? "OpenRouter API key configured"
-                : "Add your OpenRouter key in Settings → AI providers";
-          // Connected is the normal state: a quiet dot. Problems get words.
-          return (
-            <span
-              className={cx("engine-badge", online ? "engine-online is-dot" : "engine-offline")}
-              title={tip}
-              role="status"
-              aria-label={tip}
-            >
-              <span className="engine-dot" aria-hidden="true" />
-              {!online && (provider === "ollama" ? "offline" : "no key")}
-            </span>
-          );
-        })()}
-      </div>
-      {!supportsAgentActions(currentModel, provider) && (
-        <div
-          className="agent-engine-warning"
-          title="This model may not emit tool calls reliably. Actions will still be parsed from the reply if present."
-        >
-          <Zap size={14} />
-          <span>tools: unreliable — this model may not emit tool calls</span>
-        </div>
-      )}
-
       {showHistory && (
         <div className="agent-history">
-          {conversations.length === 0 ? (
-            <div className="agent-history-empty">No past conversations</div>
+          {conversations.length > 6 && (
+            <input
+              type="text"
+              className="settings-input agent-history-filter"
+              placeholder="Find a conversation…"
+              aria-label="Find a conversation"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              autoFocus
+            />
+          )}
+          {visibleConversations.length === 0 ? (
+            <div className="agent-history-empty">{conversations.length === 0 ? "No past conversations" : "No conversation matches"}</div>
           ) : (
-            conversations.map((c) => (
+            visibleConversations.map((c) => (
               <div
                 key={c.id}
                 className={cx("agent-history-item", c.id === session.conversationId && "is-active")}
-                onClick={() => loadConversation(c.id)}
-                title={isCompactionSummary(c.summary) ? "Compacted conversation" : undefined}
+                title={isCompactionSummary(c.summary) ? "Shortened conversation" : undefined}
               >
                 {isCompactionSummary(c.summary) && <Archive size={14} className="context-note-icon" aria-hidden="true" />}
-                <span className="agent-history-summary">{conversationTitle(c.summary)}</span>
-                <span className="agent-history-time">{new Date(c.timestamp * 1000).toLocaleDateString()}</span>
+                <button type="button" className="agent-history-open" onClick={() => loadConversation(c.id)}>
+                  <span className="agent-history-summary">{conversationTitle(c.summary)}</span>
+                  <span className="agent-history-time">{new Date(c.timestamp * 1000).toLocaleDateString()}</span>
+                </button>
                 <button
                   type="button"
                   className="agent-history-delete"
                   aria-label="Delete conversation"
-                  onClick={(e) => void handleDeleteConversation(c.id, e)}
+                  onClick={() => void handleDeleteConversation(c.id, conversationTitle(c.summary))}
                 >
                   <X size={14} />
                 </button>
@@ -455,33 +402,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           )}
         </div>
       )}
-
-      <div className="agent-context-bar">
-        <button
-          type="button"
-          className={cx("agent-context-toggle", showContextPicker && "is-active")}
-          onClick={() => setShowContextPicker((v) => !v)}
-          title="Select context notes"
-          aria-expanded={showContextPicker}
-        >
-          <Layers size={14} />
-          <span className="agent-context-label">
-            {allNotesInContext
-              ? `All notes (${vaultNotes.length})`
-              : `${activeContextPaths.length} of ${vaultNotes.length} notes`}
-          </span>
-        </button>
-        {!allNotesInContext && (
-          <IconButton
-            label="Reset to all notes"
-            size="sm"
-            className="agent-context-reset"
-            icon={<RotateCcw size={14} />}
-            onClick={resetContextToAll}
-          />
-        )}
-        <RelatedContextChip />
-      </div>
 
       {showContextPicker && (
         <div className="context-picker">
@@ -513,6 +433,20 @@ export function AgentChat({ width = 340 }: { width?: number }) {
               <Check size={14} className="context-check" />
               <span className="context-picker-all-label">All notes ({vaultNotes.length})</span>
             </div>
+            {selectedNotePath && (
+              <button
+                type="button"
+                className="context-picker-row context-picker-open-note"
+                onClick={() => {
+                  useAetherStore.setState({ contextNotes: new Set([selectedNotePath]), allNotesInContext: false });
+                  setShowContextPicker(false);
+                  inputRef.current?.focus();
+                }}
+              >
+                <FileText size={14} className="context-note-icon" />
+                <span className="context-note-name">Only the open note</span>
+              </button>
+            )}
             {filteredContextNotes.map((note) => {
               const isSelected = allNotesInContext || contextNotes.has(note.path);
               return (
@@ -536,11 +470,24 @@ export function AgentChat({ width = 340 }: { width?: number }) {
       <div className="agent-output" ref={scrollRef}>
         {showPlaceholder && (
           <div className="agent-placeholder">
-            <span className="agent-placeholder-icon">
-              <Bot size={18} />
-            </span>
-            <p className="agent-placeholder-title">Ask AETHER anything about your vault</p>
-            <p className="agent-placeholder-hint">Answers use your notes as context. Type /model to switch models.</p>
+            <AgentOrb size={56} />
+            <p className="agent-placeholder-title">What can I do for you?</p>
+            <p className="agent-placeholder-hint">I know your notes, tasks and calendar, and I can change them when you ask.</p>
+            {noModel && (
+              <div className="agent-setup" role="status">
+                <span>{provider === "ollama" ? "No local model is running yet." : "No cloud key is saved yet."}</span>
+                <Button size="sm" variant="secondary" onClick={() => useShellStore.getState().openSettings("ai")}>
+                  Set up a model
+                </Button>
+              </div>
+            )}
+            <div className="agent-ideas">
+              {IDEAS.map((idea) => (
+                <button key={idea} type="button" onClick={() => void handleSubmit(idea)}>
+                  {idea}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {session.compaction && (
@@ -558,17 +505,21 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           </div>
         )}
         {windowMessages.map((msg, i) => (
-          <ChatMessageRow key={compactedCount + i} role={msg.role} content={msg.content} />
+          <ChatMessageRow
+            key={compactedCount + i}
+            role={msg.role}
+            content={msg.content}
+            sources={msg.sources}
+            actions={busy ? undefined : answerActions(compactedCount + i)}
+          />
         ))}
+        {pendingPrompt && <ChatMessageRow role="user" content={pendingPrompt} />}
         {busy && (
           <div className="chat-msg chat-msg-assistant">
-            <div className="chat-msg-icon">
-              <Bot size={14} />
-            </div>
             <div className="chat-msg-content">
-              {agentOutput ? (
+              {streamed ? (
                 <span className="agent-stream">
-                  {agentOutput}
+                  {streamed}
                   <span className="stream-cursor" />
                 </span>
               ) : (
@@ -616,8 +567,9 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
       <div className="agent-input-row">
         <textarea
+          ref={inputRef}
           className="agent-input"
-          placeholder="Ask about your notes… (/model to switch)"
+          placeholder="Ask or tell me what to do…"
           aria-label="Message the agent"
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -644,6 +596,11 @@ export function AgentChat({ width = 340 }: { width?: number }) {
                 return;
               }
             }
+            if (e.key === "Escape" && busy) {
+              e.preventDefault();
+              stop();
+              return;
+            }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void handleSubmit();
@@ -652,23 +609,48 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           rows={2}
         />
         <div className="agent-actions">
-          <IconButton
-            label="Save as AETHER Note"
-            size="sm"
-            icon={<Save size={14} />}
-            onClick={() => void handleSave()}
-            disabled={!savableContent || busy}
+          <EngineMenu
+            provider={provider}
+            onProvider={setProvider}
+            model={currentModel}
+            models={providerModels}
+            onModel={handleModelChange}
+            ready={provider === "ollama" ? !!health?.ollama_online : !!health?.openrouter_configured}
+            actsReliably={supportsAgentActions(currentModel, provider)}
+            tokens={windowTokens}
+            threshold={settings.compact_threshold_tokens}
+            autoCompact={settings.auto_compact}
+            compacting={compacting}
+            onCompact={compactable ? () => void runCompaction(false) : undefined}
           />
           <button
             type="button"
-            className="agent-send"
-            onClick={() => void handleSubmit()}
-            disabled={!input.trim() || busy}
-            aria-label="Send"
-            title="Send (Enter)"
+            className={cx("agent-chip", showContextPicker && "is-active")}
+            onClick={() => setShowContextPicker((v) => !v)}
+            title="Which notes the agent starts from"
+            aria-expanded={showContextPicker}
           >
-            {busy ? <Spinner size={14} /> : <ArrowUp size={16} strokeWidth={2.4} />}
+            <Layers size={12} aria-hidden="true" />
+            <span className="agent-chip-text">{allNotesInContext ? "All notes" : `${activeContextPaths.length} notes`}</span>
           </button>
+          <RelatedContextChip />
+          <span className="agent-actions-gap" />
+          {busy ? (
+            <button type="button" className="agent-send" onClick={stop} aria-label="Stop" title="Stop (Esc)">
+              <Square size={12} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="agent-send"
+              onClick={() => void handleSubmit()}
+              disabled={!input.trim()}
+              aria-label="Send"
+              title="Send (Enter)"
+            >
+              <ArrowUp size={16} strokeWidth={2.4} />
+            </button>
+          )}
         </div>
       </div>
 

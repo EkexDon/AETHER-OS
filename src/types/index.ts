@@ -6,6 +6,9 @@
 export * from "./vault";
 export * from "./ai";
 export * from "./projects";
+export * from "./remote";
+export * from "./finder";
+export * from "./controls";
 export * from "./memory";
 export * from "./terminal";
 export * from "./system";
@@ -39,3 +42,10 @@ export * from "./sync";
 // @anchor:types:sync
 export * from "./onboarding";
 // @anchor:types:onboarding
+export * from "./files";
+// @anchor:types:files
+export * from "./templates";
+// @anchor:types:templates
+export * from "./study";
+// @anchor:types:study
+// @anchor:types:planner

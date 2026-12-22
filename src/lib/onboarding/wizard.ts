@@ -6,7 +6,7 @@
  */
 
 /** Wizard steps in order. */
-export const WIZARD_STEPS = ["welcome", "vault", "ai", "embeddings", "tour", "done"] as const;
+export const WIZARD_STEPS = ["welcome", "vault", "code", "ai", "done"] as const;
 
 /** One wizard step id. */
 export type WizardStepId = (typeof WIZARD_STEPS)[number];
@@ -14,15 +14,14 @@ export type WizardStepId = (typeof WIZARD_STEPS)[number];
 /** Short titles for progress dots and screen readers. */
 export const WIZARD_STEP_TITLES: Record<WizardStepId, string> = {
   welcome: "Welcome",
-  vault: "Vault",
-  ai: "AI model",
-  embeddings: "Semantic search",
-  tour: "Tour",
-  done: "Done",
+  vault: "Notes",
+  code: "Code",
+  ai: "Agent",
+  done: "Ready",
 };
 
 /** Steps that may be skipped (the first and last never are). */
-export const SKIPPABLE_STEPS: readonly WizardStepId[] = ["vault", "ai", "embeddings", "tour"];
+export const SKIPPABLE_STEPS: readonly WizardStepId[] = ["vault", "code", "ai"];
 
 /** Wizard navigation state. */
 export interface WizardState {
@@ -69,7 +68,7 @@ export function isLastStep(state: WizardState): boolean {
   return state.index >= LAST;
 }
 
-/** 1-based position and total, for "Step 2 of 6". */
+/** 1-based position and total, for "Step 2 of 5". */
 export function wizardProgress(state: WizardState): { current: number; total: number } {
   return { current: Math.min(LAST, state.index) + 1, total: WIZARD_STEPS.length };
 }

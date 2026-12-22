@@ -1,8 +1,16 @@
 import { useEffect, useRef } from "react";
 import type { editor as MonacoEditor, IDisposable } from "monaco-editor";
+import { useIdeStore } from "../lib/ideStore";
 import { MONACO_FONT, currentMonacoTheme, setupMonaco } from "../lib/monaco";
 
+const FONT_KEY = "ide-font-size";
+const WRAP_KEY = "ide-word-wrap";
+const DEFAULT_FONT = 13;
+
+export const storedWordWrap = () => localStorage.getItem(WRAP_KEY) === "on";
+
 interface CodeEditorProps {
+  wordWrap?: boolean;
   /** Identifies the buffer. Switching this swaps the underlying model. */
   path: string;
   value: string;
@@ -18,7 +26,7 @@ interface CodeEditorProps {
  * preserves each file's undo stack, cursor position and scroll offset, which
  * is the behaviour people expect from a real editor.
  */
-export function CodeEditor({ path, value, language, onChange, onSave }: CodeEditorProps) {
+export function CodeEditor({ path, value, language, onChange, onSave, wordWrap = false }: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const modelsRef = useRef(new Map<string, MonacoEditor.ITextModel>());
@@ -41,7 +49,7 @@ export function CodeEditor({ path, value, language, onChange, onSave }: CodeEdit
     const editor = monaco.editor.create(containerRef.current, {
       theme: currentMonacoTheme(),
       automaticLayout: true,
-      fontSize: 13,
+      fontSize: Number(localStorage.getItem(FONT_KEY)) || DEFAULT_FONT,
       fontFamily: MONACO_FONT,
       fontLigatures: true,
       minimap: { enabled: true, maxColumn: 80 },
@@ -58,6 +66,17 @@ export function CodeEditor({ path, value, language, onChange, onSave }: CodeEdit
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       onSaveRef.current();
     });
+
+    // Text size: mod and +, - or 0.
+    const resize = (next: number) => {
+      const size = Math.min(28, Math.max(9, next));
+      editor.updateOptions({ fontSize: size });
+      localStorage.setItem(FONT_KEY, String(size));
+    };
+    const size = () => Number(localStorage.getItem(FONT_KEY)) || DEFAULT_FONT;
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal, () => resize(size() + 1));
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus, () => resize(size() - 1));
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0, () => resize(DEFAULT_FONT));
 
     const models = modelsRef.current;
     return () => {
@@ -111,6 +130,23 @@ export function CodeEditor({ path, value, language, onChange, onSave }: CodeEdit
       model.setValue(value);
     }
   }, [path, value]);
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({ wordWrap: wordWrap ? "on" : "off" });
+    localStorage.setItem(WRAP_KEY, wordWrap ? "on" : "off");
+  }, [wordWrap]);
+
+  // Jump to a place asked for from outside (a search hit).
+  const reveal = useIdeStore((s) => s.reveal);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || reveal?.path !== path) return;
+    const position = { lineNumber: reveal.line, column: reveal.column };
+    editor.setPosition(position);
+    editor.revealPositionInCenter(position);
+    editor.focus();
+    useIdeStore.getState().setReveal(null);
+  }, [reveal, path]);
 
   return <div ref={containerRef} className="code-editor" />;
 }

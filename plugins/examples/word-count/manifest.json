@@ -2,7 +2,7 @@
   "id": "aether.word-count",
   "name": "Word Count",
   "version": "1.0.0",
-  "description": "Word count and reading time of the open note in the status bar, with a per-heading breakdown in the plugin panel.",
+  "description": "Word count and reading time of the open note in the status menu, with a per-heading breakdown in the plugin panel.",
   "author": "AETHER-OS",
   "main": "main.js",
   "minAppVersion": "0.2.0",

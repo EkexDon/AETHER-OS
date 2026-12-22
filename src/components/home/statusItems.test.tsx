@@ -35,7 +35,8 @@ afterEach(() => {
 describe("FocusStatusItem", () => {
   it("starts, counts down, pauses and skips", () => {
     render(<FocusStatusItem />);
-    fireEvent.click(screen.getByRole("button", { name: "Focus" }));
+    expect(screen.queryByRole("button")).toBeNull();
+    act(() => useFocusStore.getState().start());
     expect(screen.getByRole("button", { name: /^Focus 25:00, pause$/ })).toBeInTheDocument();
 
     act(() => {
@@ -54,7 +55,8 @@ describe("FocusStatusItem", () => {
 
   it("completes a phase on the engine tick", () => {
     render(<FocusStatusItem />);
-    fireEvent.click(screen.getByRole("button", { name: "Focus" }));
+    expect(screen.queryByRole("button")).toBeNull();
+    act(() => useFocusStore.getState().start());
     act(() => {
       vi.advanceTimersByTime(25 * 60_000 + 1000);
     });

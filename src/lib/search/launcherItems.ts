@@ -4,12 +4,13 @@
  * sections. Kept free of React so it is unit-testable.
  */
 import type { LucideIcon } from "lucide-react";
-import { CornerDownLeft } from "lucide-react";
+import { Bot, Calculator, CornerDownLeft, FilePlus2, FileText } from "lucide-react";
 import type { ClipItem, RecentHit, SearchHit } from "../../types";
 import type { CommandContribution } from "../commands/registry";
 import { COMMAND_GROUPS } from "../commands/registry";
 import { launcherScore, matchPositions } from "./fuzzy";
 import { frecencyBoost } from "./frecency";
+import { calculate, formatNumber, looksLikeSum } from "../tools/calc";
 import { SECTION_META, SECTION_ORDER, type LauncherSection } from "./kinds";
 import { QUERY_PREFIXES } from "./prefix";
 import { hostOf, type BookmarkEntry } from "./sources";
@@ -20,7 +21,11 @@ export type LauncherAction =
   | { type: "hit"; hit: SearchHit }
   | { type: "bookmark"; url: string; title: string }
   | { type: "clip"; id: string; preview: string }
-  | { type: "prefix"; prefix: string };
+  | { type: "answer"; text: string }
+  | { type: "prefix"; prefix: string }
+  | { type: "note"; path: string }
+  | { type: "create"; title: string }
+  | { type: "ask"; prompt: string };
 
 /** One row of the launcher. */
 export interface LauncherItem {
@@ -53,10 +58,10 @@ export const HIDDEN_COMMAND_IDS = new Set(["app.commandPalette", "search.launche
 
 /** Built-in command groups in browse order (feature groups follow). */
 const COMMAND_GROUP_ORDER: string[] = [
-  COMMAND_GROUPS.navigation,
   COMMAND_GROUPS.capture,
-  "Search",
   COMMAND_GROUPS.agent,
+  "Search",
+  COMMAND_GROUPS.navigation,
   COMMAND_GROUPS.general,
   COMMAND_GROUPS.appearance,
 ];
@@ -78,7 +83,7 @@ export function commandItems(
     return i < 0 ? COMMAND_GROUP_ORDER.length : i;
   };
   const items = commands
-    .filter((c) => !HIDDEN_COMMAND_IDS.has(c.id))
+    .filter((c) => c.palette !== false && !HIDDEN_COMMAND_IDS.has(c.id))
     .map((c, index) => {
       const base = launcherScore(q, c.title, [c.group, ...(c.keywords ?? [])]);
       const boost = frecencyBoost(frecencyById.get(`command:${c.id}`) ?? 0);
@@ -279,8 +284,88 @@ export function sectionJump(groups: LauncherGroup[], index: number, direction: 1
   return groups[next].start;
 }
 
+/** The result of a sum typed into the search field. */
+export function answerItems(query: string): LauncherItem[] {
+  if (!looksLikeSum(query)) return [];
+  const value = calculate(query);
+  if (value === null) return [];
+  return [
+    {
+      key: "answer",
+      section: "answer",
+      title: formatNumber(value),
+      subtitle: `${query.trim()} =`,
+      titlePositions: [],
+      icon: Calculator,
+      score: 1,
+      action: { type: "answer", text: String(Number(value.toPrecision(12))) },
+    },
+  ];
+}
+
+/** Section order when no command matches by name, only by one of its search words. */
+export const COMMANDS_LAST_ORDER: LauncherSection[] = [...SECTION_ORDER.filter((section) => section !== "commands"), "commands"];
+
 /** Section order for "Go to file" (`/`): files before notes. */
 export const FILES_FIRST_ORDER: LauncherSection[] = [
   "file",
   ...SECTION_ORDER.filter((section) => section !== "file"),
 ];
+
+/** Edits between two words, a swapped pair of letters counting as one. */
+export function editDistance(a: string, b: string): number {
+  const rows = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+/**
+ * Notes whose title is what was probably meant: every word of the query is
+ * within a typo or two of a word (or word start) of the title. For the case
+ * that the index found nothing.
+ */
+export function closeNoteItems(query: string, notes: { name: string; path: string }[], limit = 3): LauncherItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.some((w) => w.length < 4)) return [];
+  const found: { title: string; path: string; cost: number }[] = [];
+  for (const note of notes) {
+    const title = note.name.replace(/\.md$/i, "");
+    const parts = title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    let cost = 0;
+    const all = words.every((word) => {
+      const best = Math.min(...parts.map((p) => Math.min(editDistance(word, p), editDistance(word, p.slice(0, word.length)))));
+      cost += best;
+      return best <= (word.length >= 7 ? 2 : 1);
+    });
+    if (all) found.push({ title, path: note.path, cost });
+  }
+  return found
+    .sort((a, b) => a.cost - b.cost || a.title.length - b.title.length)
+    .slice(0, limit)
+    .map(({ title, path, cost }) => ({
+      key: `close:${path}`,
+      section: "note",
+      title,
+      subtitle: "Did you mean",
+      titlePositions: [],
+      icon: FileText,
+      score: 100 - cost,
+      action: { type: "note", path },
+    }));
+}
+
+/** What to do with words nothing was found for: keep them, or ask about them. */
+export function insteadItems(query: string): LauncherItem[] {
+  const text = query.trim();
+  if (!text) return [];
+  return [
+    { key: "create", section: "instead", title: `Create note “${text}”`, titlePositions: [], icon: FilePlus2, score: 2, action: { type: "create", title: text } },
+    { key: "ask", section: "instead", title: `Ask the agent “${text}”`, titlePositions: [], icon: Bot, score: 1, action: { type: "ask", prompt: text } },
+  ];
+}

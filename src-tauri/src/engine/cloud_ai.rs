@@ -2,6 +2,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::AetherError;
+use crate::engine::line_buffer::LineBuffer;
 
 const DEFAULT_ENDPOINT: &str = "https://openrouter.ai";
 
@@ -12,6 +13,8 @@ pub enum SseEvent {
     Content(String),
     /// The `data: [DONE]` sentinel terminating the stream.
     Done,
+    /// The provider failed after the stream had started.
+    Error(String),
 }
 
 /// Parses one line of an OpenRouter SSE stream into an event.
@@ -25,6 +28,9 @@ pub fn parse_sse_line(line: &str) -> Option<SseEvent> {
         return Some(SseEvent::Done);
     }
     let chunk = serde_json::from_str::<StreamChunk>(payload).ok()?;
+    if let Some(message) = chunk.error.and_then(|e| e.message) {
+        return Some(SseEvent::Error(message));
+    }
     let content = chunk
         .choices
         .as_ref()?
@@ -42,6 +48,12 @@ pub fn parse_sse_line(line: &str) -> Option<SseEvent> {
 #[derive(Deserialize)]
 struct StreamChunk {
     choices: Option<Vec<StreamChoice>>,
+    error: Option<StreamFailure>,
+}
+
+#[derive(Deserialize)]
+struct StreamFailure {
+    message: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -185,15 +197,13 @@ impl CloudAiEngine {
         }
 
         let mut stream = response.bytes_stream();
-        let mut buffered = String::new();
+        let mut lines = LineBuffer::new();
         while let Some(next) = stream.next().await {
             let bytes = next.map_err(|error| AetherError::AiEngine(error.to_string()))?;
-            buffered.push_str(&String::from_utf8_lossy(&bytes));
-            while let Some(index) = buffered.find('\n') {
-                let line = buffered[..index].to_owned();
-                buffered.drain(..=index);
+            for line in lines.push(&bytes) {
                 match parse_sse_line(&line) {
                     Some(SseEvent::Content(text)) => chunk_callback(text),
+                    Some(SseEvent::Error(message)) => return Err(AetherError::AiEngine(message)),
                     Some(SseEvent::Done) | None => {}
                 }
             }

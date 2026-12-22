@@ -16,8 +16,10 @@
 //!
 //! State lives under `<app_data>/intel/`: `settings.json` and `audit.jsonl`.
 
+pub mod agent_prompt;
 pub mod approvals;
 pub mod compaction;
+pub mod context;
 pub mod shell_exec;
 pub mod suggestions;
 
@@ -39,6 +41,10 @@ pub const MAX_THRESHOLD_TOKENS: u32 = 64_000;
 pub const KEEP_RECENT_RANGE: (u32, u32) = (2, 20);
 /// Smallest / largest shell command timeout in seconds.
 pub const TIMEOUT_RANGE_SECS: (u32, u32) = (5, 300);
+/// Smallest / largest context window for local models, in tokens.
+pub const CONTEXT_TOKENS_RANGE: (u32, u32) = (4_096, 131_072);
+/// Fewest / most tool rounds the agent may take for one question.
+pub const AGENT_STEPS_RANGE: (u32, u32) = (1, 12);
 
 /// User-tunable settings of the intelligence layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +62,11 @@ pub struct IntelSettings {
     pub llm_tag_suggestions: bool,
     /// Timeout for agent `run_command` actions.
     pub command_timeout_secs: u32,
+    /// Context window requested from Ollama, in tokens. Larger windows let
+    /// the agent read more but need more memory.
+    pub local_context_tokens: u32,
+    /// Tool rounds the agent may take before it has to answer.
+    pub agent_max_steps: u32,
 }
 
 impl Default for IntelSettings {
@@ -67,6 +78,8 @@ impl Default for IntelSettings {
             related_suggestions: true,
             llm_tag_suggestions: false,
             command_timeout_secs: shell_exec::DEFAULT_TIMEOUT_SECS as u32,
+            local_context_tokens: crate::engine::local_ai::DEFAULT_CONTEXT_TOKENS,
+            agent_max_steps: 6,
         }
     }
 }
@@ -83,6 +96,12 @@ impl IntelSettings {
         self.command_timeout_secs = self
             .command_timeout_secs
             .clamp(TIMEOUT_RANGE_SECS.0, TIMEOUT_RANGE_SECS.1);
+        self.local_context_tokens = self
+            .local_context_tokens
+            .clamp(CONTEXT_TOKENS_RANGE.0, CONTEXT_TOKENS_RANGE.1);
+        self.agent_max_steps = self
+            .agent_max_steps
+            .clamp(AGENT_STEPS_RANGE.0, AGENT_STEPS_RANGE.1);
         self
     }
 }
@@ -93,6 +112,7 @@ pub struct IntelEngine {
     settings: Mutex<IntelSettings>,
     audit: approvals::AuditLog,
     doc_cache: Mutex<suggestions::DocCache>,
+    cancel: tokio::sync::Notify,
 }
 
 impl IntelEngine {
@@ -105,6 +125,7 @@ impl IntelEngine {
             settings: Mutex::new(settings),
             audit: approvals::AuditLog::new(root.join(AUDIT_FILE)),
             doc_cache: Mutex::new(suggestions::DocCache::default()),
+            cancel: tokio::sync::Notify::new(),
         })
     }
 
@@ -129,6 +150,17 @@ impl IntelEngine {
     /// The append-only agent audit log.
     pub fn audit(&self) -> &approvals::AuditLog {
         &self.audit
+    }
+
+    /// Stop the agent answer that is being generated, if any.
+    pub fn cancel_answer(&self) {
+        // Only wakes answers already waiting; nothing is stored for later.
+        self.cancel.notify_waiters();
+    }
+
+    /// Resolves when [`cancel_answer`](Self::cancel_answer) is called.
+    pub async fn cancelled(&self) {
+        self.cancel.notified().await;
     }
 
     /// Per-note keyword statistics, cached by path + mtime.
@@ -192,8 +224,12 @@ mod tests {
                     related_suggestions: false,
                     llm_tag_suggestions: true,
                     command_timeout_secs: 0,
+                    local_context_tokens: 100,
+                    agent_max_steps: 500,
                 })
                 .expect("save");
+            assert_eq!(stored.local_context_tokens, CONTEXT_TOKENS_RANGE.0);
+            assert_eq!(stored.agent_max_steps, AGENT_STEPS_RANGE.1);
             assert_eq!(stored.compact_threshold_tokens, MIN_THRESHOLD_TOKENS);
             assert_eq!(stored.keep_recent_messages, KEEP_RECENT_RANGE.1);
             assert_eq!(stored.command_timeout_secs, TIMEOUT_RANGE_SECS.0);
@@ -203,6 +239,34 @@ mod tests {
         assert!(!settings.auto_compact);
         assert!(settings.llm_tag_suggestions);
         assert_eq!(settings.compact_threshold_tokens, MIN_THRESHOLD_TOKENS);
+    }
+
+    #[test]
+    fn settings_written_before_an_option_existed_keep_their_values() {
+        let old = r#"{"auto_compact":false,"command_timeout_secs":90}"#;
+        let settings: IntelSettings = serde_json::from_str(old).expect("old file");
+        assert!(!settings.auto_compact);
+        assert_eq!(settings.command_timeout_secs, 90);
+        assert_eq!(settings.agent_max_steps, 6);
+    }
+
+    #[tokio::test]
+    async fn cancelling_only_stops_an_answer_that_is_running() {
+        use std::time::Duration;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let engine = std::sync::Arc::new(IntelEngine::new(dir.path()).expect("engine"));
+        // Nothing is running: the next answer must not be stopped by this.
+        engine.cancel_answer();
+        let waiting = tokio::time::timeout(Duration::from_millis(30), engine.cancelled()).await;
+        assert!(waiting.is_err());
+        let other = std::sync::Arc::clone(&engine);
+        let running = tokio::spawn(async move { other.cancelled().await });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        engine.cancel_answer();
+        tokio::time::timeout(Duration::from_secs(2), running)
+            .await
+            .expect("woken")
+            .expect("task");
     }
 
     #[test]

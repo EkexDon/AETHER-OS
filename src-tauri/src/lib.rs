@@ -30,6 +30,12 @@ pub struct AppState {
     pub browser_webviews: Arc<BrowserWebviews>,
     pub clipper: Arc<WebClipper>,
     pub lsp: Arc<LspManager>,
+    /// The file manager; off until the person agrees.
+    pub files: Arc<engine::file_manager::FileManager>,
+    /// Volume, Wi-Fi, staying awake.
+    pub controls: Arc<engine::system_controls::SystemControls>,
+    /// Running clone / fetch / pull / push operations.
+    pub git_jobs: Arc<engine::git_remote::GitJobs>,
     /// Handle for emitting LSP messages to the webview.
     pub lsp_app: tauri::AppHandle,
     pub calendar: Arc<Calendar>,
@@ -66,6 +72,13 @@ pub struct AppState {
     /// First-run wizard state, vault prefs and Ollama model pulls.
     pub onboarding: Arc<engine::onboarding::OnboardingEngine>,
     // @anchor:state-field:onboarding
+    // @anchor:state-field:files
+    /// Note templates.
+    pub templates: Arc<engine::templates::TemplatesEngine>,
+    // @anchor:state-field:templates
+    pub study: Arc<engine::study::StudyEngine>,
+    // @anchor:state-field:study
+    // @anchor:state-field:planner
 }
 
 pub fn run() {
@@ -129,6 +142,7 @@ pub fn run() {
             let vaulttasks = Arc::new(engine::vault_tasks::VaultTasksEngine::new(&vaulttasks_dir)?);
             // @anchor:state-init:vaulttasks
             let intel = Arc::new(engine::intel::IntelEngine::new(&data_dir.join("intel"))?);
+            ai.set_context_tokens(intel.settings().local_context_tokens);
             // @anchor:state-init:intel
             let plugins = Arc::new(engine::plugins::PluginManager::new(
                 &data_dir.join("plugins"),
@@ -141,6 +155,15 @@ pub fn run() {
             // @anchor:state-init:sync
             let onboarding = Arc::new(engine::onboarding::OnboardingEngine::new(&data_dir)?);
             // @anchor:state-init:onboarding
+            // @anchor:state-init:files
+            let templates = Arc::new(engine::templates::TemplatesEngine::new(
+                &data_dir,
+                Arc::clone(&vault),
+            ));
+            // @anchor:state-init:templates
+            let study = Arc::new(engine::study::StudyEngine::new(&data_dir.join("study"))?);
+            // @anchor:state-init:study
+            // @anchor:state-init:planner
             app.manage(AppState {
                 vault,
                 vectors: Arc::new(vectors),
@@ -155,6 +178,12 @@ pub fn run() {
                 browser_webviews: Arc::new(BrowserWebviews::new()),
                 clipper: Arc::new(WebClipper::new()),
                 lsp: Arc::new(LspManager::new()),
+                files: Arc::new(engine::file_manager::FileManager::new(
+                    &data_dir,
+                    &app.path().home_dir()?,
+                )?),
+                controls: Arc::default(),
+                git_jobs: Arc::default(),
                 lsp_app: app.handle().clone(),
                 calendar,
                 notifier,
@@ -181,6 +210,12 @@ pub fn run() {
                 // @anchor:state-manage:sync
                 onboarding,
                 // @anchor:state-manage:onboarding
+                // @anchor:state-manage:files
+                templates,
+                // @anchor:state-manage:templates
+                study,
+                // @anchor:state-manage:study
+                // @anchor:state-manage:planner
             });
             Ok(())
         })
@@ -193,10 +228,12 @@ pub fn run() {
             commands::vault_commands::cmd_get_vault_graph,
             commands::vault_commands::cmd_get_vault_stats,
             commands::vault_commands::cmd_read_vault_asset,
+            commands::vault_commands::cmd_save_vault_asset,
             commands::ai_commands::cmd_index_vault,
             commands::ai_commands::cmd_semantic_search,
             commands::ai_commands::cmd_agent_query,
             commands::ai_commands::cmd_agent_query_with_notes,
+            commands::ai_commands::cmd_agent_cancel,
             commands::ai_commands::cmd_set_openrouter_key,
             commands::ai_commands::cmd_get_embedding_model,
             commands::ai_commands::cmd_set_embedding_model,
@@ -206,7 +243,47 @@ pub fn run() {
             commands::aether_note_commands::cmd_create_aether_note,
             commands::aether_note_commands::cmd_get_aether_notes,
             commands::aether_note_commands::cmd_delete_aether_note,
+            commands::project_commands::cmd_detect_code_folders,
             commands::project_commands::cmd_scan_projects,
+            commands::file_manager_commands::cmd_fm_enabled,
+            commands::file_manager_commands::cmd_fm_enable,
+            commands::file_manager_commands::cmd_fm_disable,
+            commands::file_manager_commands::cmd_fm_places,
+            commands::file_manager_commands::cmd_fm_add_place,
+            commands::file_manager_commands::cmd_fm_remove_place,
+            commands::file_manager_commands::cmd_fm_list,
+            commands::file_manager_commands::cmd_fm_find,
+            commands::file_manager_commands::cmd_fm_collect,
+            commands::file_manager_commands::cmd_fm_facts,
+            commands::file_manager_commands::cmd_fm_create_folder,
+            commands::file_manager_commands::cmd_fm_create_file,
+            commands::file_manager_commands::cmd_fm_compress,
+            commands::file_manager_commands::cmd_fm_rename,
+            commands::file_manager_commands::cmd_fm_move,
+            commands::file_manager_commands::cmd_fm_copy,
+            commands::file_manager_commands::cmd_fm_trash,
+            commands::file_manager_commands::cmd_fm_read_text,
+            commands::file_manager_commands::cmd_fm_write_text,
+            commands::file_manager_commands::cmd_fm_allow_media,
+            commands::file_manager_commands::cmd_fm_open,
+            commands::file_manager_commands::cmd_fm_reveal,
+            commands::system_controls_commands::cmd_controls_state,
+            commands::system_controls_commands::cmd_controls_set_volume,
+            commands::system_controls_commands::cmd_controls_set_wifi,
+            commands::system_controls_commands::cmd_controls_set_awake,
+            commands::system_controls_commands::cmd_controls_screenshot,
+            commands::system_controls_commands::cmd_quit_process,
+            commands::system_controls_commands::cmd_app_icon,
+            commands::remote_commands::cmd_git_clone,
+            commands::remote_commands::cmd_git_cancel,
+            commands::remote_commands::cmd_git_fetch,
+            commands::remote_commands::cmd_git_pull,
+            commands::remote_commands::cmd_git_push,
+            commands::remote_commands::cmd_git_init,
+            commands::remote_commands::cmd_git_web_url,
+            commands::remote_commands::cmd_github_overview,
+            commands::remote_commands::cmd_create_project,
+            commands::remote_commands::cmd_search_project,
             commands::project_commands::cmd_open_project,
             commands::project_commands::cmd_open_in_terminal,
             commands::project_commands::cmd_open_in_finder,
@@ -257,6 +334,8 @@ pub fn run() {
             commands::ide_commands::cmd_ide_write_file,
             commands::ide_commands::cmd_ide_create_file,
             commands::ide_commands::cmd_ide_create_dir,
+            commands::ide_commands::cmd_ide_rename,
+            commands::ide_commands::cmd_ide_trash,
             commands::git_commands::cmd_git_status,
             commands::git_commands::cmd_git_stage,
             commands::git_commands::cmd_git_unstage,
@@ -301,6 +380,7 @@ pub fn run() {
             commands::diagnostics_commands::cmd_get_app_info,
             commands::updater_commands::cmd_check_for_updates,
             commands::app_commands::cmd_quit_confirmed,
+            commands::app_commands::cmd_set_unsaved_files,
             // Feature commands: add `commands::<feature>_commands::cmd_…,`
             // lines directly above your own anchor.
             commands::clipboard_commands::cmd_clipboard_list,
@@ -352,6 +432,7 @@ pub fn run() {
             // @anchor:handlers:vaulttasks
             commands::intel_commands::cmd_intel_get_settings,
             commands::intel_commands::cmd_intel_set_settings,
+            commands::intel_commands::cmd_intel_complete,
             commands::intel_commands::cmd_intel_compact,
             commands::intel_commands::cmd_intel_save_conversation,
             commands::intel_commands::cmd_intel_suggest_related,
@@ -434,6 +515,35 @@ pub fn run() {
             commands::onboarding_commands::cmd_onboarding_read_changelog,
             commands::onboarding_commands::cmd_onboarding_reset_app_data,
             // @anchor:handlers:onboarding
+            commands::files_commands::cmd_files_rename,
+            commands::files_commands::cmd_files_move,
+            commands::files_commands::cmd_files_duplicate,
+            commands::files_commands::cmd_files_create_folder,
+            commands::files_commands::cmd_files_list_folders,
+            commands::files_commands::cmd_files_trash,
+            commands::files_commands::cmd_files_list_trash,
+            commands::files_commands::cmd_files_restore,
+            commands::files_commands::cmd_files_empty_trash,
+            // @anchor:handlers:files
+            commands::templates_commands::cmd_templates_get_settings,
+            commands::templates_commands::cmd_templates_set_settings,
+            commands::templates_commands::cmd_templates_list,
+            commands::templates_commands::cmd_templates_read,
+            commands::templates_commands::cmd_templates_save,
+            commands::templates_commands::cmd_templates_install_starters,
+            // @anchor:handlers:templates
+            commands::study_commands::cmd_study_overview,
+            commands::study_commands::cmd_study_queue,
+            commands::study_commands::cmd_study_browse,
+            commands::study_commands::cmd_study_rate,
+            commands::study_commands::cmd_study_undo,
+            commands::study_commands::cmd_study_suspend,
+            commands::study_commands::cmd_study_get_settings,
+            commands::study_commands::cmd_study_set_settings,
+            commands::study_commands::cmd_study_add_card,
+            commands::study_commands::cmd_study_add_cards,
+            // @anchor:handlers:study
+            // @anchor:handlers:planner
         ])
         .build(tauri::generate_context!())
         .expect("failed to build AETHER-OS")
@@ -447,6 +557,12 @@ pub fn run() {
             } if label == "main" && commands::app_commands::intercept_quit(app_handle) => {
                 api.prevent_close();
             }
+            // Windows with a single view do not outlive the main window.
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => app_handle.exit(0),
             // ⌘Q (custom menu item) and other `AppHandle::exit` calls.
             tauri::RunEvent::ExitRequested { code, api, .. }
                 if commands::app_commands::exit_request_can_prompt(code)

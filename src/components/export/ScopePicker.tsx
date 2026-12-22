@@ -104,7 +104,7 @@ export function ScopePicker({ flow, scope, onChange, notes, vaultRoot, currentNo
               selected={scope.value === f.path}
               indent={f.depth}
               icon={<Folder size={14} />}
-              title={f.rel ? f.name : `${f.name} (vault root)`}
+              title={f.rel ? f.name : `${f.name} (notes folder)`}
               meta={<span className="tabular">{f.count}</span>}
               onClick={() => onChange({ kind: "folder", value: f.path })}
             />
@@ -116,7 +116,7 @@ export function ScopePicker({ flow, scope, onChange, notes, vaultRoot, currentNo
         <div className="export-scope-vault">
           <Library size={16} aria-hidden="true" />
           <span>
-            Every note of the vault — <strong className="tabular">{notes.length}</strong> notes. Hidden folders such as{" "}
+            Every note you have — <strong className="tabular">{notes.length}</strong> notes. Hidden folders such as{" "}
             <code>.obsidian</code> are skipped.
           </span>
         </div>

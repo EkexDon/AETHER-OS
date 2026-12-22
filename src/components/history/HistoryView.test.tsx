@@ -95,6 +95,17 @@ describe("HistoryView", () => {
     );
   });
 
+  it("brings a deleted note back in one step", async () => {
+    const gone = `${MOCK_VAULT_ROOT}/00-Inbox/Scratchpad.md`;
+    useHistoryStore.setState({ selectedPath: gone });
+    render(<HistoryView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bring note back" }));
+    const dialog = await screen.findByRole("dialog", { name: "Restore this version?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(toastTitles()).toContain("Note restored"));
+    expect(mockVault.read(gone)).toContain("Scratchpad");
+  });
+
   it("picks notes from the search field and from the timeline", async () => {
     render(<HistoryView />);
     expect(await screen.findByText("Pick a note")).toBeInTheDocument();
@@ -136,7 +147,7 @@ describe("HistoryView", () => {
     try {
       useAetherStore.setState({ vaultPath: null });
       render(<HistoryView />);
-      expect(await screen.findByText("No vault connected")).toBeInTheDocument();
+      expect(await screen.findByText("No notes folder yet")).toBeInTheDocument();
     } finally {
       mockHandlers.cmd_history_status = original;
     }
@@ -196,7 +207,7 @@ describe("HistoryStatusItem and drawer", () => {
 });
 
 describe("HistorySettings", () => {
-  it("toggles versioning and opens the vault repository in the IDE", async () => {
+  it("toggles versioning and opens the notes folder repository in the IDE", async () => {
     useShellStore.setState({ settingsOpen: true });
     render(<HistorySettings />);
     const toggle = await screen.findByRole("switch", { name: "Version notes automatically" });
@@ -222,6 +233,6 @@ describe("HistorySettings", () => {
     render(<HistorySettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Open in IDE" }));
     expect(useIdeStore.getState().rootPath).toBe("/Users/demo/Developer/app");
-    expect(toastTitles()).toContain("Cannot open the vault in the IDE");
+    expect(toastTitles()).toContain("Cannot open the notes folder in the IDE");
   });
 });

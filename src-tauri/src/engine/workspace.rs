@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::error::AetherError;
+use crate::engine::file_manager::valid_name;
 
 /// Files above this size are never sent to the editor: Monaco chokes on
 /// multi-megabyte documents and a stray binary would otherwise be turned
@@ -218,6 +219,36 @@ impl Workspace {
         std::fs::create_dir(&dir)?;
         Ok(dir.to_string_lossy().to_string())
     }
+
+    /// A file or folder that may be renamed or thrown away: inside a root,
+    /// never a root itself. A link counts as itself, not as its target.
+    pub fn changeable(&self, path: &str) -> Result<PathBuf, AetherError> {
+        let item = self.resolve_new(path)?;
+        if std::fs::symlink_metadata(&item).is_err() {
+            return Err(AetherError::InvalidInput(format!("no such path: {path}")));
+        }
+        if self.roots.iter().any(|root| root.starts_with(&item)) {
+            return Err(AetherError::Message(
+                "This is the project folder itself.".to_owned(),
+            ));
+        }
+        Ok(item)
+    }
+
+    /// Give a file or folder another name; nothing is ever replaced.
+    pub fn rename(&self, path: &str, name: &str) -> Result<String, AetherError> {
+        let item = self.changeable(path)?;
+        let target = item.with_file_name(valid_name(name)?);
+        let same = std::fs::canonicalize(&target).ok() == std::fs::canonicalize(&item).ok();
+        if target != item && std::fs::symlink_metadata(&target).is_ok() && !same {
+            return Err(AetherError::Message(format!(
+                "“{}” is already there.",
+                name.trim()
+            )));
+        }
+        std::fs::rename(&item, &target)?;
+        Ok(target.to_string_lossy().to_string())
+    }
 }
 
 #[cfg(test)]
@@ -227,6 +258,31 @@ mod tests {
 
     fn write(path: &Path, content: &str) {
         std::fs::write(path, content).expect("fixture file must be written");
+    }
+
+    #[test]
+    fn renames_inside_the_project_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("project");
+        std::fs::create_dir_all(root.join("src")).expect("mkdir");
+        write(&root.join("src/a.rs"), "a");
+        write(&root.join("src/b.rs"), "b");
+        write(&dir.path().join("outside.txt"), "x");
+        let ws = Workspace::new(vec![root.to_string_lossy().to_string()]);
+        let at = |rel: &str| root.join(rel).to_string_lossy().to_string();
+
+        let renamed = ws.rename(&at("src/a.rs"), "main.rs").expect("rename");
+        assert!(renamed.ends_with("main.rs"));
+        assert!(root.join("src/main.rs").is_file());
+        // Nothing is replaced, no path sneaks in as a name.
+        assert!(ws.rename(&at("src/main.rs"), "b.rs").is_err());
+        assert!(ws.rename(&at("src/main.rs"), "../../c.rs").is_err());
+        // The project itself, what is above it, and what is beside it stay.
+        assert!(ws.changeable(&root.to_string_lossy()).is_err());
+        assert!(ws.changeable(&at("..")).is_err());
+        assert!(ws.changeable(&at("../outside.txt")).is_err());
+        assert!(ws.changeable(&at("src/missing.rs")).is_err());
+        assert!(ws.changeable(&at("src")).is_ok());
     }
 
     #[test]

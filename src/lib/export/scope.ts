@@ -7,7 +7,7 @@ import type { ExportFlow, ExportScope, ExportScopeKind, VaultNote } from "../../
 export const SCOPE_KINDS: { kind: ExportScopeKind; label: string }[] = [
   { kind: "note", label: "Note" },
   { kind: "folder", label: "Folder" },
-  { kind: "vault", label: "Whole vault" },
+  { kind: "vault", label: "All notes" },
   { kind: "tag", label: "Tag" },
   { kind: "selection", label: "Selection" },
 ];
@@ -92,10 +92,10 @@ export function scopeSummary(scope: ExportScope, root: string | null): string {
     case "folder": {
       if (!scope.value) return "No folder selected";
       const rel = relativeTo(scope.value, root);
-      return rel ? `${rel}/` : "Whole vault";
+      return rel ? `${rel}/` : "All notes";
     }
     case "vault":
-      return "Whole vault";
+      return "All notes";
     case "tag":
       return scope.value ? `#${scope.value.replace(/^#/, "")}` : "No tag selected";
     case "selection":

@@ -1,52 +1,24 @@
-# Home, Pins and Focus (roadmap 3.3 + 3.4)
+# Today, Pins and Focus
 
 ## What
 
-Three connected pieces that make AETHER-OS the first thing you open in the
-morning:
-
-- **Home** — the dashboard (`mode: "dashboard"`, ⌘1). Greeting and date,
-  quick actions, today's daily note, today's and tomorrow's calendar events,
-  tasks that are due or overdue, where to continue (recent notes, projects,
-  AI chats), your pins, the Pomodoro timer with focus statistics, and vault
-  health with "Index vault for AI".
-- **Pins** — bookmarks for notes, projects, commands, AI conversations and
-  links, organised in named groups and reorderable by drag-and-drop or the
-  keyboard. Shown on Home and in a pins drawer reachable from anywhere.
-- **Pomodoro & Focus Mode** — a wall-clock based Pomodoro timer (work → break
-  → … → long break) in the status bar, a local focus log with daily minutes
-  and streaks, and a distraction-free Focus Mode.
-
-## Why
-
-The old dashboard showed counters. Home answers the questions you have when
-you sit down: *what is on today, what is overdue, what was I working on,
-what do I keep coming back to, and am I focusing?* Pins remove the hunt for
-the handful of notes, repos and commands you use every day. The timer and
-the focus log turn "deep work" into something you can see accumulate,
-without an account or a cloud service.
+- **Today** (⌘1): the day as an arc. The sun stands at the current time, events are dots on the way, the text below says how much is left. Then: where you left off, what is due, the schedule. In the evening a wrap-up moves what is left to tomorrow and shows projects with changes that are not committed.
+- **Pins**: notes, projects, commands, chats and links you need again and again.
+- **Focus**: a Pomodoro timer, minutes and streaks, and a mode without anything around.
 
 ## How to use
 
-### Home
+### Today
 
-Open it with **⌘1** or the first rail item. The layout is an asymmetric
-65 / 35 grid when the content area is at least 1100 px wide (Today and
-Continue on the left; Focus, Pinned and Vault on the right) and a single
-column below that (Today → Focus → Continue → Pinned → Vault).
-
-| Block | What it shows | Header action |
-| --- | --- | --- |
-| Header | "Good morning/afternoon/evening/night", the date, the vault name and quick actions: **New note** (⌘N), **Capture** (⌘⇧N), **Task**, **Event**, **Launcher** (⌘K). Below 760 px the buttons collapse to icons. | — |
-| Today | The daily note (`daily/YYYY-MM-DD.md`: *Open*, or *Create* when missing) plus a one-line capture field that appends a timestamped bullet; **Schedule** — events today (all-day first, "Now" badge, past events dimmed) and tomorrow, click to edit; **Due** — open task-board items due today or earlier (checkbox completes them, click opens the task editor) and, when the Note Tasks feature is installed, open checkbox tasks from notes (click opens the note). | Calendar |
-| Continue | Segmented **Notes / Projects / Chats**: notes by modification time, projects by last commit with branch and git status chip (`clean`, `3 changed`), recent AI conversations. Every row has a pin button. | Search / Projects / Open chat |
-| Pinned | Your pin groups (see below). | Manage (opens the drawer) |
-| Focus | Timer with phase, cycle dots and progress, Start / Pause / Resume, Skip, Stop and a Focus Mode toggle; today's minutes, sessions and streak; a 7-day bar chart (today in the accent color). | Settings |
-| Vault | Notes, open tasks, tags and links as tiles; **Index vault for AI** with a progress bar and the time and result of the last run. | Graph |
-
-Every block has an empty state with a next step, loads independently (a
-failing source shows an inline error only in its own block) and refreshes
-whenever Home is opened.
+| Part | What it shows |
+| --- | --- |
+| Sky | Greeting, what is left, the next event; click a dot to open an event |
+| Search field | Opens search (⌘K) |
+| Make it yours | Four first steps for new people; they tick themselves off and disappear |
+| Pick up where you left off | Last project, note and chat |
+| To do | Everything due, from boards and notes; tick it, open it, or plan it |
+| Schedule | Events of today and tomorrow |
+| Wrap up (after 18:00) | Move the rest to tomorrow, review changed projects |
 
 ### Pins
 
@@ -66,8 +38,8 @@ whenever Home is opened.
   neighbouring group at the edges). **↑ / ↓** move focus between pins.
 - **Groups** (drawer): *New group*, rename (pencil or double-click the name),
   delete (its pins move to the first remaining group; the last group stays).
-- **Drawer**: the bookmark icon in the status bar (with the pin count),
-  **⌥⌘B** (*Pins: show pins*) or *Manage* on Home. Escape or a click outside
+- **Drawer**: the bookmark icon in the status menu (with the pin count),
+  **⌥⌘B** (*Pins: show pins*) or *Manage* on Today. Escape or a click outside
   closes it; it is non-modal, so the app stays usable.
 
 `PinsPanel` (`src/components/home/PinsPanel.tsx`, `variant="compact" |
@@ -76,7 +48,7 @@ section above the note tree (hidden while there are no pins).
 
 ### Pomodoro & Focus Mode
 
-- The status bar shows **Focus** when idle; click it (or **⌥⌘T**, *Focus:
+- The status menu shows **Focus** when idle; click it (or **⌥⌘T**, *Focus:
   start or pause Pomodoro*) to start a work session. While running it shows
   `mm:ss` in the phase color (accent = focus, green = break, blue = long
   break); click to pause/resume, the arrow skips to the next phase.
@@ -91,13 +63,10 @@ section above the note tree (hidden while there are no pins).
   (or reopening the app) continues exactly; phases that ended while the app
   was closed are completed and logged at their real end time without a
   notification.
-- **Focus Mode** (**⌘⇧F**, *Focus: toggle focus mode*, or the button in the
-  Focus block) sets `<html data-focus="true">`: the navigation rail dims
-  (full on hover), the vault sidebar, the titlebar action stack (capture /
-  clip / agent) and all status bar items except the timer and *Exit focus*
-  are hidden, the command pill recedes and the editor widens to 920 px.
-  Press **Esc twice** (within 0.6 s) or click *Exit focus* to leave.
-- **Settings → Focus & Pomodoro**: focus / short / long break minutes,
+- **Focus mode** (**⌘⇧F**) hides the dock, the tabs, the notes sidebar and
+  everything in the toolbar except the timer and the way out. Press **Esc
+  twice** or click *Exit focus* to leave.
+- **Settings → Focus**: focus / short / long break minutes,
   sessions before a long break, auto-start breaks, desktop notifications
   (asks for permission when switched on) and sound (with *Test*), reset to
   defaults.
@@ -114,7 +83,7 @@ section above the note tree (hidden while there are no pins).
 | Focus: skip to next phase | — |
 | Focus: stop Pomodoro | — |
 | Focus: Pomodoro settings | — |
-| Home: open today's daily note | — |
+| Open today's note | — |
 
 ## Where data lives
 
@@ -124,7 +93,7 @@ section above the note tree (hidden while there are no pins).
 | Pins | localStorage `aether-pins` |
 | Pomodoro settings | localStorage `aether-focus-settings` |
 | Running timer | localStorage `aether-focus-timer` (phase, status, `endsAt`, remaining, cycle count) |
-| Last "Index vault for AI" run | localStorage `aether-home-last-index` |
+| Last run of the notes index | localStorage `aether-home-last-index` |
 
 The focus log is append-only; a line cut off by a crash is skipped on read
 and the next write starts a fresh line. `note_path` is metadata only and is
@@ -144,13 +113,13 @@ Statistics count only `work` sessions, attributed to the local date of
 `started_at`; the streak is the run of consecutive days with at least one
 work session ending today — or yesterday while today has none yet.
 
-Home also reads existing commands: `cmd_list_calendar_events`,
+Today also reads existing commands: `cmd_list_calendar_events`,
 `cmd_list_task_projects`, `cmd_list_tasks`, `cmd_update_task`,
 `cmd_get_recent_conversations`, `cmd_get_project_dirs`, `cmd_scan_projects`
 (only when no projects are loaded yet), `cmd_daily_note`,
 `cmd_append_daily`, `cmd_index_vault`, `cmd_get_vault_notes`,
 `cmd_get_vault_stats`, `cmd_agent_open_url`, and — optionally —
-`cmd_vault_tasks_list({ filter: { due_before } })` from the Note Tasks
+`cmd_vault_tasks_list({ filter: { due_before } })` from the To-dos
 feature (errors are ignored, the section simply stays hidden).
 
 Mock mode (`npm run dev:mock`) seeds 14 days of focus sessions with gaps and
@@ -172,8 +141,7 @@ a live streak and validates exactly like the Rust engine
   `VaultBlock`, `PinsPanel`, `PinsDrawer`, `PinButton`, `statusItems`,
   `FocusSettings`), styles in `src/styles/views/home.css` (formerly
   `dashboard.css`).
-- The timer engine (`useFocusEngine`) runs inside the always-mounted status
-  bar timer, which also owns the double-Escape listener.
+- The timer engine (`useFocusEngine`) runs inside the always-mounted status menu timer, which also owns the double-Escape listener.
 
 ## Limitations
 
@@ -181,8 +149,8 @@ a live streak and validates exactly like the Rust engine
   loads exactly that chat into the agent panel via `openConversation(id)`
   (`src/lib/agentChatBus.ts`); `PinsPanel` is mounted as a collapsible
   "Pinned" section at the top of the vault sidebar (`VaultSidebar.tsx`,
-  hidden without pins); the status bar's *Index* item runs Home's
+  hidden without pins); the status menu's *Index* item runs Today's
   `runIndex`, so "Last indexed" is recorded for both.
 - Desktop notifications exist only in the Tauri app; the browser preview uses
   in-app toasts.
-- The timer ticks while the status bar is mounted (always, in the app shell).
+- The timer ticks while the status menu is mounted (always, in the app shell).

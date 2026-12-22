@@ -27,6 +27,7 @@ use crate::engine::intel::shell_exec::{self, CommandOutput};
 use crate::engine::intel::suggestions::{self, Suggestion, SuggestionKind};
 use crate::engine::intel::IntelSettings;
 use crate::engine::memory_store::{ChatMessageRecord, Conversation};
+use crate::engine::note_files;
 use crate::engine::task_board::{TaskItem, TaskProject};
 use crate::engine::vault_reader::VaultNote;
 use crate::AppState;
@@ -134,7 +135,45 @@ pub async fn cmd_intel_set_settings(
     state: State<'_, AppState>,
     settings: IntelSettings,
 ) -> Result<IntelSettings, String> {
-    to_string_err(state.intel.set_settings(settings))
+    let stored = to_string_err(state.intel.set_settings(settings))?;
+    state.ai.set_context_tokens(stored.local_context_tokens);
+    Ok(stored)
+}
+
+// ── One-shot completion ───────────────────────────────────────────────
+
+/// Upper bound for the text sent with [`cmd_intel_complete`].
+const MAX_COMPLETE_CHARS: usize = 60_000;
+
+/// Run one prompt through the selected model and return the whole answer
+/// (no streaming, no vault context, no agent actions). Shared by the editor
+/// writing tools, flashcard generation and the briefings.
+#[tauri::command]
+pub async fn cmd_intel_complete(
+    state: State<'_, AppState>,
+    system: String,
+    user: String,
+    model: String,
+    provider: Option<String>,
+) -> Result<String, String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("No AI model selected. Pick one in the agent panel.".to_owned());
+    }
+    if user.trim().is_empty() {
+        return Err("There is no text to work with.".to_owned());
+    }
+    if system.chars().count() + user.chars().count() > MAX_COMPLETE_CHARS {
+        return Err("The text is too long for one AI request. Select a shorter part.".to_owned());
+    }
+    let answer = to_string_err(complete(&state, &system, &user, model, provider.as_deref()).await)?;
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return Err(
+            "The model returned an empty answer. Try again or pick another model.".to_owned(),
+        );
+    }
+    Ok(answer.to_owned())
 }
 
 // ── Compaction ────────────────────────────────────────────────────────
@@ -458,7 +497,16 @@ fn delete_note(state: &AppState, path: &str) -> Result<TrashedNote, AetherError>
     let root = vault_root(state)?;
     let notes = vault_notes(state)?;
     let note = approvals::resolve_existing_note(&root, path, &notes)?;
-    approvals::trash_note(&root, &note, chrono::Local::now())
+    // The Trash dialog knows where the note came from and can restore it.
+    let trashed = note_files::trash(&state.vault, &note.to_string_lossy(), chrono::Local::now())?;
+    Ok(TrashedNote {
+        original_path: trashed.from,
+        trash_path: root
+            .join(approvals::TRASH_DIR)
+            .join(trashed.trash_name)
+            .to_string_lossy()
+            .into_owned(),
+    })
 }
 
 /// Move or rename a vault note; never overwrites an existing note.
@@ -485,7 +533,12 @@ fn move_note(state: &AppState, from: &str, to: &str) -> Result<MovedNote, Aether
     let notes = vault_notes(state)?;
     let source = approvals::resolve_existing_note(&root, from, &notes)?;
     let target = approvals::resolve_move_target(&root, &source, to)?;
-    approvals::move_note(&root, &source, &target)
+    let change = note_files::move_note(&state.vault, &source, &target)?;
+    Ok(MovedNote {
+        from: change.from,
+        to: change.to,
+        updated_links: change.updated_links,
+    })
 }
 
 /// Open the repository at `path`, which must live inside the sandbox roots
@@ -723,7 +776,7 @@ fn fill_preview(
                 .push(format!("New location: {}", target.display()));
             preview
                 .details
-                .push("Wikilinks to the old name are not rewritten".to_owned());
+                .push("Links to this note are updated".to_owned());
         }
         AgentAction::GitCommit { project_path, .. } => {
             let repo = open_repo(state, project_path)?;
@@ -767,6 +820,32 @@ fn fill_preview(
         }
         AgentAction::ImportCalendarIcs { path, .. } => {
             preview.target = Some(path.clone());
+        }
+        AgentAction::UpdateCalendarEvent { id, .. } | AgentAction::DeleteCalendarEvent { id } => {
+            let event = state.calendar.get(id)?;
+            preview.target = Some(event.title.clone());
+            preview
+                .details
+                .push(format!("{} → {}", event.start, event.end));
+        }
+        AgentAction::UpdateTask {
+            task_id,
+            title,
+            status,
+            priority,
+            due_date,
+        } => {
+            let task = state.task_board.get_task(task_id)?;
+            preview.target = Some(task.title.clone());
+            let mut change = |label: &str, from: &str, to: &Option<String>| {
+                if let Some(to) = to {
+                    preview.details.push(format!("{label}: {from} → {to}"));
+                }
+            };
+            change("Title", &task.title, title);
+            change("Status", &task.status, status);
+            change("Priority", &task.priority, priority);
+            change("Due", task.due_date.as_deref().unwrap_or("none"), due_date);
         }
         _ => {}
     }

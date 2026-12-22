@@ -4,7 +4,7 @@
  * answer word by word over `llm-stream-chunk` (~30 ms per chunk). Some
  * answers carry an ```action block so the agent-action UI can be exercised.
  */
-import type { IndexingResult, SystemHealth } from "../../types";
+import type { AgentReply, AgentStep, IndexingResult, SystemHealth } from "../../types";
 import { firstSentence } from "./markdown";
 import {
   argNumber,
@@ -67,12 +67,40 @@ export function chunkText(text: string): string[] {
   return text.match(/\s*\S+\s*/g) ?? [];
 }
 
-/** Emit `text` over `llm-stream-chunk`, resolving after the last chunk. */
-export async function streamText(text: string, chunkMs = STREAM_CHUNK_MS): Promise<void> {
-  for (const chunk of chunkText(text)) {
-    await sleep(chunkMs);
-    mockEvents.emit(STREAM_EVENT, chunk);
+let streaming: { cancelled: boolean } | null = null;
+
+/** Emit `text` over `llm-stream-chunk` until done or `cmd_agent_cancel`. */
+export async function streamText(text: string, contextNotes: string[] = [], chunkMs = STREAM_CHUNK_MS): Promise<AgentReply> {
+  const stream = { cancelled: false };
+  streaming = stream;
+  let sent = "";
+  try {
+    for (const chunk of chunkText(text)) {
+      await sleep(chunkMs);
+      if (stream.cancelled) break;
+      sent += chunk;
+      mockEvents.emit(STREAM_EVENT, chunk);
+    }
+  } finally {
+    if (streaming === stream) streaming = null;
   }
+  return { text: sent, context_notes: contextNotes, cancelled: stream.cancelled };
+}
+
+/** The answer after a tool step: the results, in prose. */
+export function composeFollowUp(prompt: string, steps: AgentStep[]): string {
+  const german = GERMAN_HINT.test(prompt);
+  const results = steps[steps.length - 1]?.results ?? "";
+  const rows = results
+    .split("\n")
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.replace(/^- (\[(board|note)\] )?((task_id|id)=\S+ )?/, "- "));
+  if (rows.length > 0) return `${german ? "Das habe ich gefunden:" : "Here is what I found:"}\n\n${rows.slice(0, 8).join("\n")}`;
+  if (/^run_command /m.test(results)) {
+    return german ? "Der Befehl ist durchgelaufen. Die Ausgabe steht unten." : "The command has finished. Its output is below.";
+  }
+  if (/→ Failed/.test(results)) return german ? "Das hat leider nicht geklappt." : "That did not work, sorry.";
+  return german ? "Dazu habe ich nichts gefunden." : "I found nothing about that.";
 }
 
 const GERMAN_HINT = /\b(und|ich|der|die|das|ist|wie|was|bitte|nicht|mit|meine?|heute|zusammen|fasse|welche|warum|kannst)\b/i;
@@ -220,7 +248,7 @@ export const aiHandlers: MockHandlerMap = {
     const model = argString(args, "model");
     const context = contextFor(prompt, null);
     state.turns += 1;
-    await streamText(composeAnswer(prompt, context, state.turns, model));
+    await streamText(composeAnswer(prompt, context, state.turns, model), context.map((c) => c.path));
     return context.map((c) => c.path);
   },
   cmd_agent_query_with_notes: async (args) => {
@@ -230,7 +258,13 @@ export const aiHandlers: MockHandlerMap = {
     const provider = argOptString(args, "provider");
     if (provider === "openrouter" && state.openRouterKey === null) throw new Error(MISSING_KEY);
     state.turns += 1;
-    await streamText(composeAnswer(prompt, contextFor(prompt, notePaths), state.turns, model));
+    const context = contextFor(prompt, notePaths);
+    return streamText(composeAnswer(prompt, context, state.turns, model), context.map((c) => c.path));
+  },
+  cmd_agent_cancel: () => {
+    const running = streaming !== null;
+    if (streaming) streaming.cancelled = true;
+    return running;
   },
   cmd_set_openrouter_key: (args) => {
     const key = argOptString(args, "key");

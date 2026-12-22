@@ -1,7 +1,9 @@
 /** Project launcher commands (`src-tauri/src/commands/project_commands.rs`). */
-import type { Project } from "../../types";
+import type { CodeFolder, Project } from "../../types";
 import { call } from "./core";
 
+/** The usual code folders in the home folder (`~/Developer`, `~/Projects`, …) that hold projects. */
+export const detectCodeFolders = () => call<CodeFolder[]>("cmd_detect_code_folders");
 /** Find code projects (git repo / package.json / Cargo.toml) under `directories`. */
 export const scanProjects = (directories: string[]) => call<Project[]>("cmd_scan_projects", { directories });
 /** Open a project in an editor (default: Devin). */

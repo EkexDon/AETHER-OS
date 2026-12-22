@@ -26,6 +26,7 @@ export function resetOllamaToast(): void {
 export function OnboardingHost() {
   const health = useAetherStore((s) => s.health);
   const provider = useAetherStore((s) => s.provider);
+  const agentOpen = useAetherStore((s) => s.chatOpen);
   const defaultModel = useAetherStore((s) => s.modelByProvider.ollama);
   const installed = useOnboardingStore((s) => s.installedModels);
   const refreshModels = useOnboardingStore((s) => s.refreshModels);
@@ -48,10 +49,10 @@ export function OnboardingHost() {
     void refreshModels();
   }, [desktop, health?.ollama_online, refreshModels]);
 
-  // One toast per session when local AI is not usable (not during the
-  // wizard, which covers the same ground).
+  // One toast per session when local AI is not usable, once somebody wants to
+  // use it: the agent is optional, so nobody is reminded of it at the start.
   useEffect(() => {
-    if (!desktop || ollamaToastShown || wizardOpen) return;
+    if (!desktop || ollamaToastShown || wizardOpen || !agentOpen) return;
     const issue = detectOllamaIssue(health, installed, provider, defaultModel);
     if (!issue) return;
     ollamaToastShown = true;
@@ -67,7 +68,7 @@ export function OnboardingHost() {
         action: { label: "Fix", onClick: open },
       });
     }
-  }, [desktop, health, installed, provider, defaultModel, wizardOpen]);
+  }, [desktop, health, installed, provider, defaultModel, wizardOpen, agentOpen]);
 
   if (!desktop) return null;
   return (

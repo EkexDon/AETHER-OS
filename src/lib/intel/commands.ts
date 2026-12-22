@@ -13,11 +13,11 @@ export async function compactNow(): Promise<void> {
   if (!result) return;
   await persistSession(agentContext).catch(() => undefined);
   if (result.source === "extractive") {
-    toast.info("Conversation compacted (fallback)", {
+    toast.info("Conversation shortened (simple summary)", {
       description: `The model was unavailable, so ${result.dropped_count} messages were summarised locally.`,
     });
   } else {
-    toast.success("Conversation compacted", {
+    toast.success("Conversation shortened", {
       description: `${result.dropped_count} earlier messages → summary (≈ ${Math.max(0, result.tokens_before - result.tokens_after).toLocaleString()} tokens saved).`,
     });
   }
@@ -36,7 +36,7 @@ export const intelCommands: CommandContribution[] = [
   },
   {
     id: "intel.compact",
-    title: "AI: compact conversation",
+    title: "Agent: shorten conversation",
     group: "AI Agent",
     icon: FoldVertical,
     keywords: ["summary", "summarize", "context", "tokens", "memory", "compaction"],

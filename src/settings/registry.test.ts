@@ -36,6 +36,7 @@ describe("settings registry", () => {
 
   it("resolves the requested section or falls back to the first", () => {
     expect(resolveSettingsSection("appearance")?.id).toBe("appearance");
+    expect(resolveSettingsSection("updates")?.id).toBe("about");
     expect(resolveSettingsSection("nope")?.id).toBe("general");
     expect(resolveSettingsSection(null)?.id).toBe("general");
   });

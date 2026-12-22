@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FolderKanban, Trash2 } from "lucide-react";
-import { Button, Modal } from "../ui";
+import { Button, Modal, confirmAction } from "../ui";
 import { useAetherStore } from "../lib/store";
 import { createTaskProject, updateTaskProject, deleteTaskProject } from "../lib/ipc";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
@@ -20,7 +20,6 @@ export function ProjectModal({
   const [description, setDescription] = useState(project?.description ?? "");
   const [color, setColor] = useState(project?.color ?? DEFAULT_CALENDAR_COLOR);
   const [saving, setSaving] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
@@ -28,12 +27,6 @@ export function ProjectModal({
   useEffect(() => {
     setTimeout(() => nameRef.current?.focus(), 50);
   }, []);
-
-  useEffect(() => {
-    if (!confirmingDelete) return;
-    const t = setTimeout(() => setConfirmingDelete(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmingDelete]);
 
   const handleSave = async () => {
     const trimmed = name.trim();
@@ -67,10 +60,13 @@ export function ProjectModal({
 
   const handleDelete = async () => {
     if (!project) return;
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
-      return;
-    }
+    const sure = await confirmAction({
+      title: `Delete “${project.name}”?`,
+      description: "The board and all its to-dos are removed. This cannot be undone.",
+      action: "Delete board",
+      danger: true,
+    });
+    if (!sure) return;
     setSaving(true);
     setError(null);
     try {
@@ -108,11 +104,11 @@ export function ProjectModal({
         project && (
           <button
             type="button"
-            className={`event-editor-delete${confirmingDelete ? " confirming" : ""}`}
+            className="event-editor-delete"
             onClick={() => void handleDelete()}
             disabled={saving}
           >
-            <Trash2 size={14} /> {confirmingDelete ? "Confirm delete" : "Delete"}
+            <Trash2 size={14} /> Delete
           </button>
         )
       }

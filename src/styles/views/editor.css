@@ -150,15 +150,6 @@
   user-select: none;
 }
 
-.editor-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  min-width: 0;
-  color: var(--color-fg-tertiary);
-  font-size: var(--text-sm);
-}
-
 .editor-topbar-breadcrumb {
   max-width: 360px;
   overflow: hidden;
@@ -187,20 +178,16 @@
 }
 
 .topbar-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: var(--radius-full);
-  background: var(--color-fill-strong);
-  color: var(--color-fg-primary);
-  font-size: 9px;
-  font-weight: var(--weight-semibold);
-  line-height: 14px;
-  text-align: center;
+  margin-left: 3px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.icon-btn.sm:has(> .topbar-badge) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  padding: 0 6px;
 }
 
 /* Formatting toolbar */
@@ -278,22 +265,6 @@
 .toolbar-select option {
   background: var(--color-overlay);
   color: var(--color-fg-primary);
-}
-
-.color-picker-popup {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: var(--z-dropdown);
-  display: grid;
-  grid-template-columns: repeat(5, 22px);
-  gap: var(--space-1-5);
-  padding: var(--space-2);
-  background: var(--color-overlay);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-pop);
-  animation: aether-pop-in var(--motion-base) var(--ease-out) both;
 }
 
 .color-swatch {
@@ -804,17 +775,6 @@
   padding: var(--space-6);
 }
 
-.note-new-note-inline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: min(420px, 100%);
-}
-
-.note-new-note-inline .note-new-note-input {
-  flex: 1;
-}
-
 /* Backlinks */
 .backlinks-panel {
   display: flex;
@@ -1083,8 +1043,6 @@
   color: var(--color-fg-tertiary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 .ProseMirror .editor-image.is-embed img {
@@ -1143,8 +1101,6 @@
   color: var(--color-fg-tertiary);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 .ProseMirror .md-raw-block pre.md-raw-block-source {
@@ -1204,8 +1160,6 @@
   color: var(--callout, var(--color-fg-tertiary));
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
 }
 
 /* ── `[[` autocomplete popup (components/editor/WikilinkMenu.tsx) ── */
@@ -1280,32 +1234,6 @@
 }
 
 /* Wikilink decorations (CodeMirror surfaces) */
-.cm-editor .wikilink-marker {
-  padding: 0 2px;
-  border-radius: var(--radius-xs);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  cursor: pointer;
-}
-
-.cm-editor .wiki-tooltip {
-  max-width: 240px;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-overlay);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-}
-
-.cm-editor .wiki-tooltip-title {
-  font-weight: var(--weight-semibold);
-  color: var(--color-fg-primary);
-}
-
-.cm-editor .wiki-tooltip-sub {
-  font-size: var(--text-xs);
-  color: var(--color-fg-tertiary);
-}
 
 @container (max-width: 720px) {
   .editor-body {
@@ -1314,4 +1242,205 @@
   .note-title {
     font-size: var(--text-2xl);
   }
+}
+
+.toolbar-btn-ai {
+  width: auto;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
+}
+
+/* Without a note: the last few, one click away. */
+.note-recent {
+  width: min(360px, 100%);
+  margin-top: var(--space-3);
+  list-style: none;
+}
+
+.note-recent button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  height: 38px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.note-recent button:hover {
+  background: var(--color-fill-hover);
+}
+
+.note-recent svg,
+.note-recent small {
+  color: var(--color-fg-tertiary);
+}
+
+.note-recent span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "More formatting" popover, table actions and the outline popover. */
+.toolbar-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.toolbar-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.toolbar-table {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.toolbar-btn.toolbar-btn-text {
+  width: auto;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.outline-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.outline-list .outline-level-2 { padding-left: var(--space-6); }
+.outline-list .outline-level-3 { padding-left: var(--space-8); }
+
+.outline-empty,
+.outline-words {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-fg-secondary);
+  font-size: var(--text-xs);
+}
+
+/* ── Formulas ─────────────────────────────────────────────────── */
+.ProseMirror .md-math {
+  display: inline-block;
+  border-radius: var(--radius-xs);
+}
+
+.ProseMirror .md-math-picture {
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.ProseMirror .md-math:hover,
+.ProseMirror .md-math.is-open {
+  background: var(--color-fill-hover);
+}
+
+.ProseMirror .md-math.ProseMirror-selectednode {
+  outline: 2px solid var(--color-focus);
+}
+
+.ProseMirror .md-math-block {
+  display: block;
+  margin: 1em 0;
+  padding: var(--space-2) 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.ProseMirror .md-math .is-wrong {
+  color: var(--color-danger);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.ProseMirror .md-math.is-open {
+  padding: var(--space-2);
+}
+
+.ProseMirror .md-math-source {
+  display: block;
+  width: 100%;
+  min-width: 260px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-fg-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* ── The "/" menu ─────────────────────────────────────────────── */
+.block-menu {
+  width: 268px;
+}
+
+.block-menu code {
+  color: var(--color-fg-tertiary);
+  font-size: var(--text-xs);
+}
+
+/* ── Colors of code (notes and rendered Markdown) ─────────────── */
+.hljs-comment,
+.hljs-quote { color: var(--color-fg-tertiary); font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-doctag { color: var(--color-cat-5); }
+.hljs-string,
+.hljs-regexp,
+.hljs-addition { color: var(--color-cat-6); }
+.hljs-number,
+.hljs-literal,
+.hljs-symbol { color: var(--color-cat-4); }
+.hljs-title,
+.hljs-section,
+.hljs-name { color: var(--color-cat-1); }
+.hljs-type,
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-class,
+.hljs-selector-id { color: var(--color-cat-2); }
+.hljs-variable,
+.hljs-template-variable,
+.hljs-meta,
+.hljs-params { color: var(--color-cat-3); }
+.hljs-deletion { color: var(--color-danger); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: var(--weight-semibold); }
+
+/* What ProseMirror needs: spaces stay spaces. Without it browsers type
+   no-break spaces at line ends and behind links and formulas, and those
+   end up, unseen, in the Markdown files. */
+.ProseMirror {
+  white-space: pre-wrap;
+  white-space: break-spaces;
+}
+
+.ProseMirror [contenteditable="false"] {
+  white-space: normal;
+}
+
+.ProseMirror .md-raw,
+.ProseMirror pre.md-raw-block-source {
+  white-space: pre-wrap;
 }

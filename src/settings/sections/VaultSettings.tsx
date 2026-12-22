@@ -14,21 +14,13 @@ import {
 } from "../../lib/ipc";
 import { canPickFolder, connectVault, folderName, pickFolder } from "../../lib/onboarding/vaultActions";
 import { Badge, Button, EmptyState, Input, Spinner, useToast } from "../../ui";
+import { previewDailyName } from "../../lib/home/daily";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
 const KIND_LABEL: Record<VaultInfo["kind"], string> = { nopes: "NoPes", obsidian: "Obsidian", plain: "Markdown" };
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** Preview of a daily-note file name for today (`YYYY-MM-DD` → `2026-09-23.md`). */
-export function previewDailyName(pattern: string, date: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pattern
-    .replace(/YYYY/g, String(date.getFullYear()))
-    .replace(/MM/g, pad(date.getMonth() + 1))
-    .replace(/DD/g, pad(date.getDate()))}.md`;
 }
 
 /** Vault location, stats, starter vault creation and daily-note preferences. */
@@ -116,7 +108,7 @@ export function VaultSettings() {
       setPathInput(info.path);
       setCreating(false);
       setNewPath("");
-      toast.success("Starter vault created", { description: `${info.note_count} notes in ${info.name}` });
+      toast.success("Starter folder created", { description: `${info.note_count} notes in ${info.name}` });
     } catch (e) {
       setCreateError(errorText(e));
     } finally {
@@ -129,7 +121,7 @@ export function VaultSettings() {
     try {
       setFound(await detectVaults());
     } catch (e) {
-      toast.error("Could not look for vaults", { description: errorText(e) });
+      toast.error("Could not look for folders", { description: errorText(e) });
     } finally {
       setScanning(false);
     }
@@ -139,7 +131,7 @@ export function VaultSettings() {
     try {
       await revealVault();
     } catch (e) {
-      toast.error("Could not reveal the vault", { description: errorText(e) });
+      toast.error("Could not reveal the notes folder", { description: errorText(e) });
     }
   };
 
@@ -165,17 +157,17 @@ export function VaultSettings() {
 
   return (
     <SettingsPage
-      title="Vault"
-      description="The folder of Markdown notes AETHER-OS reads and writes. Obsidian and NoPes vaults work as they are."
+      title="Notes folder"
+      description="The folder of Markdown notes AETHER-OS reads and writes. Obsidian and NoPes folders work as they are."
     >
       <SettingsGroup>
-        <SettingsRow label="Vault folder" hint="Notes stay plain Markdown files on disk." stacked htmlFor="settings-vault-path">
+        <SettingsRow label="Notes folder" hint="Notes stay plain Markdown files on disk." stacked htmlFor="settings-vault-path">
           <div className="ui-field-row">
             <Input
               id="settings-vault-path"
               value={pathInput}
               onChange={(e) => setPathInput(e.target.value)}
-              placeholder="/path/to/your/vault"
+              placeholder="/path/to/your/notes"
               invalid={status === "error"}
               spellCheck={false}
               onKeyDown={(e) => {
@@ -213,7 +205,7 @@ export function VaultSettings() {
         />
         <SettingsRow
           label="Show in Finder"
-          hint={vaultPath ? folderName(vaultPath) : "Connect a vault first."}
+          hint={vaultPath ? folderName(vaultPath) : "Choose a notes folder first."}
           control={
             <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void reveal()}>
               Reveal
@@ -222,15 +214,15 @@ export function VaultSettings() {
         />
       </SettingsGroup>
 
-      <SettingsGroup title="New or existing vault">
+      <SettingsGroup title="New or existing folder">
         <SettingsRow
-          label="Create a starter vault"
+          label="Create a starter folder"
           hint="A fresh folder with Welcome, a guide to links, tags and tasks, today's daily note, Projects/ and Resources/."
           stacked={creating}
           control={
             creating ? undefined : (
               <Button size="sm" variant="secondary" iconLeft={<FolderPlus size={14} />} onClick={() => void startCreate()}>
-                Create new vault
+                Create starter folder
               </Button>
             )
           }
@@ -239,7 +231,7 @@ export function VaultSettings() {
             <>
               <div className="ui-field-row">
                 <Input
-                  aria-label="New vault folder"
+                  aria-label="New notes folder"
                   value={newPath}
                   onChange={(e) => setNewPath(e.target.value)}
                   spellCheck={false}
@@ -265,7 +257,7 @@ export function VaultSettings() {
           )}
         </SettingsRow>
         <SettingsRow
-          label="Find existing vaults"
+          label="Find existing folders"
           hint="Looks for Obsidian, NoPes and Markdown folders in Documents and your home folder."
           stacked={found !== null}
           control={
@@ -278,7 +270,7 @@ export function VaultSettings() {
         >
           {found !== null &&
             (found.length === 0 ? (
-              <EmptyState size="sm" icon={FolderSearch} title="No vaults found" description="Point to your folder above instead." />
+              <EmptyState size="sm" icon={FolderSearch} title="No folders found" description="Point to your folder above instead." />
             ) : (
               <ul className="ob-vault-list">
                 {found.map((v) => (
@@ -308,7 +300,7 @@ export function VaultSettings() {
 
       <SettingsGroup
         title="Daily notes"
-        description="Where today's note lives. Quick capture, the agent, Home and new starter vaults all follow this layout."
+        description="Where today's note lives. Quick capture, the agent, Today and new starter folders all follow this layout."
       >
         {prefs === null && !prefsError ? (
           <div className="ob-loading obs-pad">
@@ -318,7 +310,7 @@ export function VaultSettings() {
           <>
             <SettingsRow
               label="Folder"
-              hint="Relative to the vault; leave empty for the vault root."
+              hint="Relative to the notes folder; leave empty to put them right there."
               htmlFor="settings-daily-folder"
               control={
                 <Input

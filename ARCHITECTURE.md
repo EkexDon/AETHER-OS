@@ -1,4 +1,4 @@
-# AETHER-OS Architecture (v0.2)
+# AETHER-OS Architecture (v0.4)
 
 AETHER-OS is a local-first desktop app: a React webview for the UI and a Rust core (Tauri 2) for everything privileged — files, processes, network, crypto. The webview has no direct filesystem, process or shell access; it talks to Rust only through typed IPC commands and events. The user's notes are a plain Markdown folder (the *vault*, Obsidian- and NoPes-compatible); everything else lives in the app data directory (`~/Library/Application Support/com.ekin.aetheros/` on macOS).
 
@@ -8,15 +8,16 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 
 ```text
 ┌──────────────────────────── React 18 webview (src/) ─────────────────────────────┐
-│ shell: Titlebar · NavRail · ViewHost · StatusBar · Launcher · SettingsModal       │
-│ views (19) ← src/views/registry.tsx      commands ← src/lib/commands/registry.ts  │
+│ shell: Dock · Toolbar · ViewHost (one or two views) · Launcher · StatusMenu       │
+│ areas (7) ← src/views/areas.ts           views (25) ← src/views/registry.tsx      │
+│ commands ← src/lib/commands/registry.ts                                           │
 │ settings sections ← src/settings/registry.tsx   status items ← shell/statusbar/   │
 │ stores: useAetherStore (global) + one zustand store per feature (src/lib/*Store)  │
 │ plugin host → one Web Worker per enabled plugin (typed RPC, permission checks)    │
 └───────────────┬───────────────────────────────────────────────▲──────────────────┘
                 │ call(cmd, args)  (src/lib/ipc/<domain>.ts)     │ listenSafe(event)
                 ▼                                                │
-┌──────────── Tauri 2 commands (src-tauri/src/commands/*, 28 modules) ─────────────┐
+┌──────────── Tauri 2 commands (src-tauri/src/commands/*, 34 modules) ─────────────┐
 │ Result<T, String> at the boundary; blocking work on Tauri's blocking pool         │
 └───────────────┬──────────────────────────────────────────────────────────────────┘
                 ▼  AppState (src-tauri/src/lib.rs) — one Arc per engine
@@ -25,15 +26,20 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 │            vector_db (JSON vectors) · aether_notes · memory_store                 │
 │            note_history (notify watcher → git2 commits in <vault>/.git)           │
 │            vault_tasks (checkbox parser, write-back, parse cache)                 │
+│            note_files (rename / move / trash + link rewriting) · link_index       │
+│            templates · study/ (card parser, FSRS-5 scheduler, review log)         │
 │            search_index/ (SQLite FTS5 + fuzzy + frecency + RRF, apps, files)      │
 │            export/ (pulldown-cmark + syntect → HTML, site, bundle, print doc)     │
 │ AI         local_ai (Ollama) · cloud_ai (OpenRouter) · ai_config                  │
 │            agent_actions (action enum + risk) · intel/ (compaction, suggestions,  │
 │            approvals + audit log, shell_exec)                                     │
-│ Build      workspace (sandboxed FS) · git_repo (git2) · lsp (sidecars)            │
-│            terminal (portable-pty)                                                │
-│ Life       calendar · calendar_ics · calendar_notifier · task_board · focus_log   │
-│ System     system_monitor (sysinfo) · browser (native webviews) · web_clipper     │
+│ Code       workspace (sandboxed FS) · git_repo (git2) · git_remote · github (gh)  │
+│            projects (templates, detection) · project_search · lsp · terminal      │
+│ Files      file_manager (the person's folders, trash, media access)               │
+│ Life       calendar · recurrence · calendar_ics · calendar_notifier · task_board  │
+│            focus_log                                                              │
+│ System     system_monitor (sysinfo) · system_controls (volume, Wi-Fi, awake)      │
+│            browser (native webviews, linux_webview) · web_clipper                 │
 │            clipboard (arboard poll → SQLite + FTS5) · plugins (manifests, grants) │
 │            sync/ (crypto, folder_sync, conflict, snapshot = backups)              │
 │            onboarding (setup state, vault detection, model pulls, reset)          │
@@ -45,13 +51,19 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
    localhost:11434 (Ollama) · https://openrouter.ai · api.github.com (update check)
 ```
 
-Each engine owns a subfolder of the app data directory (`Engine::new(&data_dir.join("<feature>"))`), returns `Result<T, AetherError>` and has `#[cfg(test)]` tests against `tempfile` directories. The command layer maps errors to strings with `.map_err(|e| e.to_string())`. `setup()` in `lib.rs` creates `Diagnostics` first (so a failing engine is logged), then every engine, then `app.manage(AppState { … })`; background threads (clipboard watcher, search indexer, history watcher, sync loop, calendar notifier) start there.
+Each engine owns a subfolder of the app data directory (`Engine::new(&data_dir.join("<feature>"))`), returns `T` and has `#[cfg(test)]` tests against `tempfile` directories. The command layer maps errors to strings with `.map_err(|e| e.to_string())`. `setup()` in `lib.rs` creates `Diagnostics` first (so a failing engine is logged), then every engine, then `app.manage(AppState { … })`; background threads (clipboard watcher, search indexer, history watcher, sync loop, calendar notifier) start there.
 
 ## Frontend
 
-- **Shell** (`src/shell/`): `Titlebar` (drag regions, command pill, capture / clip / agent buttons), `NavRail` (views grouped Knowledge · Build · Life · System; ⌘\ shows labels), `ViewHost` (lazy views with suspense, `keepAlive` views stay mounted, one error boundary per view), `StatusBar` (registry-driven items), `ShortcutsOverlay`, `useGlobalShortcuts` (one window-level key handler resolving registry shortcuts), `FeatureHosts` (`FEATURE_HOSTS`: always-mounted hosts rendered once outside the view host, each in its own error boundary — the onboarding overlays, the note-task quick-add dialog, the plugin host bootstrap and the quit confirmation; this is the sanctioned place for session-long overlays and subscriptions, not invisible status bar items).
+- **Shell** (`src/shell/`):
+  - `Dock` shows the seven areas of `src/views/areas.ts`; `Toolbar` shows the views of the current area as tabs, plus live chips, search, "+", `StatusMenu` and the agent. `areaTarget` decides where a dock click leads: the tab the area was left on.
+  - `ViewHost` renders the current view (`useAetherStore.view`) and, in a split, the one beside it (`useSplitStore`, `split.ts`). Views are lazy, each has its own error boundary, `keepAlive` views stay mounted, and changing sides keeps every view as it is. Each view frame is a CSS container, so layouts react to the width of their half.
+  - `windows.ts` / `PaneWindow` open a view in a window of its own (`index.html?window=<view>`, label `pane-<view>`), only for views without unsaved text. Anything else they want to open goes to the main window as `aether://navigate`; they close with it.
+  - `sky.ts` sets `<html data-sky="dawn|day|dusk|night">`; the tokens of the chrome and of Today follow it.
+  - `useGlobalShortcuts` is the one key handler for registry shortcuts; `overlays.ts` knows whether anything floats above the view, because native web pages have to hide then.
+  - `FeatureHosts` (`FEATURE_HOSTS`): always-mounted hosts outside the views, each in its own error boundary (first start, dialogs, Quick Look, player, timer, plugin host, quit confirmation).
 - **Design system** (`src/styles/`, `src/ui/`): semantic tokens for both themes and four accents, 22 primitives (`Button`, `Modal`, `Tabs`, `ViewHeader`, `Toast` …). Every stylesheet — including each feature's `src/styles/views/<feature>.css` — is imported exactly once from `src/styles/index.css` (checked by `src/styles/styles.test.ts`); components never import CSS. Rules and recipes: [`docs/dev/DESIGN-SYSTEM.md`](docs/dev/DESIGN-SYSTEM.md).
-- **State**: `useAetherStore` (`src/lib/store.ts`) holds cross-cutting state (view, vault notes, selected note, agent panel, provider/model); `useShellStore` (`src/shell/shellStore.ts`) holds shell overlays (`launcherOpen` / `toggleLauncher` / `closeLauncher`, settings, shortcuts overlay). Each feature has its own zustand store (`clipboardStore`, `searchStore`, `historyStore`, `pinsStore`, `focusStore`, `vaultTasksStore`, `intelStore`, `usePluginsStore`, `exportStore`, `syncStore`, `onboardingStore`, `ideStore` …). Pure logic lives in `src/lib/<feature>/*.ts` so it is testable without a DOM.
+- **State**: `useAetherStore` (`src/lib/store.ts`) holds cross-cutting state (view, vault notes, selected note, agent panel, provider/model); `useShellStore` (`src/shell/shellStore.ts`) holds shell overlays (`launcherOpen` / `toggleLauncher` / `closeLauncher`, settings, shortcuts overlay). Each feature has its own zustand store (`clipboardStore`, `searchStore`, `historyStore`, `pinsStore`, `focusStore`, `vaultTasksStore`, `plannerStore`, `studyStore`, `intelStore`, `usePluginsStore`, `exportStore`, `syncStore`, `onboardingStore`, `ideStore` …). Pure logic lives in `src/lib/<feature>/*.ts` so it is testable without a DOM.
 - **Buses**: `noteEditorBus` (`requestNoteReload(path)` makes the editor re-read a note another feature changed on disk) and `agentChatBus` (`openConversation(id)`, `startNewConversation()`).
 
 ## Registries and anchors
@@ -66,14 +78,15 @@ Features plug into shared files without editing each other's code. Every shared 
 | `src-tauri/Cargo.toml` | `deps:<feature>` | crate dependencies |
 | `src/types/index.ts`, `src/lib/ipc.ts` | `types:<feature>`, `ipc:<feature>` | `export * from "./<feature>"` |
 | `src/lib/mock/backend.ts` | `mock:<feature>` | `...<feature>Handlers` |
-| `src/views/modes.ts`, `src/views/registry.tsx` | `mode:`, `view-import:`, `view:` | a `ViewMode` member and one `ViewDefinition { mode, label, icon, group, shortcut?, component, keepAlive?, hidesVaultSidebar?, description }` |
+| `src/views/modes.ts`, `src/views/registry.tsx` | `mode:`, `view-import:`, `view:` | a `ViewMode` member and one `ViewDefinition { mode, label, icon, shortcut?, component, keepAlive?, vaultSidebar?, description }` |
+| `src/views/areas.ts` | — | the area whose `tabs` (or `more`) hold the view |
 | `src/lib/commands/registry.ts` | `command-import:`, `command:` | `CommandContribution[] { id, title, group, icon?, shortcut?, keywords?, run(ctx), when?(ctx) }` |
 | `src/settings/registry.tsx` | `settings-import:`, `settings:` | `SettingsSection { id, title, icon, order, component, keywords }` |
-| `src/shell/statusbar/registry.ts` | `status-import:`, `status:` | `registerStatusItem({ id, order, component, align })` |
+| `src/shell/statusbar/registry.ts` | `status-import:`, `status:` | `registerStatusItem({ id, label, order, component, placement: "menu" \| "toolbar" })` |
 | `src/shell/FeatureHosts.tsx` | `FEATURE_HOSTS` | `{ id: "<feature>.<name>", component }` — an always-mounted host |
 | `src/styles/index.css` | "Feature views" block | `@import "./views/<feature>.css";` |
 
-The view registry feeds the rail, `viewNavigationCommands` ("Go to <view>" with the view's shortcut) and the shortcuts overlay. The command registry feeds the launcher, `useGlobalShortcuts`, the shortcuts overlay, Settings → Shortcuts and the Markdown cheat sheet. Registry tests (`src/views/registry.test.ts`, `src/settings/registry.test.ts`, `src/shell/statusbar/registry.test.ts`) keep ids unique and view shortcuts within ⌘1–⌘9. The binding rules are in [`docs/dev/SWARM-CONTRACT.md`](docs/dev/SWARM-CONTRACT.md) §3–5.
+The view registry feeds the areas, `viewNavigationCommands` ("Go to <view>" with the view's shortcut) and the shortcuts overlay. The command registry feeds the launcher, `useGlobalShortcuts`, the shortcuts overlay, Settings → Shortcuts and the Markdown cheat sheet. Registry tests (`src/views/registry.test.ts`, `src/settings/registry.test.ts`, `src/shell/statusbar/registry.test.ts`) keep ids unique. The binding rules are in [`docs/dev/SWARM-CONTRACT.md`](docs/dev/SWARM-CONTRACT.md) §3–5.
 
 ## IPC layout
 
@@ -84,7 +97,7 @@ src/lib/ipc/core.ts            call(), listenSafe(), isTauriRuntime(), isMockRun
 src/lib/ipc/<domain>.ts        one documented wrapper per command, typed with src/types/<domain>.ts
 ```
 
-- `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with the backend's message.
+- `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with a readable message (`src/lib/errors.ts` drops the technical prefix).
 - `listenSafe(event, handler)` delivers event payloads; it resolves to a no-op unlisten in a plain browser and never throws there.
 - Top-level command arguments are camelCase in JS (Tauri renames Rust's snake_case); nested structs keep their serde (snake_case) field names.
 - Events (backend → webview): `llm-stream-chunk`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`.
@@ -125,7 +138,7 @@ Features that change a note behind the editor's back make the editor re-read it 
 
 ### An agent question
 
-`AgentChat` → `cmd_agent_query_with_notes(prompt, notePaths, model, provider, conversation)` → the prompt builder (`ai_commands.rs` + `intel/compaction.rs`) adds memory facts, note context (budgeted per provider: small for local 4k models), the compaction summary and the newest messages → `local_ai` or `cloud_ai` streams tokens as `llm-stream-chunk` → the frontend parses ```` ```action ```` blocks (`lib/agentActions.ts`) → `intel/pipeline.ts` runs safe actions, queues gated ones for approval, executes in order (`intel/executeAction.ts`) and records the result → after the reply, auto-compaction runs when the window passes the threshold → the session is saved as one `MemoryStore` record (`cmd_intel_save_conversation`).
+`AgentChat` → `intel/agentLoop.ts` → `cmd_agent_query_with_notes(prompt, notePaths, model, provider, conversation, steps)` → the prompt builder (`ai_commands.rs` + `intel/compaction.rs`) adds memory facts, note context (budgeted per provider: small for local 4k models), the compaction summary and the newest messages → `local_ai` or `cloud_ai` streams tokens as `llm-stream-chunk` → the frontend parses ```` ```action ```` blocks (`lib/agentActions.ts`) → `intel/pipeline.ts` runs safe actions, queues gated ones for approval, executes in order (`intel/executeAction.ts`) and records the result → results of lookups (`search_notes`, `read_note`, `list_tasks`, `list_calendar_events`) go back to the model as `steps` until it answers without a lookup, the step limit is reached or the user stops it (`cmd_agent_cancel`) → after the reply, auto-compaction runs when the window passes the threshold → the session is saved as one `MemoryStore` record (`cmd_intel_save_conversation`).
 
 ### A launcher query
 
@@ -138,7 +151,7 @@ Nothing that removes data or runs code happens without a visible, explicit step.
 | Surface | Mechanism |
 | --- | --- |
 | Agent actions | Every `AgentAction` has a risk (`action_risk` in `engine/agent_actions.rs`, mirrored by `actionRisk` in `src/lib/intel/risk.ts`). **safe** runs automatically; **confirm** (`move_note`, `git_commit`, `toggle_vault_task`, `update_calendar_event`, `import_calendar_ics`) and **dangerous** (`run_command`, `delete_note`, `delete_calendar_event`) wait for the `ApprovalModal`. `cmd_intel_preview_action` resolves what will happen (working directory, note path, files of a commit, the task line) and adds warnings for destructive shell patterns. Esc / close denies. |
-| "Always allow" | Per action kind; commands scoped to a directory subtree. Confirm-rules persist on the device (`localStorage`), dangerous-rules live in memory until quit. Revocable in Settings → AI Intelligence. |
+| "Always allow" | Per action kind; commands scoped to a directory subtree. Confirm-rules persist on the device (`localStorage`), dangerous-rules live in memory until quit. Revocable in Settings → Agent. |
 | Audit | Actions executed by `cmd_intel_*` are audited in Rust; others and every denial via `cmd_intel_audit_record` → `<app data>/intel/audit.jsonl` (trimmed past 2 MB). |
 | Soft deletes | `delete_note` moves to `<vault>/.trash/<timestamp>-<name>.md`; sync deletions go to `<vault>/.trash/` (vault) or `<app data>/sync/trash/`; clipboard deletes are committed after a 5 s Undo; pin removal has Undo. |
 | Reversible writes | Every note save is a Git version; *Restore* creates a new `restore:` version. `move_note` never overwrites; exports refuse to clobber a non-AETHER folder; `create_note` never overwrites. |
@@ -154,15 +167,18 @@ The system prompt (`commands/ai_commands.rs`) teaches the model to emit ```` ```
 | Action | Risk | Command |
 | --- | --- | --- |
 | `create_note`, `append_note`, `append_daily` | safe | `cmd_execute_agent_action` |
-| `add_memory_fact`, `save_aether_note`, `open_url`, `clip_url` | safe | `cmd_agent_*` |
-| `create_calendar_event`, `list_calendar_events` | safe | calendar commands |
+| `add_memory_fact`, `save_aether_note` | safe | `cmd_agent_*` |
+| `open_url`, `clip_url` | safe when the user wrote the link, else confirm | `cmd_agent_*` |
+| `search_notes`, `read_note`, `list_tasks`, `list_calendar_events` | safe | read-only lookups; the result goes back to the model |
+| `create_calendar_event { title, start, …, repeat? }` | safe | calendar commands |
 | `create_task { project_id?, title, … }` | safe | `cmd_intel_create_task` (project id or name, default *Inbox*) |
-| `move_note { from, to }` | confirm | `cmd_intel_move_note` — never overwrites |
+| `move_note { from, to }` | confirm | `cmd_intel_move_note` — never overwrites, rewrites links to the note |
 | `git_commit { project_path, message }` | confirm | `cmd_intel_git_commit` — staged changes, or all when nothing is staged; repo must be inside a project dir |
+| `update_task { task_id, … }` | confirm | `cmd_update_task` |
 | `toggle_vault_task { note_path, line }` | confirm | `cmd_intel_toggle_vault_task` — one-character rewrite |
 | `update_calendar_event`, `import_calendar_ics` | confirm | calendar commands |
 | `run_command { command, cwd? }` | dangerous | `cmd_intel_run_command` — `sh -lc`, stdin closed, `AETHER_AGENT=1`, cwd inside a project dir or the vault, 60 s timeout (15 s–5 min), process group killed on timeout, 64 KB per stream |
-| `delete_note { path }` | dangerous | `cmd_intel_delete_note` — moves to `<vault>/.trash/` |
+| `delete_note { path }` | dangerous | `cmd_intel_delete_note` — moves to `<vault>/.trash/`, restorable to its folder |
 | `delete_calendar_event { id }` | dangerous | `cmd_delete_calendar_event` |
 
 Conversation memory: `cmd_agent_query_with_notes` accepts `conversation { id, summary, history }`; `cmd_intel_compact` summarises all but the last N messages with the current model (structured: topic, facts, decisions, open questions, preferences) and falls back to an extractive summary. Details: [`docs/features/intel.md`](docs/features/intel.md).
@@ -191,15 +207,27 @@ Conversation memory: `cmd_agent_query_with_notes` accepts `conversation { id, su
 
 `engine/clipboard.rs` polls the system clipboard via `arboard` every 700 ms (images with back-off), deduplicates by SHA-256, classifies text / url / code / color / image, drops likely secrets before storage, and stores clips in SQLite + FTS5 with retention (pinned clips are never pruned). Details: [`docs/features/clipboard.md`](docs/features/clipboard.md).
 
-### IDE: workspace, Git and language servers
+### Files: the person's own folders
 
-- `engine/workspace.rs` is the sandbox: every IDE path must resolve (after symlinks) inside a configured project directory or the vault.
+`engine/file_manager.rs` answers the Files and Media views. It is off until the person says yes in a **native** dialog (`cmd_fm_enable`), so no script in the webview can switch it on; *Settings → Data & Privacy* switches it off again. Every path is canonicalised and must lie in the home folder, on a mounted drive, or in a folder the person added. Names with a leading dot, `Library`, `AppData` and AETHER's own data are refused, also through links. Nothing is ever replaced: moves and renames stop when a name is taken, copies get a free name, deletion goes to the trash of the computer. Pictures, films, songs and PDFs reach the webview through Tauri's asset protocol, whose scope is empty and grows by single files (`cmd_fm_allow_media`).
+
+### System controls
+
+`engine/system_controls.rs` wraps what a program may do without special rights: volume (`osascript`, `wpctl`), Wi-Fi (`networksetup`, `nmcli`), keeping awake (`caffeinate -w <pid>`, `systemd-inhibit`), screenshots (`screencapture`), app icons (`sips`, cached) and asking a process to end (`SIGTERM`; never PID 1 or AETHER). A switch a computer does not have is `null` and does not appear.
+
+### Projects and remotes
+
+`engine/projects.rs` makes new projects from built-in templates and finds folders that hold repositories. `git_remote.rs` runs the installed `git` for clone, fetch, pull and push, so existing credentials keep working; it never opens a prompt (`GIT_TERMINAL_PROMPT=0`), streams progress and can be cancelled. `github.rs` uses the `gh` program when it is signed in (issues, forks). `project_search.rs` searches text in a project and skips ignored folders.
+
+### Code editor: workspace, Git and language servers
+
+- `engine/workspace.rs` is the sandbox: every path must resolve (after symlinks) inside a configured project directory or the vault. Renaming never replaces anything, deletion goes to the trash of the computer, and a project folder itself is out of reach of both.
 - `engine/git_repo.rs` wraps libgit2 for one repository: status with staged/unstaged split, stage/unstage/discard, commit, branches, log and per-file old/new content for diffs. Discovered work trees must still be inside an allowed root. Identity falls back to `AETHER-OS <aether@local>`.
 - `engine/lsp.rs` finds language servers on PATH (`typescript-language-server`, `rust-analyzer`, `pyright`/`pylsp`, `vscode-json-language-server`), speaks the `Content-Length` stdio framing and forwards JSON-RPC over `lsp-message` events. It is transport-only; the protocol lives in `lib/lsp.ts` / `lib/lspMonaco.ts`. One process per (language, root), started lazily, killed on folder close and app exit.
 
 ### Embedded browser
 
-Browser tabs are native webviews embedded as child views of the main window (Tauri multiwebview, `unstable` feature) — no iframe, no proxy. Bounds are logical pixels from `getBoundingClientRect()`; navigation and title changes stream as `browser-webview-nav` / `browser-webview-title`; webviews are hidden when leaving the view and repositioned by a `ResizeObserver`.
+Browser tabs are native webviews embedded as child views of the main window (Tauri multiwebview, `unstable` feature) — no iframe, no proxy. Bounds are logical pixels from `getBoundingClientRect()`; navigation and title changes stream as `browser-webview-nav` / `browser-webview-title`; webviews are hidden when leaving the view or while a menu or dialog is open, and repositioned by a `ResizeObserver`. GTK would stack such a webview below the app, so on Linux `engine/linux_webview.rs` moves the app into a `GtkOverlay` and floats the pages above it.
 
 ### Diagnostics & crash reports
 
@@ -217,13 +245,14 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 - **Webview isolation.** The UI has no direct filesystem, process or shell access; all privileged work is a `#[tauri::command]` in Rust. Paths from the UI — and from synced indexes, restored backups and model-proposed actions — are untrusted: `engine/fs_guard.rs` canonicalises them (for paths that do not exist yet, the deepest existing ancestor), requires the result to stay inside the vault, a configured project directory or the app data directory, rejects `.`/`..` in the missing tail, and creates directories only after that check, so a symlinked folder cannot be used to write outside a root. Ids that become file names (calendar events, task projects and items, AI notes) are validated by `check_file_id` in the same module; crash reports, conversations, clips and plugins validate their ids in their own engines.
 - **The vault is read and written.** AETHER-OS writes notes (editor, capture, clipper, agent, note tasks, related-note links, sync downloads, restores), creates `<vault>/.git` for note history (plus a `.gitignore` for new repositories) and `<vault>/.trash/` for soft deletes. An existing Git repository is used as is; remotes, branches and config are never touched. History can be switched off.
+- **The person's folders** are closed until a native dialog says otherwise; see [Files](#files-the-persons-own-folders). The agent has no access to them.
 - **Agent execution.** `run_command` needs an explicit approval (or a session-scoped rule), runs only with a working directory inside a project directory or the vault, gets a minimal environment (`PATH`, `HOME`, `LANG`, `TERM`, `AETHER_AGENT=1` — no inherited secrets), has a timeout and 64 KB output caps with a truncation marker, and kills its process group on timeout. Destructive note operations are soft deletes. See [the approval model](#destructive-action-approval-model).
 - **Media in notes.** The webview has no file access, so images, audio, video and PDFs embedded in notes (`![](x.png)`, `![[x.png]]`) are loaded through `cmd_read_vault_asset`: the path must resolve inside the vault, the extension must be on an allowlist, files are capped at 25 MB, and the bytes come back base64-encoded (`src/lib/vaultAssets.ts` caches them per path).
 - **Plugin sandbox.** Workers without DOM, IPC, network or storage; explicit, revocable permissions enforced twice (webview host and Rust); HTTPS GET only to granted hosts; panels rendered from validated data, never HTML.
 - **Sync crypto.** Only ciphertext and keyed hashes reach the sync folder (Argon2id, AES-256-GCM, BLAKE3; audited crates; test vectors for each primitive). The passphrase is never stored; the derived key is written to `sync/key.bin` (0600) only with the opt-in "remember on this device". Visible metadata: blob count and sizes, modification times, device ids.
 - **Clipboard.** Likely secrets (token formats, JWTs, PEM keys, card numbers, high-entropy strings) are dropped before storage; capture can be paused; everything stays local.
 - **Network.** Ollama only at `localhost:11434`; cloud AI only at `https://openrouter.ai` (the key lives in `<app data>/ai/ai_config.json`, never in webview storage, never logged or returned to the UI); the update check is an anonymous GET to the GitHub releases API. Other requests happen only on explicit user action (clip or open a URL) or through a plugin's granted HTTPS hosts. Exports reference no network resource unless the user enables mermaid rendering (`cdn.jsdelivr.net`).
-- **CSP** (`tauri.conf.json`): `default-src 'self'`, `connect-src` limited to self, Ollama and localhost, `worker-src 'self' blob:` for plugins.
+- **CSP** (`tauri.conf.json`): `default-src 'self'`, `connect-src` limited to self, the asset protocol, Ollama and localhost, `worker-src 'self' blob:` for plugins.
 - **Diagnostics** stay in the app data directory; there is no telemetry. `redact_secrets` replaces API keys, bearer tokens and `key=value` secrets with `[REDACTED]` in every log line and crash report before it is written and again when it is read back.
 - **External launches.** The update check only hands the UI `https://github.com/EkexDon/AETHER-OS/…` URLs (exact host, no credentials or custom port; anything else falls back to the releases page). A custom external editor must be a plain macOS application name and is only launched via `open -a`; app and installer bundles are never opened as projects.
 - **Fetching.** The web clipper caps pages at 10 MB; exported pages keep only `http(s)`, `mailto` and `tel` links (`obsidian:`-style app schemes are dropped) and `data:` URLs only for images; file exports never overwrite an existing file unless `overwrite` is confirmed.
@@ -231,10 +260,10 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 ## IPC reference
 
-The backend registers **237 commands** in **28 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
+The backend registers **308 commands** in **34 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
 
 <!-- IPC:BEGIN -->
-#### Vault — `commands/vault_commands.rs` (8)
+#### Vault — `commands/vault_commands.rs` (9)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -246,21 +275,23 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | `cmd_get_vault_graph` | — | `GraphData` |
 | `cmd_get_vault_stats` | — | `VaultStats` |
 | `cmd_read_vault_asset` | `path: String` | `VaultAsset` |
+| `cmd_save_vault_asset` | `name: String`, `dataBase64: String` | `String` |
 
-#### AI, embeddings & providers — `commands/ai_commands.rs` (10)
+#### AI, embeddings & providers — `commands/ai_commands.rs` (11)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_index_vault` | — | `IndexingResult` |
 | `cmd_semantic_search` | `query: String`, `limit: usize` | `Vec<VectorMatch>` |
 | `cmd_agent_query` | `prompt: String`, `model: String` | `Vec<String>` |
-| `cmd_agent_query_with_notes` | `prompt: String`, `notePaths: Vec<String>`, `model: String`, `provider: Option<String>`, `conversation: Option<ConversationContext>` | — |
+| `cmd_agent_query_with_notes` | `prompt: String`, `notePaths: Vec<String>`, `model: String`, `provider: Option<String>`, `conversation: Option<ConversationContext>`, `steps: Option<Vec<AgentStep>>` | `AgentReply` |
 | `cmd_set_openrouter_key` | `key: Option<String>` | `bool` |
 | `cmd_get_embedding_model` | — | `String` |
 | `cmd_set_embedding_model` | `model: String` | `String` |
 | `cmd_list_cloud_models` | — | `Vec<String>` |
 | `cmd_list_local_models` | — | `Vec<String>` |
 | `cmd_get_health` | — | `SystemHealth` |
+| `cmd_agent_cancel` | — | — |
 
 #### AI Notes — `commands/aether_note_commands.rs` (3)
 
@@ -270,7 +301,7 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | `cmd_get_aether_notes` | — | `Vec<AetherNote>` |
 | `cmd_delete_aether_note` | `id: String` | — |
 
-#### Projects — `commands/project_commands.rs` (7)
+#### Projects — `commands/project_commands.rs` (8)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -281,6 +312,7 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | `cmd_get_project_dirs` | — | `Vec<String>` |
 | `cmd_add_project_dir` | `dir: String` | `Vec<String>` |
 | `cmd_remove_project_dir` | `dir: String` | `Vec<String>` |
+| `cmd_detect_code_folders` | — | `Vec<CodeFolder>` |
 
 #### Memory & conversations — `commands/memory_commands.rs` (6)
 
@@ -350,7 +382,7 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | `cmd_agent_add_memory_fact` | `fact: String`, `category: String` | `AgentActionResult` |
 | `cmd_agent_save_aether_note` | `title: String`, `content: String` | `AgentActionResult` |
 
-#### IDE workspace (sandboxed FS) — `commands/ide_commands.rs` (6)
+#### IDE workspace (sandboxed FS) — `commands/ide_commands.rs` (8)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
@@ -360,6 +392,8 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | `cmd_ide_write_file` | `path: String`, `content: String` | — |
 | `cmd_ide_create_file` | `path: String`, `content: String` | `String` |
 | `cmd_ide_create_dir` | `path: String` | `String` |
+| `cmd_ide_rename` | `path: String`, `name: String` | `String` |
+| `cmd_ide_trash` | `path: String` | — |
 
 #### Git (IDE source control) — `commands/git_commands.rs` (10)
 
@@ -382,7 +416,7 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | --- | --- | --- |
 | `cmd_list_calendar_events` | — | `Vec<CalendarEvent>` |
 | `cmd_get_calendar_event` | `id: String` | `CalendarEvent` |
-| `cmd_create_calendar_event` | `title: String`, `description: String`, `allDay: bool`, `start: String`, `end: String`, `due: Option<String>`, `color: String`, `tags: Vec<String>`, `attendees: Vec<String>`, `location: Option<String>`, `sourceNotePath: Option<String>` | `CalendarEvent` |
+| `cmd_create_calendar_event` | `title: String`, `description: String`, `allDay: bool`, `start: String`, `end: String`, `due: Option<String>`, `color: String`, `tags: Vec<String>`, `attendees: Vec<String>`, `location: Option<String>`, `sourceNotePath: Option<String>`, `recurrence: Option<Recurrence>`, `exceptions: Option<Vec<String>>`, `recurringEventId: Option<String>` | `CalendarEvent` |
 | `cmd_update_calendar_event` | `id: String`, `patch: EventPatch` | `CalendarEvent` |
 | `cmd_delete_calendar_event` | `id: String` | — |
 | `cmd_export_calendar_ics` | `from: Option<String>`, `to: Option<String>`, `calendarName: Option<String>` | `String` |
@@ -434,11 +468,12 @@ The backend registers **237 commands** in **28 modules** (`generate_handler!` in
 | --- | --- | --- |
 | `cmd_check_for_updates` | — | `UpdateInfo` |
 
-#### App lifecycle — `commands/app_commands.rs` (1)
+#### App lifecycle — `commands/app_commands.rs` (2)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_quit_confirmed` | — | — |
+| `cmd_set_unsaved_files` | `count: usize` | — |
 
 #### Clipboard — `commands/clipboard_commands.rs` (13)
 
@@ -517,7 +552,7 @@ Semantics, validation and events: [`docs/features/vaulttasks.md`](docs/features/
 | `cmd_vault_tasks_stats` | — | `VaultTaskStats` |
 | `cmd_vault_tasks_rescan` | — | `Vec<VaultTaskItem>` |
 
-#### AI intelligence — compaction, suggestions, approvals — `commands/intel_commands.rs` (17)
+#### AI intelligence — compaction, suggestions, approvals — `commands/intel_commands.rs` (18)
 
 Semantics, validation and events: [`docs/features/intel.md`](docs/features/intel.md).
 
@@ -540,6 +575,7 @@ Semantics, validation and events: [`docs/features/intel.md`](docs/features/intel
 | `cmd_intel_audit_list` | `limit: Option<usize>` | `Vec<AuditEntry>` |
 | `cmd_intel_audit_record` | `action: AgentAction`, `status: AuditStatus`, `detail: Option<String>` | `AuditEntry` |
 | `cmd_intel_audit_clear` | — | — |
+| `cmd_intel_complete` | `system: String`, `user: String`, `model: String`, `provider: Option<String>` | `String` |
 
 #### Plugins — `commands/plugins_commands.rs` (17)
 
@@ -630,4 +666,110 @@ Semantics, validation and events: [`docs/features/onboarding.md`](docs/features/
 | `cmd_onboarding_read_app_log` | `maxBytes: u64` | `AppLogTail` |
 | `cmd_onboarding_read_changelog` | — | `String` |
 | `cmd_onboarding_reset_app_data` | `keepVault: bool` | `ResetOutcome` |
+#### Files — `commands/files_commands.rs` (9)
+
+Details: [`docs/features/files.md`](docs/features/files.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_files_rename` | `path: String`, `newName: String` | `FileChange` |
+| `cmd_files_move` | `path: String`, `targetFolder: String` | `FileChange` |
+| `cmd_files_duplicate` | `path: String` | `String` |
+| `cmd_files_create_folder` | `relPath: String` | `String` |
+| `cmd_files_list_folders` | — | `Vec<String>` |
+| `cmd_files_trash` | `path: String` | `Trashed` |
+| `cmd_files_list_trash` | — | `Vec<TrashEntry>` |
+| `cmd_files_restore` | `trashName: String` | `Restored` |
+| `cmd_files_empty_trash` | — | `usize` |
+
+#### Study — `commands/study_commands.rs` (10)
+
+Details: [`docs/features/study.md`](docs/features/study.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_study_overview` | — | `StudyOverview` |
+| `cmd_study_queue` | `deck: Option<String>` | `StudyQueue` |
+| `cmd_study_browse` | `deck: Option<String>` | `Vec<StudyCard>` |
+| `cmd_study_rate` | `id: String`, `rating: Rating` | `CardState` |
+| `cmd_study_undo` | — | `Option<String>` |
+| `cmd_study_suspend` | `id: String`, `suspended: bool` | — |
+| `cmd_study_get_settings` | — | `StudySettings` |
+| `cmd_study_set_settings` | `settings: StudySettings` | `StudySettings` |
+| `cmd_study_add_card` | `notePath: Option<String>`, `front: String`, `back: String` | `AddedCards` |
+| `cmd_study_add_cards` | `notePath: Option<String>`, `cards: Vec<NewCard>` | `AddedCards` |
+
+#### Templates — `commands/templates_commands.rs` (6)
+
+Details: [`docs/features/templates.md`](docs/features/templates.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_templates_get_settings` | — | `TemplateSettings` |
+| `cmd_templates_set_settings` | `settings: TemplateSettings` | `TemplateSettings` |
+| `cmd_templates_list` | — | `Vec<TemplateInfo>` |
+| `cmd_templates_read` | `path: String` | `String` |
+| `cmd_templates_save` | `name: String`, `content: String` | `TemplateInfo` |
+| `cmd_templates_install_starters` | — | `StarterResult` |
+
+#### Files (your folders) — `commands/file_manager_commands.rs` (22)
+
+Details: [`docs/features/finder.md`](docs/features/finder.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_fm_enabled` | — | `bool` |
+| `cmd_fm_enable` | — | `bool` |
+| `cmd_fm_disable` | — | — |
+| `cmd_fm_places` | — | `Vec<Place>` |
+| `cmd_fm_add_place` | `path: String` | `Vec<Place>` |
+| `cmd_fm_remove_place` | `path: String` | `Vec<Place>` |
+| `cmd_fm_list` | `path: String`, `hidden: bool` | `Listing` |
+| `cmd_fm_find` | `path: String`, `query: String` | `Vec<FileEntry>` |
+| `cmd_fm_collect` | `kind: FileKind` | `Vec<FileEntry>` |
+| `cmd_fm_facts` | `paths: Vec<String>` | `FileFacts` |
+| `cmd_fm_create_folder` | `parent: String`, `name: String` | `String` |
+| `cmd_fm_create_file` | `parent: String`, `name: String` | `String` |
+| `cmd_fm_compress` | `paths: Vec<String>` | `String` |
+| `cmd_fm_rename` | `path: String`, `name: String` | `String` |
+| `cmd_fm_move` | `paths: Vec<String>`, `folder: String` | `Vec<String>` |
+| `cmd_fm_copy` | `paths: Vec<String>`, `folder: String` | `Vec<String>` |
+| `cmd_fm_trash` | `paths: Vec<String>` | — |
+| `cmd_fm_read_text` | `path: String` | `Option<String>` |
+| `cmd_fm_write_text` | `path: String`, `before: String`, `text: String` | — |
+| `cmd_fm_allow_media` | `path: String` | `String` |
+| `cmd_fm_open` | `path: String` | — |
+| `cmd_fm_reveal` | `path: String` | — |
+
+#### Projects and remotes — `commands/remote_commands.rs` (10)
+
+Details: [`docs/features/projects.md`](docs/features/projects.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_git_clone` | `url: String`, `parent: String`, `id: String` | `String` |
+| `cmd_git_cancel` | `id: String` | `bool` |
+| `cmd_git_fetch` | `path: String` | `String` |
+| `cmd_git_pull` | `path: String`, `rebase: bool` | `String` |
+| `cmd_git_push` | `path: String` | `String` |
+| `cmd_git_init` | `path: String` | — |
+| `cmd_git_web_url` | `path: String` | `Option<String>` |
+| `cmd_github_overview` | `path: String` | `GitHubOverview` |
+| `cmd_create_project` | `parent: String`, `name: String`, `template: String` | `String` |
+| `cmd_search_project` | `path: String`, `query: String`, `caseSensitive: bool`, `regex: bool` | `ProjectHits` |
+
+#### System controls, apps — `commands/system_controls_commands.rs` (7)
+
+Details: [`docs/features/system.md`](docs/features/system.md).
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_controls_state` | — | `ControlState` |
+| `cmd_controls_set_volume` | `level: u8`, `muted: bool` | — |
+| `cmd_controls_set_wifi` | `on: bool` | — |
+| `cmd_controls_set_awake` | `on: bool` | — |
+| `cmd_controls_screenshot` | `shot: Shot` | `Option<String>` |
+| `cmd_quit_process` | `pid: u32` | — |
+| `cmd_app_icon` | `path: String` | `Option<String>` |
+
 <!-- IPC:END -->

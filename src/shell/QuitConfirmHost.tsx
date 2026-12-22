@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { SquareTerminal } from "lucide-react";
 import type { QuitRequest } from "../types";
-import { confirmQuit, isMockRuntime, onQuitRequested, type UnlistenFn } from "../lib/ipc";
+import { unsavedFiles, useIdeStore } from "../lib/ideStore";
+import { confirmQuit, isMockRuntime, onQuitRequested, setUnsavedFiles, type UnlistenFn } from "../lib/ipc";
 import { useOnboardingStore } from "../lib/onboardingStore";
 import { Button, Checkbox, Kbd, Modal, toast } from "../ui";
 
-/** Title of the confirmation for `terminals` running sessions. */
-export function quitTitle(terminals: number): string {
+/** Title of the confirmation: unsaved files first, then running sessions. */
+export function quitTitle(terminals: number, unsaved = 0): string {
+  if (unsaved > 0) return unsaved === 1 ? "1 file is not saved — quit anyway?" : `${unsaved} files are not saved — quit anyway?`;
   const n = Math.max(1, Math.round(terminals));
   return n === 1
     ? "1 terminal session is running — quit anyway?"
@@ -41,6 +43,17 @@ export function QuitConfirmHost() {
     };
   }, []);
 
+  // Quitting asks about unsaved code files as well.
+  useEffect(() => {
+    let reported = 0;
+    return useIdeStore.subscribe(() => {
+      const count = unsavedFiles();
+      if (count === reported) return;
+      reported = count;
+      void setUnsavedFiles(count).catch(() => undefined);
+    });
+  }, []);
+
   const cancel = () => {
     if (!quitting) setRequest(null);
   };
@@ -71,8 +84,12 @@ export function QuitConfirmHost() {
     <Modal
       open={request !== null}
       onClose={cancel}
-      title={request ? quitTitle(request.terminals) : undefined}
-      description="Quitting AETHER-OS ends them — commands still running inside stop immediately."
+      title={request ? quitTitle(request.terminals, request.unsaved) : undefined}
+      description={
+        request?.unsaved
+          ? "What you changed in the code editor since the last save is lost."
+          : "Quitting AETHER-OS ends them — commands still running inside stop immediately."
+      }
       icon={SquareTerminal}
       size="sm"
       initialFocusRef={cancelRef}
@@ -91,12 +108,14 @@ export function QuitConfirmHost() {
       <p className="quit-confirm-hint">
         Press <Kbd shortcut="mod+q" /> again within a few seconds to quit without this dialog.
       </p>
-      <Checkbox
-        checked={dontAsk}
-        onChange={setDontAsk}
-        label="Don't ask again"
-        description="Change it later in Settings → General."
-      />
+      {!request?.unsaved && (
+        <Checkbox
+          checked={dontAsk}
+          onChange={setDontAsk}
+          label="Don't ask again"
+          description="Change it later in Settings → General."
+        />
+      )}
     </Modal>
   );
 }

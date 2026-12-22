@@ -12,6 +12,8 @@
 
 /* Vendor base styles (xterm's viewport, helper textarea, selection layer). */
 @import "@xterm/xterm/css/xterm.css";
+/* Formulas. */
+@import "katex/dist/katex.min.css";
 
 @import "./tokens.css";
 @import "./base.css";
@@ -57,3 +59,17 @@
 @import "./views/export.css";
 @import "./views/sync.css";
 @import "./views/onboarding.css";
+
+/* Feature views (v0.3) */
+@import "./views/files.css";
+/* @anchor:css:files */
+@import "./views/templates.css";
+@import "./views/writing.css";
+/* @anchor:css:templates */
+@import "./views/study.css";
+/* @anchor:css:study */
+@import "./views/planner.css";
+/* @anchor:css:planner */
+@import "./views/today.css";
+@import "./views/finder.css";
+@import "./views/tools.css";

@@ -10,11 +10,11 @@ its code (roadmap 5.1). Plugin authors: see [`docs/PLUGIN-API.md`](../PLUGIN-API
   network or browser storage — and talks to the app over a typed RPC.
 - It gets only the capabilities its manifest requests **and the user
   grants**: reading or writing notes, creating notes, commands, a side
-  panel, a status bar item, AI queries, the clipboard, HTTPS requests to
+  panel, a status entry, AI queries, the clipboard, HTTPS requests to
   named hosts.
 - UI contributions are declarative: palette commands (group "Plugins"), a
   panel rendered from a validated JSON view tree or sanitized Markdown, a
-  status bar text, toasts.
+  status text, toasts.
 - Three real example plugins ship with the app: **Word Count**, **Daily
   Review** and **Random Note**.
 
@@ -28,7 +28,7 @@ plugin's reach visible and revocable, and double enforcement (webview host
 
 ## How to use
 
-Open **Plugins** from the rail (System group) or the palette ("Go to
+Open **Plugins** from the dock (System) or the palette ("Go to
 Plugins").
 
 | Action | How |
@@ -37,7 +37,7 @@ Plugins").
 | Enable / disable | The switch on the plugin card. The first enable opens the permission review. |
 | Review permissions | **Permissions** on the card: one switch per requested permission with a plain-language description and risk label. |
 | Change settings | **Settings** on the card (form generated from the manifest; values are validated). |
-| Use a plugin's panel | The **Plugin panels** card (tabs when several plugins have one), or click the plugin's status bar item. |
+| Use a plugin's panel | The **Plugin panels** card (tabs when several plugins have one), or click the plugin's status entry. |
 | Run a plugin command | ⌘K → group **Plugins**, its own shortcut, or the ▶ button in the card's command list. |
 | Reload all plugins | **Reload** in the header or "Reload plugins" (⌥⇧⌘R). |
 | Open the plugins folder | **Open folder** in the header, "Open plugins folder" in the palette, or the folder icon on a card. |
@@ -52,7 +52,7 @@ and the last warning/error the plugin reported.
 
 | Plugin | What it does | Permissions |
 | --- | --- | --- |
-| Word Count | Word count + reading time of the open note in the status bar; per-heading breakdown in its panel. Settings: reading speed, show characters. | `vault:read`, `ui:statusbar`, `ui:panel` |
+| Word Count | Word count + reading time of the open note in the status menu; per-heading breakdown in its panel. Settings: reading speed, show characters. | `vault:read`, `ui:statusbar`, `ui:panel` |
 | Daily Review | Command **Daily review**: asks the AI to summarise today's daily note (`daily/YYYY-MM-DD.md`) and writes it under `## Review` (replacing an older review), then opens the note. Settings: folder, style, open afterwards. | `vault:read`, `vault:write`, `ai:query`, `ui:commands` |
 | Random Note | Command **Open random note** (⌥⇧⌘O), skipping folders from its settings. | `vault:read`, `ui:commands` |
 

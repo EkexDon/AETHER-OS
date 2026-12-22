@@ -78,3 +78,23 @@ pub async fn cmd_ide_create_dir(
 ) -> Result<String, AetherError> {
     workspace(&state).create_dir(&path)
 }
+
+/// Rename a file or folder; returns its new path.
+#[tauri::command]
+pub async fn cmd_ide_rename(
+    state: State<'_, AppState>,
+    path: String,
+    name: String,
+) -> Result<String, AetherError> {
+    workspace(&state).rename(&path, &name)
+}
+
+/// Move a file or folder to the trash of the computer.
+#[tauri::command]
+pub async fn cmd_ide_trash(state: State<'_, AppState>, path: String) -> Result<(), AetherError> {
+    let item = workspace(&state).changeable(&path)?;
+    tauri::async_runtime::spawn_blocking(move || trash::delete(item))
+        .await
+        .map_err(|e| AetherError::Message(e.to_string()))?
+        .map_err(|e| AetherError::Message(format!("The trash did not take it: {e}")))
+}

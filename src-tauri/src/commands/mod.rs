@@ -3,13 +3,16 @@ pub mod agent_action_commands;
 pub mod ai_commands;
 pub mod browser_commands;
 pub mod calendar_commands;
+pub mod file_manager_commands;
 pub mod git_commands;
 pub mod ide_commands;
 pub mod lsp_commands;
 pub mod memory_commands;
 pub mod note_commands;
 pub mod project_commands;
+pub mod remote_commands;
 pub mod system_commands;
+pub mod system_controls_commands;
 pub mod task_commands;
 pub mod terminal_commands;
 pub mod vault_commands;
@@ -43,3 +46,10 @@ pub mod sync_commands;
 // @anchor:commands:sync
 pub mod onboarding_commands;
 // @anchor:commands:onboarding
+pub mod files_commands;
+// @anchor:commands:files
+pub mod templates_commands;
+// @anchor:commands:templates
+pub mod study_commands;
+// @anchor:commands:study
+// @anchor:commands:planner

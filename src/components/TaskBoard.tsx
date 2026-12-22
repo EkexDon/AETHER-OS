@@ -1,19 +1,20 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  FolderKanban, Plus, Search, Filter, LayoutGrid, List, MoreVertical,
-  CheckCircle2, Circle, Clock, Flame, AlertCircle, ArrowUpCircle,
-  Tag, Calendar as CalendarIcon, CheckSquare, Settings2, Trash2,
-} from "lucide-react";
+  FolderKanban, Plus, Search, LayoutGrid, List, Clock, CheckSquare, Settings2, ArrowRight, Timer, Trash2, Pencil, } from "lucide-react";
 import { useAetherStore } from "../lib/store";
-import { Button, EmptyState, IconButton } from "../ui";
+import { useFocusStore } from "../lib/focusStore";
+import { Button, EmptyState, IconButton, toast } from "../ui";
 import {
   listTaskProjects,
   listTasks,
   createTask,
   updateTask,
-  createTaskProject,
-} from "../lib/ipc";
-import type { TaskItem, TaskProject, TaskStatus, TaskPriority } from "../types";
+  } from "../lib/ipc";
+import { ContextMenu, type MenuState } from "./files/ContextMenu";
+import { deleteBoardTaskWithUndo } from "../lib/planner/boardTasks";
+import { dueText, parseQuickTask } from "../lib/planner/plan";
+import { relativeDueLabel, todayIso } from "../lib/vaulttasks/dates";
+import type { TaskItem, TaskStatus } from "../types";
 import { ProjectModal } from "./ProjectModal";
 import {
   TaskDetailModal,
@@ -52,6 +53,7 @@ export function TaskBoard() {
   const [quickAddColumn, setQuickAddColumn] = useState<TaskStatus | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState("");
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
 
   // Load projects on mount
   useEffect(() => {
@@ -137,23 +139,23 @@ export function TaskBoard() {
   }, [tasks, selectedTaskId]);
 
   const handleCreateQuickTask = async (status: TaskStatus) => {
-    const trimmed = quickAddTitle.trim();
-    if (!trimmed || !selectedProjectId) return;
+    const { title, due, priority } = parseQuickTask(quickAddTitle, todayIso());
+    if (!title || !selectedProjectId) return;
+    setQuickAddTitle("");
     try {
       const created = await createTask({
         projectId: selectedProjectId,
-        title: trimmed,
+        title,
         description: "",
         status,
-        priority: "none",
-        dueDate: null,
+        priority,
+        dueDate: due,
         labels: [],
       });
       upsertTaskItem(created);
-      setQuickAddTitle("");
-      setQuickAddColumn(null);
-    } catch {
-      // ignore
+    } catch (e) {
+      setQuickAddTitle(quickAddTitle);
+      toast.error("Could not add the to-do", { description: String(e) });
     }
   };
 
@@ -190,21 +192,81 @@ export function TaskBoard() {
     e.preventDefault();
     setDragOverCol(null);
     const taskId = e.dataTransfer.getData("text/plain");
-    if (!taskId) return;
-
     const existing = tasks.find((t) => t.id === taskId);
-    if (!existing || existing.status === targetStatus) return;
+    if (existing) await moveTask(existing, targetStatus);
+  };
+
+  const moveTask = async (existing: TaskItem, targetStatus: TaskStatus) => {
+    if (existing.status === targetStatus) return;
 
     // Optimistically update
     const updated = { ...existing, status: targetStatus };
     upsertTaskItem(updated);
 
     try {
-      await updateTask(taskId, { status: targetStatus });
-    } catch {
+      await updateTask(existing.id, { status: targetStatus });
+    } catch (e) {
       // Revert if failed
       upsertTaskItem(existing);
+      toast.error("Could not move the to-do", { description: String(e) });
     }
+  };
+
+  const removeTask = (task: TaskItem) =>
+    void deleteBoardTaskWithUndo(task).catch((e: unknown) =>
+      toast.error("Could not delete the to-do", { description: String(e) })
+    );
+
+  /** Alt+Left/Right moves a card to the next column; Delete removes it. */
+  const handleCardKey = (e: React.KeyboardEvent, task: TaskItem) => {
+    if (e.target !== e.currentTarget) return;
+    const step = e.altKey && e.key === "ArrowLeft" ? -1 : e.altKey && e.key === "ArrowRight" ? 1 : 0;
+    if (step) {
+      e.preventDefault();
+      const next = TASK_STATUSES[TASK_STATUSES.findIndex((c) => c.id === task.status) + step];
+      const card = e.currentTarget.getAttribute("data-task");
+      if (next) {
+        void moveTask(task, next.id);
+        // The card is drawn anew in the other column.
+        window.setTimeout(() => document.querySelector<HTMLElement>(`[data-task="${card}"]`)?.focus(), 0);
+      }
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      removeTask(task);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleOpenTask(task);
+    }
+  };
+
+  const openMenu = (e: React.MouseEvent<HTMLElement>, task: TaskItem) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenu({
+      // The menu key reports no pointer position.
+      x: e.clientX || rect.left + 12,
+      y: e.clientY || rect.bottom,
+      label: task.title,
+      opener: e.currentTarget,
+      items: [
+        { label: "Open", icon: <Pencil size={14} />, onSelect: () => handleOpenTask(task) },
+        {
+          label: "Focus on this",
+          icon: <Timer size={14} />,
+          onSelect: () => {
+            useFocusStore.getState().startFor(task.title);
+            useAetherStore.getState().setView("focus");
+          },
+        },
+        ...TASK_STATUSES.filter((c) => c.id !== task.status).map((c, i) => ({
+          label: `Move to ${c.label}`,
+          icon: <ArrowRight size={14} />,
+          separated: i === 0,
+          onSelect: () => void moveTask(task, c.id),
+        })),
+        { label: "Delete", icon: <Trash2 size={14} />, separated: true, onSelect: () => removeTask(task) },
+      ],
+    });
   };
 
   // If no projects exist yet
@@ -407,7 +469,7 @@ export function TaskBoard() {
                         autoFocus
                         className="task-inline-add-input"
                         type="text"
-                        placeholder="Task title, Enter to add"
+                        placeholder="Title, “friday”, Enter"
                         value={quickAddTitle}
                         onChange={(e) => setQuickAddTitle(e.target.value)}
                         onKeyDown={(e) => {
@@ -431,7 +493,7 @@ export function TaskBoard() {
                           className="btn btn-secondary btn-sm"
                           onClick={() => setQuickAddColumn(null)}
                         >
-                          Cancel
+                          Done
                         </button>
                       </div>
                     </div>
@@ -444,6 +506,8 @@ export function TaskBoard() {
                         key={task.id}
                         task={task}
                         onClick={() => handleOpenTask(task)}
+                        onKeyDown={(e) => handleCardKey(e, task)}
+                        onContextMenu={(e) => openMenu(e, task)}
                         onDragStart={(e) => handleDragStart(e, task.id)}
                       />
                     ))}
@@ -480,7 +544,12 @@ export function TaskBoard() {
                   <div
                     key={task.id}
                     className="task-list-row"
+                    role="button"
+                    tabIndex={0}
+                    data-task={task.id}
                     onClick={() => handleOpenTask(task)}
+                    onKeyDown={(e) => handleCardKey(e, task)}
+                    onContextMenu={(e) => openMenu(e, task)}
                   >
                     <div className="task-col-title">
                       <CheckSquare size={14} className="text-tertiary" />
@@ -515,7 +584,7 @@ export function TaskBoard() {
                     <div className="task-col-due">
                       {task.due_date ? (
                         <span className="task-card-due">
-                          <Clock size={14} /> {task.due_date}
+                          <Clock size={14} /> {relativeDueLabel(task.due_date, todayIso())}
                         </span>
                       ) : (
                         <span className="text-tertiary">—</span>
@@ -534,6 +603,8 @@ export function TaskBoard() {
           </div>
         )}
       </div>
+
+      {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
 
       {/* Modals */}
       {projectModalOpen && (
@@ -561,10 +632,14 @@ export function TaskBoard() {
 function TaskCard({
   task,
   onClick,
+  onKeyDown,
+  onContextMenu,
   onDragStart,
 }: {
   task: TaskItem;
   onClick: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
   onDragStart: (e: React.DragEvent) => void;
 }) {
   const priorityInfo = TASK_PRIORITIES.find((p) => p.id === task.priority);
@@ -579,15 +654,20 @@ function TaskCard({
 
   const isOverdue = useMemo(() => {
     if (!task.due_date || task.status === "done") return false;
-    const todayStr = new Date().toISOString().slice(0, 10);
-    return task.due_date < todayStr;
+    return task.due_date < todayIso();
   }, [task.due_date, task.status]);
 
   return (
     <div
       draggable
       className="task-kanban-card"
+      role="button"
+      tabIndex={0}
+      data-task={task.id}
+      aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Delete"
       onClick={onClick}
+      onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
       onDragStart={onDragStart}
     >
       <div className="task-card-top">
@@ -620,9 +700,9 @@ function TaskCard({
           {task.due_date && (
             <span
               className={`task-card-due${isOverdue ? " overdue" : ""}`}
-              title={isOverdue ? "Overdue" : "Due date"}
+              title={dueText(task.due_date, todayIso())}
             >
-              <Clock size={14} /> {task.due_date}
+              <Clock size={14} /> {relativeDueLabel(task.due_date, todayIso())}
             </span>
           )}
         </div>

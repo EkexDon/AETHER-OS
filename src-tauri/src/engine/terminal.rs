@@ -15,6 +15,8 @@ pub struct TerminalSession {
     pub cwd: String,
     pub shell: String,
     pub alive: bool,
+    /// A program other than the shell is running in the foreground.
+    pub busy: bool,
 }
 
 struct SessionHandle {
@@ -23,6 +25,22 @@ struct SessionHandle {
     shell: String,
     cwd: String,
     alive: Arc<std::sync::atomic::AtomicBool>,
+    /// To tell the shell from what runs in it; only `busy` on Unix asks.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    shell_pid: Option<u32>,
+}
+
+impl SessionHandle {
+    #[cfg(unix)]
+    fn busy(&self) -> bool {
+        let front = self.master.process_group_leader();
+        front.is_some_and(|front| self.shell_pid.is_some_and(|shell| front as u32 != shell))
+    }
+
+    #[cfg(not(unix))]
+    fn busy(&self) -> bool {
+        false
+    }
 }
 
 pub struct TerminalManager {
@@ -141,6 +159,8 @@ impl TerminalManager {
                 }
             }
             alive_clone.store(false, std::sync::atomic::Ordering::Relaxed);
+            // An empty chunk tells the UI that the shell has ended.
+            on_output(&thread_id, &[]);
         });
 
         let session_info = TerminalSession {
@@ -148,6 +168,7 @@ impl TerminalManager {
             cwd: cwd.clone(),
             shell: shell.clone(),
             alive: true,
+            busy: false,
         };
 
         let handle = SessionHandle {
@@ -156,6 +177,7 @@ impl TerminalManager {
             shell,
             cwd,
             alive,
+            shell_pid: slave.process_id(),
         };
 
         self.sessions
@@ -163,7 +185,6 @@ impl TerminalManager {
             .map_err(|e| AetherError::InvalidInput(format!("Session lock poisoned: {e}")))?
             .insert(id, handle);
 
-        let _ = slave;
         Ok(session_info)
     }
 
@@ -246,6 +267,7 @@ impl TerminalManager {
                 cwd: h.cwd.clone(),
                 shell: h.shell.clone(),
                 alive: h.alive.load(std::sync::atomic::Ordering::Relaxed),
+                busy: h.busy(),
             })
             .collect())
     }
