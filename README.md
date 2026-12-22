@@ -4,7 +4,7 @@
 
 ![AETHER-OS — knowledge graph, grouped navigation and the AI agent answering from the vault](docs/tutorial/images/00-hero.png)
 
-`v0.3.0` · Tauri 2 + React 18 + Rust · 21 workspaces in 4 groups · 264 IPC commands · @RUST@ Rust tests · @VT@ Vitest tests
+`v0.3.0` · Tauri 2 + React 18 + Rust · 21 workspaces in 4 groups · 264 IPC commands · 766 Rust tests · 1,577 Vitest tests
 
 ---
 
@@ -153,8 +153,8 @@ CI runs the same gates on every push ([`docs/dev/CI.md`](docs/dev/CI.md)); tagge
 
 | Suite | Command | Count (v0.3.0) |
 | --- | --- | --- |
-| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | @RUST@ passed |
-| Frontend (Vitest + Testing Library, @FILES@ files) | `npx vitest run` | @VT@ passed |
+| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | 766 passed |
+| Frontend (Vitest + Testing Library, 173 files) | `npx vitest run` | 1,577 passed |
 
 Parity tests keep the mock backend in sync with `generate_handler!` in `src-tauri/src/lib.rs` (a command without a mock fails the build) and the Rust and TypeScript note-task parsers in sync through a shared golden fixture.
 

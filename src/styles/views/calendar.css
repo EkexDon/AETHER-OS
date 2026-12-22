@@ -498,6 +498,12 @@
   white-space: nowrap;
 }
 
+/* In a narrow column the title keeps its room and the time gives way. */
+.calendar-event-block.compact .calendar-event-block-title {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
 .calendar-event-block:hover {
   z-index: 10;
   background: color-mix(in srgb, var(--event-color) 34%, var(--color-elevated));

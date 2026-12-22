@@ -346,14 +346,6 @@
   min-width: 0;
 }
 
-.home-due-note-icon {
-  display: inline-flex;
-  justify-content: center;
-  width: 22px;
-  flex-shrink: 0;
-  color: var(--color-fg-tertiary);
-}
-
 .home-due-project {
   display: inline-flex;
   align-items: center;
