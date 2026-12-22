@@ -252,6 +252,18 @@ impl TerminalManager {
             handle
                 .alive
                 .store(false, std::sync::atomic::Ordering::Relaxed);
+            #[cfg(windows)]
+            if let Some(pid) = handle.shell_pid {
+                // Closing the console alone leaves PowerShell and what it
+                // started running.
+                let _ = crate::engine::desktop::hide_console(&mut std::process::Command::new(
+                    "taskkill",
+                ))
+                .args(["/T", "/F", "/PID", &pid.to_string()])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            }
             drop(handle.master);
             Ok(())
         } else {
@@ -314,12 +326,15 @@ mod tests {
     /// PowerShell takes a while to start.
     const PATIENCE: Duration = Duration::from_secs(if cfg!(windows) { 40 } else { 5 });
 
-    /// What the window sends when a person types `line` and presses Enter.
-    /// The console of Windows first asks where the cursor is and waits for
-    /// the answer, which xterm.js gives by itself.
-    fn typed(line: &str) -> String {
-        let cursor = if cfg!(windows) { "\x1b[1;1R" } else { "" };
-        format!("{cursor}{line}\r")
+    /// Type `line` and press Enter, once the shell is ready for it. The
+    /// console of Windows first asks where the cursor is and waits for the
+    /// answer, which xterm.js gives by itself.
+    fn type_line(manager: &TerminalManager, id: &str, line: &str) {
+        if cfg!(windows) {
+            manager.write(id, "\x1b[1;1R").expect("answer");
+            std::thread::sleep(Duration::from_secs(6));
+        }
+        manager.write(id, &format!("{line}\r")).expect("type");
     }
 
     #[test]
@@ -347,9 +362,7 @@ mod tests {
         assert!(!session.id.is_empty());
         assert!(session.alive);
 
-        manager
-            .write(&session.id, &typed("echo aether_test_42"))
-            .expect("write should succeed");
+        type_line(&manager, &session.id, "echo aether_test_42");
 
         let mut combined = Vec::new();
         let deadline = std::time::Instant::now() + PATIENCE;
@@ -495,18 +508,19 @@ mod tests {
         // Emit a marker string containing multi-byte UTF-8 characters
         // (checkmark, arrow, emoji) that could straddle a read-buffer
         // boundary and get corrupted by naive from_utf8_lossy chunking.
-        manager
-            .write(
-                &session.id,
-                &typed(if cfg!(windows) {
-                    "echo ('MARKER_START' + [char]0x2714 + [char]0x2192 + [char]::ConvertFromUtf32(0x1F680) + 'MARKER_END')"
-                } else {
-                    "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'"
-                }),
-            )
-            .expect("write should succeed");
+        let line = if cfg!(windows) {
+            "echo ('MARKER_START' + [char]0x2714 + [char]0x2192 + 'MARKER_END')"
+        } else {
+            "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'"
+        };
+        type_line(&manager, &session.id, line);
 
-        let expected = "MARKER_START\u{2714}\u{2192}\u{1F680}MARKER_END";
+        // Windows moves the cursor around wide signs, so none is in there.
+        let expected = if cfg!(windows) {
+            "MARKER_START\u{2714}\u{2192}MARKER_END"
+        } else {
+            "MARKER_START\u{2714}\u{2192}\u{1F680}MARKER_END"
+        };
         let mut combined: Vec<u8> = Vec::new();
         let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
@@ -556,12 +570,8 @@ mod tests {
             })
             .expect("spawn b should succeed");
 
-        manager
-            .write(&session_a.id, &typed("echo AAA_MARKER"))
-            .expect("write a should succeed");
-        manager
-            .write(&session_b.id, &typed("echo BBB_MARKER"))
-            .expect("write b should succeed");
+        type_line(&manager, &session_a.id, "echo AAA_MARKER");
+        type_line(&manager, &session_b.id, "echo BBB_MARKER");
 
         let mut combined_a: Vec<u8> = Vec::new();
         let mut combined_b: Vec<u8> = Vec::new();
@@ -605,6 +615,30 @@ mod tests {
 
         manager.kill(&session_a.id).expect("kill a should succeed");
         manager.kill(&session_b.id).expect("kill b should succeed");
+    }
+
+    #[test]
+    fn closing_ends_the_shell() {
+        use sysinfo::{Pid, ProcessesToUpdate, System};
+        let manager = TerminalManager::new();
+        let session = manager
+            .spawn(None, None, 80, 24, |_id, _output| {})
+            .expect("spawn");
+        let pid = manager.sessions.lock().expect("lock")[&session.id]
+            .shell_pid
+            .expect("pid");
+        manager.kill(&session.id).expect("kill");
+        let deadline = std::time::Instant::now() + PATIENCE;
+        let mut runs = true;
+        while runs && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+            let mut system = System::new();
+            system.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]));
+            runs = system
+                .process(Pid::from_u32(pid))
+                .is_some_and(|p| !matches!(p.status(), sysinfo::ProcessStatus::Zombie));
+        }
+        assert!(!runs, "the shell still runs");
     }
 
     #[test]

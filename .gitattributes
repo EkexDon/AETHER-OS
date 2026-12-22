@@ -1,0 +1,5 @@
+# The same line endings everywhere, so that checks and tests read the files alike.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
