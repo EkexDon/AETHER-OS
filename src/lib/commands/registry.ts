@@ -39,6 +39,7 @@ import { syncCommands } from "../sync/commands";
 // @anchor:command-import:sync
 import { onboardingCommands } from "../onboarding/commands";
 // @anchor:command-import:onboarding
+import { filesCommands } from "../files/commands";
 // @anchor:command-import:files
 import { templatesCommands } from "../templates/commands";
 import { writingCommands } from "../writing/commands";
@@ -329,6 +330,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:sync
   ...onboardingCommands,
   // @anchor:command:onboarding
+  ...filesCommands,
   // @anchor:command:files
   ...templatesCommands,
   ...writingCommands,

@@ -59,6 +59,7 @@
 @import "./views/onboarding.css";
 
 /* Feature views (v0.3) */
+@import "./views/files.css";
 /* @anchor:css:files */
 @import "./views/templates.css";
 @import "./views/writing.css";

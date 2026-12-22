@@ -459,6 +459,15 @@ pub fn run() {
             commands::onboarding_commands::cmd_onboarding_read_changelog,
             commands::onboarding_commands::cmd_onboarding_reset_app_data,
             // @anchor:handlers:onboarding
+            commands::files_commands::cmd_files_rename,
+            commands::files_commands::cmd_files_move,
+            commands::files_commands::cmd_files_duplicate,
+            commands::files_commands::cmd_files_create_folder,
+            commands::files_commands::cmd_files_list_folders,
+            commands::files_commands::cmd_files_trash,
+            commands::files_commands::cmd_files_list_trash,
+            commands::files_commands::cmd_files_restore,
+            commands::files_commands::cmd_files_empty_trash,
             // @anchor:handlers:files
             commands::templates_commands::cmd_templates_get_settings,
             commands::templates_commands::cmd_templates_set_settings,

@@ -43,6 +43,7 @@ pub mod sync_commands;
 // @anchor:commands:sync
 pub mod onboarding_commands;
 // @anchor:commands:onboarding
+pub mod files_commands;
 // @anchor:commands:files
 pub mod templates_commands;
 // @anchor:commands:templates
