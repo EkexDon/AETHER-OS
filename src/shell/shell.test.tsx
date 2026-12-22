@@ -53,6 +53,7 @@ describe("Dock", () => {
       "Notes",
       "Calendar",
       "Code",
+      "Files",
       "Web",
       "System",
       "Settings",

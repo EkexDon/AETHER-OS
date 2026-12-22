@@ -16,6 +16,7 @@ import {
 import type { AppInfo, AppLogTail, CrashReport, CrashReportSummary, DataLocation } from "../../types";
 import {
   clearCrashReports,
+  disableFiles,
   getAppInfo,
   getDataLocations,
   isDesktopRuntime,
@@ -27,6 +28,7 @@ import {
   resetAppData,
   revealVault,
 } from "../../lib/ipc";
+import { useFinderStore } from "../../lib/finder/store";
 import { useAetherStore } from "../../lib/store";
 import { copyText } from "../../lib/onboarding/clipboard";
 import { formatBytes } from "../../lib/onboarding/models";
@@ -273,6 +275,11 @@ export function DataPrivacySettings() {
     }
   };
 
+  const filesAllowed = useFinderStore((s) => s.enabled);
+  useEffect(() => {
+    if (filesAllowed === null) void useFinderStore.getState().init();
+  }, [filesAllowed]);
+
   const totalSize = locations?.reduce((n, l) => n + l.size_bytes, 0) ?? 0;
 
   return (
@@ -280,6 +287,28 @@ export function DataPrivacySettings() {
       title="Data & Privacy"
       description="Everything AETHER-OS stores lives on this computer. Here is where, and what — if anything — leaves it."
     >
+      <SettingsGroup title="Access">
+        <SettingsRow
+          label="Your folders"
+          hint="Files and Media can show, move and delete what is in your home folder. Hidden and system folders stay closed."
+          control={
+            <Switch
+              checked={!!filesAllowed}
+              aria-label="Let AETHER open your folders"
+              onChange={(on) =>
+                void act("Could not change the access", async () => {
+                  if (on) await useFinderStore.getState().allow();
+                  else {
+                    await disableFiles();
+                    useFinderStore.setState({ enabled: false, listing: null, selection: [] });
+                  }
+                })
+              }
+            />
+          }
+        />
+      </SettingsGroup>
+
       <SettingsGroup title="Where your data lives">
         <SettingsRow
           label="Your notes"

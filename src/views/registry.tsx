@@ -57,6 +57,9 @@ const StudyView = lazy(() => import("../components/study/StudyView").then((m) =>
 // @anchor:view-import:study
 import { CalendarClock as PlannerViewIcon } from "lucide-react";
 const PlannerView = lazy(() => import("../components/planner/PlannerView").then((m) => ({ default: m.PlannerView })));
+import { Folder as FilesViewIcon, Images as MediaViewIcon } from "lucide-react";
+const FilesView = lazy(() => import("../components/finder/FilesView").then((m) => ({ default: m.FilesView })));
+const MediaView = lazy(() => import("../components/finder/MediaView").then((m) => ({ default: m.MediaView })));
 // @anchor:view-import:planner
 
 /** A workspace the shell can navigate to. */
@@ -200,6 +203,8 @@ export const VIEWS: ViewDefinition[] = [
   // @anchor:view:templates
   { mode: "study", label: "Study", icon: StudyViewIcon, component: StudyView, description: "Flashcards from your notes with spaced repetition" },
   // @anchor:view:study
+  { mode: "files", label: "Files", icon: FilesViewIcon, component: FilesView, description: "Your folders and drives" },
+  { mode: "media", label: "Media", icon: MediaViewIcon, component: MediaView, description: "Photos, films, music and PDFs" },
   // @anchor:view:planner
 ];
 

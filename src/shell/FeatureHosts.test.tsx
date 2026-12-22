@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe("FeatureHosts", () => {
   it("hosts the invisible feature components instead of the status bar", () => {
-    expect(FEATURE_HOSTS.map((h) => h.id)).toEqual(["onboarding.host", "vaulttasks.quickAdd", "plugins.bootstrap", "templates.dialogs", "study.dialogs", "projects.dialogs", "shell.create", "shell.confirm", "shell.quitConfirm", "files.host"]);
+    expect(FEATURE_HOSTS.map((h) => h.id)).toEqual(["onboarding.host", "vaulttasks.quickAdd", "plugins.bootstrap", "templates.dialogs", "study.dialogs", "projects.dialogs", "files.quickLook", "files.player", "shell.create", "shell.confirm", "shell.quitConfirm", "files.host"]);
     const statusIds = getStatusItems().map((i) => i.id);
     for (const id of ["onboarding.host", "vaulttasks.quickAdd"]) expect(statusIds).not.toContain(id);
     // Real status items stay.

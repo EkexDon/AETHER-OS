@@ -23,6 +23,7 @@ import { OllamaStatusItem } from "../../components/onboarding/OllamaStatusItem";
 // @anchor:status-import:templates
 import { StudyStatusItem } from "../../components/study/StudyStatusItem";
 // @anchor:status-import:study
+import { PlayerChip } from "../../components/finder/Player";
 // @anchor:status-import:planner
 
 /**
@@ -112,4 +113,5 @@ registerStatusItem({ id: "onboarding.ollama", label: "Local AI", order: 210, com
 // @anchor:status:templates
 registerStatusItem({ id: "study", label: "Flashcards", order: 345, component: StudyStatusItem });
 // @anchor:status:study
+registerStatusItem({ id: "media.player", order: 200, component: PlayerChip, placement: "toolbar" });
 // @anchor:status:planner

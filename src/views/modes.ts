@@ -39,6 +39,8 @@ export type ViewMode =
   | "study"
   // @anchor:mode:study
   | "planner"
+  | "files"
+  | "media"
   // @anchor:mode:planner
   ;
 

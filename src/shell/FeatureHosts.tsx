@@ -7,6 +7,8 @@ import { StudyDialogs } from "../components/study/StudyDialogs";
 import { QuitConfirmHost } from "./QuitConfirmHost";
 import { FilesHost } from "../components/files/FilesHost";
 import { ProjectDialogs } from "../components/projects/NewProjectDialogs";
+import { PlayerHost } from "../components/finder/Player";
+import { QuickLook } from "../components/finder/QuickLook";
 import { CreateHost } from "./CreateHost";
 import { ConfirmHost } from "../ui";
 import { ShellErrorBoundary } from "./ErrorBoundary";
@@ -31,6 +33,8 @@ export const FEATURE_HOSTS: FeatureHost[] = [
   { id: "templates.dialogs", component: TemplatesDialogs },
   { id: "study.dialogs", component: StudyDialogs },
   { id: "projects.dialogs", component: ProjectDialogs },
+  { id: "files.quickLook", component: QuickLook },
+  { id: "files.player", component: PlayerHost },
   { id: "shell.create", component: CreateHost },
   { id: "shell.confirm", component: ConfirmHost },
   { id: "shell.quitConfirm", component: QuitConfirmHost },

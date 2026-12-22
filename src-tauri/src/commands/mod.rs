@@ -3,6 +3,7 @@ pub mod agent_action_commands;
 pub mod ai_commands;
 pub mod browser_commands;
 pub mod calendar_commands;
+pub mod file_manager_commands;
 pub mod git_commands;
 pub mod ide_commands;
 pub mod lsp_commands;

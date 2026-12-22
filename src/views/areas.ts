@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarDays, CodeXml, Gauge, Globe, NotebookPen, Sun } from "lucide-react";
+import { CalendarDays, CodeXml, Folder, Gauge, Globe, NotebookPen, Sun } from "lucide-react";
 import { create } from "zustand";
 import type { ViewMode } from "./modes";
 
-export type AreaId = "today" | "notes" | "plan" | "code" | "web" | "system";
+export type AreaId = "today" | "notes" | "plan" | "code" | "files" | "web" | "system";
 
 /** One entry of the dock: a place to work, made of a few views shown as tabs. */
 export interface Area {
@@ -56,11 +56,19 @@ export const AREAS: Area[] = [
     tabs: ["projects", "ide", "terminal"],
   },
   {
+    id: "files",
+    label: "Files",
+    icon: Folder,
+    description: "Your folders, photos, films and music",
+    shortcut: "mod+5",
+    tabs: ["files", "media"],
+  },
+  {
     id: "web",
     label: "Web",
     icon: Globe,
     description: "Browse and clip pages",
-    shortcut: "mod+5",
+    shortcut: "mod+6",
     tabs: ["browser"],
   },
   {
@@ -68,7 +76,7 @@ export const AREAS: Area[] = [
     label: "System",
     icon: Gauge,
     description: "This computer, clipboard, sync and plugins",
-    shortcut: "mod+6",
+    shortcut: "mod+7",
     tabs: ["monitor", "clipboard", "sync", "plugins"],
   },
 ];
