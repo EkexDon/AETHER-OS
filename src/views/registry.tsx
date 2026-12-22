@@ -53,6 +53,8 @@ const SyncView = lazy(() => import("../components/sync/SyncView").then((m) => ({
 import { GraduationCap as StudyViewIcon } from "lucide-react";
 const StudyView = lazy(() => import("../components/study/StudyView").then((m) => ({ default: m.StudyView })));
 // @anchor:view-import:study
+import { CalendarClock as PlannerViewIcon } from "lucide-react";
+const PlannerView = lazy(() => import("../components/planner/PlannerView").then((m) => ({ default: m.PlannerView })));
 // @anchor:view-import:planner
 
 /** A workspace the shell can navigate to. */
@@ -166,6 +168,7 @@ export const VIEWS: ViewDefinition[] = [
     description: "Multi-tab shell",
   },
   // ── Life ──
+  { mode: "planner", label: "Planner", icon: PlannerViewIcon, group: "life", component: PlannerView, description: "Tasks and calendar of the day side by side" },
   {
     mode: "calendar",
     label: "Calendar",

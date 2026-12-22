@@ -18,6 +18,7 @@ import type {
 } from "../types";
 
 import type { ViewMode } from "../views/modes";
+import { todayIso } from "./vaulttasks/dates";
 
 /** Re-exported for existing imports; the source of truth is `src/views/modes.ts`. */
 export type { ViewMode };
@@ -218,7 +219,7 @@ export const useAetherStore = create<AetherState>((set) => ({
   // Calendar
   calendarEvents: [],
   calendarView: "month",
-  calendarDate: new Date().toISOString().slice(0, 10),
+  calendarDate: todayIso(),
   calendarImportExportOpen: false,
   calendarRemindersOpen: false,
   reminderSettings: loadReminderSettings(),

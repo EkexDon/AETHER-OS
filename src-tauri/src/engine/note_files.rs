@@ -388,6 +388,37 @@ pub fn move_to(
     relocate(reader, &vault, item, to)
 }
 
+/// Move and/or rename a note to the absolute path `target` inside the vault
+/// (missing folders are created); links across the vault follow.
+pub fn move_note(
+    reader: &VaultReader,
+    source: &Path,
+    target: &Path,
+) -> Result<FileChange, AetherError> {
+    let _guard = lock();
+    let vault = Vault::open(reader)?;
+    let item = vault.existing(&source.to_string_lossy())?;
+    let outside = || invalid("The target must be inside the vault.");
+    let to = rel_of(&vault.root, target)
+        .or_else(|| rel_of(&vault.shown, target))
+        .ok_or_else(outside)?;
+    if item.is_dir || !links::is_note(&to) {
+        return Err(invalid("Only notes can be moved to a note path."));
+    }
+    let hidden = |part: &str| part.is_empty() || part.starts_with('.');
+    if to.split('/').any(hidden) {
+        return Err(outside());
+    }
+    if links::strip_md(name_of(&to)) != links::strip_md(name_of(&item.rel)) {
+        validate_note_name(links::strip_md(name_of(&to)))?;
+    }
+    std::fs::create_dir_all(vault.abs(parent_of(&to)))?;
+    if !std::fs::canonicalize(vault.abs(parent_of(&to)))?.starts_with(&vault.root) {
+        return Err(outside());
+    }
+    relocate(reader, &vault, item, to)
+}
+
 fn relocate(
     reader: &VaultReader,
     vault: &Vault,

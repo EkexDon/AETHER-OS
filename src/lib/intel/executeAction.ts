@@ -13,6 +13,7 @@ import type {
   CalendarEvent,
   CalendarEventPatch,
   CommandOutput,
+  Recurrence,
   TaskItemPatch,
   TaskPriority,
   TaskStatus,
@@ -27,7 +28,9 @@ import {
   deleteCalendarEvent,
   executeAgentAction,
   getAetherNotes,
+  getCalendarEvent,
   getVaultNotes,
+  getVaultPrefs,
   importCalendarIcs,
   intelCreateTask,
   intelDeleteNote,
@@ -44,8 +47,15 @@ import {
 import { useAetherStore } from "../store";
 import { buildClipNote, clipNoteName } from "../clipper";
 import { DEFAULT_CALENDAR_COLOR } from "../calendarColors";
+import { applyRemap } from "../files/actions";
 import { reloadOpenNote, waitForCleanNote } from "./noteEdits";
-import { changedEventTimes, eventTimes, formatEventTimes } from "./eventTimes";
+import { applySeriesPlan, deleteOccurrence } from "../calendar/applySeries";
+import { describeRecurrence, draftFromRule, expandEvents, ruleFromDraft } from "../calendar/recurrence";
+import { planEdit, startDay } from "../calendar/series";
+import { eventsBetween } from "../home/agenda";
+import { isDailyNote } from "../home/daily";
+import { todayIso } from "../vaulttasks/dates";
+import { changedEventTimes, dayOf, eventTimes, formatEventTimes, shiftDay } from "./eventTimes";
 import { describeEvents, listOpenTasks, readNote, searchNotes } from "./lookups";
 
 /** What an executed action reports back to the chat. */
@@ -85,12 +95,27 @@ function openNoteMatching(target: string): string | null {
   return s === t || s.endsWith(`/${t}`) ? selected : null;
 }
 
-function withinRange(event: CalendarEvent, from: string | null, to: string | null): boolean {
-  const start = event.start.slice(0, 10);
-  const end = (event.end || event.start).slice(0, 10);
-  if (from && end < from.slice(0, 10)) return false;
-  if (to && start > to.slice(0, 10)) return false;
-  return true;
+const REPEATS = ["daily", "weekdays", "weekly", "biweekly", "monthly", "yearly"] as const;
+
+/** The recurrence rule of a `create_calendar_event` action. */
+function repeatRule(action: Extract<AgentAction, { action: "create_calendar_event" }>, start: string): Recurrence | null {
+  if (!action.repeat || /^(none|never|no)$/i.test(action.repeat.trim())) return null;
+  const draft = { ...draftFromRule(null, start), preset: oneOf(action.repeat, REPEATS, "repeat") };
+  const { rule, error } = ruleFromDraft(
+    action.repeat_until ? { ...draft, end: "on", until: action.repeat_until.trim().slice(0, 10) } : draft,
+    start
+  );
+  if (error) throw new Error(`repeat: ${error}`);
+  return rule;
+}
+
+/** The event an id from `list_calendar_events` stands for: `<id>`, or `<id>@<date>` for one repetition. */
+async function findEvent(id: string): Promise<CalendarEvent> {
+  const events = await listCalendarEvents();
+  const day = /@(\d{4}-\d{2}-\d{2})$/.exec(id)?.[1];
+  const found = (day ? expandEvents(events, day, day) : events).find((e) => e.id === id);
+  if (!found) throw new Error(`There is no event with the id ${id}. Look it up with list_calendar_events.`);
+  return found;
 }
 
 const MAX_COMMAND_CHARS = 6_000;
@@ -113,14 +138,19 @@ function clipMiddle(text: string, max: number): string {
 async function route(action: AgentAction): Promise<ActionOutcome> {
   const store = useAetherStore.getState();
   switch (action.action) {
-    case "create_note":
-    case "append_daily": {
+    case "create_note": {
       const message = await executeAgentAction(action);
       await refreshVaultNotes();
-      if (action.action === "append_daily") {
-        const selected = store.selectedNotePath;
-        if (selected && /[\\/]daily[\\/]\d{4}-\d{2}-\d{2}\.md$/.test(selected)) await reloadOpenNote(selected);
-      }
+      return { message };
+    }
+    case "append_daily": {
+      const selected = store.selectedNotePath;
+      const prefs = await getVaultPrefs().catch(() => null);
+      const open = selected && isDailyNote(selected, new Date(), prefs) ? selected : null;
+      if (open) await waitForCleanNote(open);
+      const message = await executeAgentAction(action);
+      await refreshVaultNotes();
+      if (open) await reloadOpenNote(open);
       return { message };
     }
     case "append_note": {
@@ -155,6 +185,7 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
     }
     case "create_calendar_event": {
       const times = eventTimes(action);
+      const recurrence = repeatRule(action, times.all_day ? times.start : dayOf(new Date(times.start)));
       const event = await createCalendarEvent({
         title: action.title,
         description: action.description ?? "",
@@ -165,20 +196,22 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
         attendees: action.attendees ?? [],
         location: action.location ?? null,
         source_note_path: null,
+        recurrence,
       });
       store.upsertCalendarEvent(event);
+      const rule = recurrence && describeRecurrence(recurrence, startDay(event));
+      const repeats = rule ? `, ${rule[0].toLowerCase()}${rule.slice(1)}` : "";
       return {
-        message: `Created event "${event.title}" on ${formatEventTimes(event)}`,
-        data: `Created event id=${event.id} "${event.title}" on ${formatEventTimes(event)}`,
+        message: `Created event "${event.title}" on ${formatEventTimes(event)}${repeats}`,
+        data: `Created event id=${event.id} "${event.title}" on ${formatEventTimes(event)}${repeats}`,
       };
     }
     case "update_calendar_event": {
+      const current = await findEvent(action.id);
       const patch: CalendarEventPatch = {};
       if (action.title != null) patch.title = action.title;
       if (action.description != null) patch.description = action.description;
       if (action.start != null || action.end != null || action.all_day != null) {
-        const current = (await listCalendarEvents()).find((e) => e.id === action.id);
-        if (!current) throw new Error(`There is no event with the id ${action.id}. Look it up with list_calendar_events.`);
         Object.assign(patch, changedEventTimes(current, action));
       }
       if (action.due != null) patch.due = action.due || null;
@@ -186,18 +219,34 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
       if (action.tags != null) patch.tags = action.tags;
       if (action.attendees != null) patch.attendees = action.attendees;
       if (action.location != null) patch.location = action.location || null;
+      if (current.series_id && current.occurrence_date) {
+        const changed = { ...current, ...patch };
+        const series = await getCalendarEvent(current.series_id);
+        await applySeriesPlan(planEdit(series, current.occurrence_date, "this", changed));
+        return { message: `Updated event "${changed.title}" (${formatEventTimes(changed)}), only on that day` };
+      }
       const event = await updateCalendarEvent(action.id, patch);
       store.upsertCalendarEvent(event);
       return { message: `Updated event "${event.title}" (${formatEventTimes(event)})` };
     }
     case "delete_calendar_event": {
-      await deleteCalendarEvent(action.id);
-      store.removeCalendarEvent(action.id);
-      return { message: `Deleted event ${action.id}` };
+      const event = await findEvent(action.id);
+      if (event.series_id) {
+        await deleteOccurrence(event, "this");
+        return { message: `Deleted event "${event.title}" (${formatEventTimes(event)}), only on that day` };
+      }
+      if (event.recurrence) await deleteOccurrence(event, "all");
+      else {
+        await deleteCalendarEvent(action.id);
+        store.removeCalendarEvent(action.id);
+      }
+      return { message: `Deleted event "${event.title}"` };
     }
     case "list_calendar_events": {
-      const events = (await listCalendarEvents()).filter((e) => withinRange(e, action.from ?? null, action.to ?? null));
-      return describeEvents(events);
+      const events = await listCalendarEvents();
+      const from = action.from?.trim().slice(0, 10) || (action.to ? shiftDay(action.to.trim().slice(0, 10), -30) : todayIso());
+      const to = action.to?.trim().slice(0, 10) || shiftDay(from, 30);
+      return describeEvents(eventsBetween(events, from, to));
     }
     case "search_notes":
       return searchNotes(action, store.vaultPath);
@@ -236,15 +285,15 @@ async function route(action: AgentAction): Promise<ActionOutcome> {
     }
     case "move_note": {
       const open = openNoteMatching(action.from);
-      if (open) await waitForCleanNote(open);
+      // Links are rewritten on disk, also in the note that is open right now.
+      const selected = store.selectedNotePath;
+      if (selected) await waitForCleanNote(selected);
       const moved = await intelMoveNote(action.from, action.to);
-      const s = useAetherStore.getState();
-      const wasSelected = s.selectedNotePath === moved.from || (open !== null && s.selectedNotePath === open);
-      if (s.openNoteTabs.includes(moved.from)) s.closeNoteTab(moved.from);
-      if (open && s.openNoteTabs.includes(open)) s.closeNoteTab(open);
+      applyRemap((path) => (path === moved.from || path === open ? moved.to : path));
       await refreshVaultNotes();
-      if (wasSelected) useAetherStore.getState().selectNote(moved.to);
-      return { message: `Moved to ${moved.to}` };
+      if (selected && useAetherStore.getState().selectedNotePath === selected) await reloadOpenNote(selected);
+      const links = moved.updated_links;
+      return { message: `Moved to ${moved.to}${links > 0 ? ` (${links} link${links === 1 ? "" : "s"} updated)` : ""}` };
     }
     case "git_commit": {
       const commit = await intelGitCommit(action.project_path, action.message);

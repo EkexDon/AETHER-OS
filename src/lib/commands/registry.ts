@@ -46,6 +46,7 @@ import { writingCommands } from "../writing/commands";
 // @anchor:command-import:templates
 import { studyCommands } from "../study/commands";
 // @anchor:command-import:study
+import { plannerCommands } from "../planner/commands";
 // @anchor:command-import:planner
 
 export type { CommandContext } from "./context";
@@ -337,6 +338,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:templates
   ...studyCommands,
   // @anchor:command:study
+  ...plannerCommands,
   // @anchor:command:planner
 ];
 

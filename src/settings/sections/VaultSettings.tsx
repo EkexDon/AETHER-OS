@@ -14,21 +14,13 @@ import {
 } from "../../lib/ipc";
 import { canPickFolder, connectVault, folderName, pickFolder } from "../../lib/onboarding/vaultActions";
 import { Badge, Button, EmptyState, Input, Spinner, useToast } from "../../ui";
+import { previewDailyName } from "../../lib/home/daily";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
 const KIND_LABEL: Record<VaultInfo["kind"], string> = { nopes: "NoPes", obsidian: "Obsidian", plain: "Markdown" };
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** Preview of a daily-note file name for today (`YYYY-MM-DD` → `2026-09-23.md`). */
-export function previewDailyName(pattern: string, date: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pattern
-    .replace(/YYYY/g, String(date.getFullYear()))
-    .replace(/MM/g, pad(date.getMonth() + 1))
-    .replace(/DD/g, pad(date.getDate()))}.md`;
 }
 
 /** Vault location, stats, starter vault creation and daily-note preferences. */

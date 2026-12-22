@@ -50,6 +50,7 @@ import "./writing";
 // @anchor:mock-import:templates
 import { studyHandlers } from "./study";
 // @anchor:mock-import:study
+import "./planner";
 // @anchor:mock-import:planner
 
 export { mockEvents, resetMockState };

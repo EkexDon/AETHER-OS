@@ -26,6 +26,8 @@ export interface HomeNoteTask {
   /** 0-based line in the note. */
   line: number;
   text: string;
+  /** The line as it stands in the note; null when the source left it out. */
+  raw: string | null;
   /** `YYYY-MM-DD` or `null`. */
   due: string | null;
   checked: boolean;
@@ -86,6 +88,7 @@ export function parseNoteTasks(raw: unknown): HomeNoteTask[] {
       noteName: typeof r.note_name === "string" && r.note_name ? r.note_name : basename(notePath),
       line,
       text: text.trim(),
+      raw: typeof r.text_raw === "string" ? r.text_raw : null,
       due: dueKey(r.due),
       checked: r.checked === true,
       priority,

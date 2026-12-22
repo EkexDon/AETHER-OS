@@ -8,6 +8,56 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-22
+
+The "Daily Driver" release: the everyday gaps are closed, and notes, tasks,
+calendar and the agent work together.
+
+### New
+
+- **Planner** (⌥⌘J): every open task from boards and notes next to your
+  day. Drag a task onto a time to block it, type "Call Anna friday !high",
+  move everything overdue to today, and let the AI write a daily briefing
+  or a weekly review.
+- **Files and folders**: rename, move, duplicate and delete notes and
+  folders in the sidebar (right-click, F2, Delete, drag and drop). Links
+  in other notes are updated; the Trash restores to the original folder.
+- **Repeating events**: daily, weekdays, weekly, every two weeks, monthly,
+  yearly or custom, with an end date or count. Change one event, this and
+  the following, or all. ICS import and export keep the rules.
+- **Study** (⌥⌘G): flashcards written in your notes (`Question :: Answer`,
+  cloze and more), scheduled with FSRS-5 spaced repetition; the AI can
+  suggest cards from a note.
+- **Templates**: a folder of note templates with title, dates and cursor
+  position, and a template for new daily notes.
+- **AI in the editor** (⌥⌘A): improve, shorten, translate, continue or turn
+  a selection into tasks, with a preview before anything changes.
+
+### Agent
+
+- The agent now looks things up before it answers: it searches and reads
+  notes, tasks and calendar in several steps, and shows its sources.
+- It knows today's date, can change tasks and create repeating events. Moving a
+  note updates its links; deleted notes can be restored from the Trash.
+- Stop an answer with the Stop button or Esc.
+- Links the agent wants to open that you did not write yourself need your
+  approval.
+
+### Fixed
+
+- Calendar reminders were never shown.
+- Repeating events, custom daily-note folders and note tasks now work on
+  Home; note tasks can be ticked there.
+- ICS import garbled umlauts and duplicated events on a second import; the
+  event editor showed times in UTC; double-clicking an hour ignored the time.
+- Due dates and locations could not be cleared again.
+- Umlauts and emoji broke up in streamed answers, and could crash the
+  assistant when a long note was cut.
+- "All notes" only gave the assistant the first few notes of the alphabet.
+- The graph and vault statistics stayed empty without a NoPes index;
+  backlinks missed links to a heading (`[[Note#Heading]]`).
+- Note history counted files that were only read as changed.
+
 ## 0.2.0 — 2026-09-23
 
 ### Design

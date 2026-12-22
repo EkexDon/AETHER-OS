@@ -37,6 +37,7 @@ export type ViewMode =
   // @anchor:mode:templates
   | "study"
   // @anchor:mode:study
+  | "planner"
   // @anchor:mode:planner
   ;
 

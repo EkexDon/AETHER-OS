@@ -102,7 +102,8 @@ pub fn next(memory: Memory, rating: Rating, elapsed_days: u32) -> Memory {
                 * d.powf(-WEIGHTS[12])
                 * ((s + 1.0).powf(WEIGHTS[13]) - 1.0)
                 * (WEIGHTS[14] * (1.0 - r)).exp();
-            forgot.min(s)
+            // The cap of the reference implementation (py-fsrs 5.0).
+            forgot.min(s / (WEIGHTS[17] * WEIGHTS[18]).exp())
         } else {
             let hard_penalty = if rating == Rating::Hard {
                 WEIGHTS[15]

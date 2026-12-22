@@ -3,6 +3,10 @@
  * "16:30", no end at all) into the calendar's format: local dates for all-day
  * events (the stored end day is exclusive), RFC 3339 instants otherwise.
  */
+import { addDaysIso as shiftDay, toIsoDate as dayOf } from "../vaulttasks/dates";
+
+export { dayOf, shiftDay };
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK = /^\d{1,2}:\d{2}$/;
 const DEFAULT_MINUTES = 60;
@@ -12,19 +16,6 @@ export interface EventTimes {
   all_day: boolean;
   start: string;
   end: string;
-}
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Local `YYYY-MM-DD` of an instant. */
-export function dayOf(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** `day` moved by `days` calendar days. */
-export function shiftDay(day: string, days: number): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return dayOf(new Date(y, m - 1, d + days));
 }
 
 function parseDay(value: string, field: string): string {

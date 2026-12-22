@@ -119,7 +119,7 @@ Downloads keep running in the background if you close the wizard; progress shows
 | Block | What it shows |
 | --- | --- |
 | Header | Greeting, date, vault name and quick actions: **New note** (⌘N), **Capture** (⇧⌘N), **Task**, **Event**, **Launcher** (⌘K) |
-| Today | Today's daily note (*Open* / *Create*) with a one-line capture field; **Schedule** — today's and tomorrow's events; **Due** — board tasks due today or earlier (tick to complete) and open checkbox tasks from notes |
+| Today | Today's daily note (*Open* / *Create*) with a one-line capture field; **Schedule** — today's and tomorrow's events; **Due** — board tasks due today or earlier (tick to complete) and open checkbox tasks from notes, both can be ticked; *Plan* opens the [Planner](#planner--tasks-and-calendar-side-by-side) |
 | Continue | Recent **Notes**, **Projects** (branch + git status) and **Chats**; every row has a pin button |
 | Focus | Pomodoro timer, today's minutes, sessions, streak and a 7-day chart ([§24](#24-focus-mode--pomodoro)) |
 | Pinned | Your pin groups ([§25](#25-pins)) |
@@ -151,6 +151,15 @@ Every block loads on its own: if one source fails, only that block shows an erro
 - **Every save is a version** (if History is on): ⇧⌘H opens the note's history in a drawer ([§10](#10-history--every-version-of-every-note)).
 - **Related notes** (⇧⌘R, or "N related" in the status bar): suggestions to link and tags to add ([§23](#23-the-ai-agent--context-actions-approvals-compaction)).
 - **Raw Markdown**: ⌘K, find the note, **⌘↵** opens it as source in the IDE. Saving from the editor rewrites only the lines you edited; everything else keeps its exact bytes, and Obsidian syntax — `[[links]]`, `![[embeds]]`, `#tags`, `==highlights==`, `%%comments%%`, `$math$`, footnotes, callouts, HTML comments — is saved exactly as written. Math and comments show as their source; double-click one to edit it.
+
+### Files, templates, AI writing and flashcards
+
+- **Files and folders**: right-click a note or folder in the sidebar to rename (F2), move, duplicate or delete it (⌫), or drag it onto a folder. Links in other notes are updated. *Trash* at the bottom of the sidebar restores to the original folder.
+- **Templates**: ⌘K → *New note from template*. Templates are notes in a folder of your vault with `{{title}}`, `{{date}}` and `{{cursor}}`; one of them can be the template for new daily notes. Starters are included.
+- **AI writing**: select text and press ⌥⌘A (or *AI* in the toolbar) to improve, shorten, extend, summarise, translate or continue it, or to turn it into tasks. You see the result first: *Replace*, *Insert below* or *Copy*.
+- **Study** (⌥⌘G): write `Question :: Answer` in any note and it becomes a flashcard. The Study view asks each card just before you would forget it. ⌥⇧⌘G suggests cards for the open note.
+
+![A study session](tutorial/images/33-study.png)
 
 **Tips.** Link the first mention of every concept to its own note; after a few weeks the graph and the related-notes drawer start doing the linking for you.
 
@@ -308,7 +317,15 @@ Raw HTML in notes is sanitised (no scripts, iframes or event handlers; app links
 
 **Why.** Notes are spatial, work is temporal. The calendar puts deadlines next to the knowledge they belong to — and Home and the agent can read it.
 
-**How.** **New event** (or Home → *Event*): title, all-day, start/end with live duration, due date, tags, attendees, location, Markdown description, one of eight colours. Click an event to edit or delete it. The bell sets reminder lead times (desktop notifications); the download icon imports and exports **ICS** (duplicates are recognised by UID). The agent can create and list events on its own and asks before changing or deleting them.
+**How.** **New event** (or Home → *Event*): title, all-day, start/end with live duration, due date, tags, attendees, location, Markdown description, one of eight colours. **Repeats** makes it daily, on weekdays, weekly, every two weeks, monthly, yearly or custom, forever, until a date or a number of times; changing or deleting a repetition asks whether you mean this one, this and the following, or all. Double-click an hour in the week or day view to start there. Click an event to edit or delete it. The bell sets reminder lead times (desktop notifications); the download icon imports and exports **ICS** (duplicates are recognised by UID). The agent can create (also repeating) and list events on its own and asks before changing or deleting them.
+
+### Planner — tasks and calendar side by side
+
+![The planner with open tasks and the day](tutorial/images/32-planner.png)
+
+**What.** ⌥⌘J: every open task from your boards and notes on the left, your day on the right.
+
+**How.** Type a task with its date (`Call Anna friday !high`, `Geschenke 24.12.`), tick it off, or move it with the calendar icon. **Move all to today** clears the overdue list. Drag a task onto a time to block an hour for it, or onto a day to move it; the clock icon takes the next free hour. Every change has *Undo*. **Briefing** lets the AI suggest what to do first; **Weekly review** sums up the last seven days. Details: [`features/planner.md`](features/planner.md).
 
 ---
 
@@ -448,6 +465,7 @@ Filters: All · Text · Links · Code · Images · Colors, plus Pinned. The deta
 ### Context
 
 - The **context bar** under the engine bar picks what the agent reads: **All notes**, a subset you select, or — with a note open — the **"N related" chip**: the open note plus its related notes. Memory facts are always included.
+- The agent is not limited to that selection: it searches and reads more notes, your tasks and your calendar when the question needs it. Under the answer you see which notes it used; click one to open it. *Stop* or Esc ends a running answer.
 - Answers stream token by token; the save icon next to the input (**Save as AETHER Note**) keeps the latest answer in [AI Notes](#8-ai-notes). The header has *compact*, *history* (past sessions) and *new chat*.
 
 ### Actions and approvals
@@ -458,13 +476,14 @@ The agent can act, not just chat. Ask in plain words — *"create a note called 
 
 | Risk | Actions | What happens |
 | --- | --- | --- |
-| Safe | create / append note, append to daily note, remember a fact, save an AI note, open or clip a URL, create or list calendar events, create a task | Runs immediately; a result card appears under the answer |
-| Confirm | move a note, commit in a project, toggle a note task, update an event, import ICS | Stops at the **approval dialog** |
+| Look up | search notes, read a note, list tasks, list events | Runs immediately; the agent uses the result and may look up more before it answers |
+| Safe | create / append note, append to daily note, remember a fact, save an AI note, open or clip a URL you wrote, create a calendar event, create a task | Runs immediately; a result card appears under the answer |
+| Confirm | move a note, commit in a project, toggle a note task, change a board task, open a link you did not write, update an event, import ICS | Stops at the **approval dialog** |
 | Dangerous | run a shell command, delete a note, delete an event | Stops at the approval dialog with warnings |
 
 The approval dialog shows exactly what will happen — the command and its resolved working directory, the note path, the files a commit would include, the task line that will flip — plus warnings for destructive commands (`rm -rf`, `sudo`, force pushes, `curl | sh` …). **Approve**, **Deny**, or with several pending **Approve all / Deny all**; Esc denies. *Always allow* creates a rule (commands are scoped to their directory): rules for confirm actions are remembered on this device, rules for dangerous actions last only until the app quits. Revoke rules in Settings → AI Intelligence.
 
-Guard rails: `run_command` runs in a login shell with a minimal environment (`PATH`, `HOME`, `LANG`, `TERM` — no inherited API keys) and a 60 s timeout (configurable), only inside a project folder or the vault, output capped at 64 KB per stream; `delete_note` moves the note to `<vault>/.trash/`; `move_note` never overwrites. Every executed or denied action is recorded in the **agent activity** log (⌘K → *AI: show agent activity*).
+Guard rails: `run_command` runs in a login shell with a minimal environment (`PATH`, `HOME`, `LANG`, `TERM` — no inherited API keys) and a 60 s timeout (configurable), only inside a project folder or the vault, output capped at 64 KB per stream; `delete_note` moves the note to the Trash, from where it can be restored; `move_note` never overwrites and updates links. Every executed or denied action is recorded in the **agent activity** log (⌘K → *AI: show agent activity*).
 
 Models follow the action format with varying reliability; the engine bar shows `tools: unreliable` for model families known to ignore it (`tinyllama`, `qwen:0.5b`, `stablelm`).
 
@@ -596,6 +615,8 @@ Generated from the command registry (`src/lib/commands/registry.ts`, the view re
 | Shortcut | Workspace |
 | --- | --- |
 | ⌘1 … ⌘9 | Home · Notes · Search · Graph · AI Notes · Memory · IDE · Projects · Terminal |
+| ⌥⌘J | Planner |
+| ⌥⌘G | Study |
 | ⌥⌘C | Note Tasks |
 | — | Calendar, Tasks, History, Export, Monitor, Browser, Clipboard (⇧⌘V), Plugins, Sync & Backup: ⌘K → "Go to …" |
 
@@ -604,6 +625,9 @@ Generated from the command registry (`src/lib/commands/registry.ts`, the view re
 | Shortcut | Action |
 | --- | --- |
 | ⌘S / ⌘B / ⌘I / ⌘U | Save / bold / italic / underline (in the editor) |
+| ⌥⌘A | AI writing (in the editor) |
+| F2 · ⌫ | Rename · delete (vault sidebar) |
+| ⌥⌘F · ⌥⇧⌘G | Add a flashcard · suggest cards for the note |
 | ⇧⌘R | Related notes (in the editor) |
 | ⇧⌘H | Note history (drawer in the editor, otherwise the History view) |
 | ⌥⌘S | Snapshot now |

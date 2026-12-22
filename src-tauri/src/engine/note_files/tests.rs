@@ -5,7 +5,6 @@ use chrono::TimeZone;
 use tempfile::TempDir;
 
 use super::*;
-use crate::engine::intel::approvals::trash_note;
 
 struct Fixture {
     _config: TempDir,
@@ -365,15 +364,12 @@ fn trash_and_restore_notes_and_folders() {
 
 #[test]
 fn entries_without_manifest_are_listed_and_restored_to_the_root() {
+    // As earlier versions wrote them.
     let f = Fixture::new(&[
-        ("x/2024-01-01.md", "daily"),
-        ("x/dup.md", "one"),
-        ("y/dup.md", "two"),
+        (".trash/20250102-030405-2024-01-01.md", "daily"),
+        (".trash/20250102-030405-dup.md", "one"),
+        (".trash/20250102-030405-2-dup.md", "two"),
     ]);
-    let now = chrono::Local.with_ymd_and_hms(2025, 1, 2, 3, 4, 5).unwrap();
-    for rel in ["x/2024-01-01.md", "x/dup.md", "y/dup.md"] {
-        trash_note(&f.root, &f.root.join(rel), now).unwrap();
-    }
     let mut names: Vec<String> = list_trash(&f.vault)
         .unwrap()
         .into_iter()
@@ -399,4 +395,38 @@ fn empty_trash_deletes_only_inside_the_trash() {
     assert!(list_trash(&f.vault).unwrap().is_empty());
     assert_eq!(fs::read_dir(f.root.join(".trash")).unwrap().count(), 0);
     assert_eq!(f.read("keep.md"), "k");
+}
+
+#[test]
+fn a_note_moves_to_a_new_folder_and_name_with_its_links() {
+    let f = Fixture::new(&[
+        ("Idea.md", "content"),
+        ("Hub.md", "See [[Idea]] and [[Idea#Part|this]]."),
+    ]);
+    let change = move_note(
+        &f.vault,
+        &f.root.join("Idea.md"),
+        &f.root.join("deep/nested/Idea v2.md"),
+    )
+    .unwrap();
+    assert_eq!(change.to, f.abs("deep/nested/Idea v2.md"));
+    assert_eq!(change.updated_links, 2);
+    assert_eq!(f.read("deep/nested/Idea v2.md"), "content");
+    assert_eq!(
+        f.read("Hub.md"),
+        "See [[Idea v2]] and [[Idea v2#Part|this]]."
+    );
+
+    for bad in ["../out.md", ".hidden/x.md", "x.txt", "Hub.md"] {
+        assert!(
+            move_note(
+                &f.vault,
+                &f.root.join("deep/nested/Idea v2.md"),
+                &f.root.join(bad)
+            )
+            .is_err(),
+            "{bad}"
+        );
+    }
+    assert!(f.has("deep/nested/Idea v2.md"));
 }

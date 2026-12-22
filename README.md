@@ -4,7 +4,7 @@
 
 ![AETHER-OS — knowledge graph, grouped navigation and the AI agent answering from the vault](docs/tutorial/images/00-hero.png)
 
-`v0.2.0` · Tauri 2 + React 18 + Rust · 19 workspaces in 4 groups · 237 IPC commands · 693 Rust tests · 1,435 Vitest tests
+`v0.3.0` · Tauri 2 + React 18 + Rust · 21 workspaces in 4 groups · 264 IPC commands · @RUST@ Rust tests · @VT@ Vitest tests
 
 ---
 
@@ -14,7 +14,7 @@ AETHER-OS is what you would get if **Obsidian**, **Raycast**, **VS Code**, **War
 
 ### Workspaces
 
-Nineteen views, grouped in the navigation rail. ⌘1–⌘9 jump to the first nine; every view is also reachable from the launcher (⌘K → "Go to …").
+Twenty-one views, grouped in the navigation rail. ⌘1–⌘9 jump to the first nine; every view is also reachable from the launcher (⌘K → "Go to …").
 
 | Group | Workspace | Shortcut | What it does |
 | --- | --- | --- | --- |
@@ -25,11 +25,13 @@ Nineteen views, grouped in the navigation rail. ⌘1–⌘9 jump to the first ni
 | | **AI Notes** | ⌘5 | Library of agent answers you saved |
 | | **Memory** | ⌘6 | Facts the agent always knows about you |
 | | **History** | ⇧⌘H (note) | Every version of every note — automatic Git snapshots, diffs, one-click restore |
+| | **Study** | ⌥⌘G | Flashcards from your notes (`Question :: Answer`, cloze …) with FSRS-5 spaced repetition, decks, streak and AI-suggested cards |
 | | **Export** | ⇧⌘E · ⌥⌘W | Standalone HTML, print to PDF, a static website, a Markdown bundle |
 | Build | **IDE** | ⌘7 | Monaco editor with file tree, Git source control, LSP and an embedded terminal |
 | | **Projects** | ⌘8 | Every Git repository in your project folders with live status |
 | | **Terminal** | ⌘9 | Multi-tab PTY shell (`portable-pty` + xterm.js); quitting asks while sessions are running |
-| Life | **Calendar** | — | Month / week / day, reminders, ICS import and export |
+| Life | **Planner** | ⌥⌘J | Every open task from boards and notes beside the day: drag to block time, quick add with dates, AI briefing and weekly review |
+| | **Calendar** | — | Month / week / day, repeating events, reminders, ICS import and export |
 | | **Tasks** | — | Project boards (Kanban + list) with priorities, labels, checklists |
 | | **Note Tasks** | ⌥⌘C | Every `- [ ]` checkbox from every note as board / list / by-note, written back to the Markdown |
 | System | **Monitor** | — | CPU, memory, disks, network, battery, top processes |
@@ -42,11 +44,13 @@ Nineteen views, grouped in the navigation rail. ⌘1–⌘9 jump to the first ni
 
 - **Launcher** — ⌘K inside the app, **⌥Space system-wide** (configurable). Commands, notes, projects, files, apps, events, tasks, memory, chats, bookmarks and clips in one list. Prefixes: `>` commands, `#` tags, `/` files, `@` people & memory, `?` help. ⌘P = go to file, ⇧⌘P = run a command.
 - **AI agent panel** — ⌘J. Streaming chat grounded in your notes.
+- **Files and folders** — rename, move, duplicate, delete and restore in the vault sidebar (right-click, F2, drag and drop); links in other notes follow.
+- **Templates and AI writing** — new notes and daily notes from your templates; ⌥⌘A improves, shortens, translates or continues the selection with a preview.
 - **Quick Capture** — ⇧⌘N appends a timestamped line to today's daily note (folder and file-name pattern, incl. sub-folders like `YYYY/MM/YYYY-MM-DD`, set in Settings → Vault).
 - **Web Clipper** — ⇧⌘C turns a URL into a clean Markdown note (pages up to 10 MB).
 - **Focus mode & Pomodoro** — ⇧⌘F hides the chrome, ⌥⌘T starts/pauses the timer in the status bar; minutes and streaks are logged locally.
 - **Pins** — ⇧⌘D pins the open note; pins (notes, projects, commands, chats, links in named groups) show at the top of the vault sidebar, on Home and in the pins drawer (⌥⌘B).
-- **Settings** — ⌘, opens a modal with 15 sections; **Shortcuts overlay** — ⌘/.
+- **Settings** — ⌘, opens a modal with 16 sections; **Shortcuts overlay** — ⌘/.
 
 ---
 
@@ -65,7 +69,8 @@ Nineteen views, grouped in the navigation rail. ⌘1–⌘9 jump to the first ni
 
 - **Providers**: **Ollama** on `localhost:11434` (default, fully local) or **OpenRouter** (Claude, GPT, Gemini, Qwen, Llama …). The OpenRouter key is stored in the app data folder, never in the webview or the vault.
 - **Grounded answers**: the agent sees all notes, a picked subset, or the open note plus its related notes; your memory facts are always included. Semantic search uses embeddings from Ollama — `nomic-embed-text` by default, any Ollama model in Settings → AI Providers (switching clears the vector index; re-index afterwards).
-- **Agent actions**: the model can create and append notes, write to the daily note, remember facts, save answers, open and clip URLs, create calendar events and tasks (safe — run automatically), and **move notes, commit in a project, toggle a note task, update events** (confirm) or **run a shell command, delete a note, delete an event** (dangerous). Confirm and dangerous actions stop at an **approval dialog** with a resolved preview and warnings; every executed or denied action goes to a local audit log (Settings → AI Intelligence). Deleted notes go to `<vault>/.trash/`, never away.
+- **Answers in steps**: the agent searches and reads notes, tasks and calendar until it knows enough, then answers with its sources. Stop it any time.
+- **Agent actions**: the model can create and append notes, write to the daily note, remember facts, save answers, open and clip URLs, create (repeating) calendar events and tasks (safe — run automatically), and **move notes, commit in a project, change tasks, update events, open links you did not write** (confirm) or **run a shell command, delete a note, delete an event** (dangerous). Confirm and dangerous actions stop at an **approval dialog** with a resolved preview and warnings; every executed or denied action goes to a local audit log (Settings → AI Intelligence). Deleted notes go to `<vault>/.trash/`, never away.
 - **Conversation compaction**: long chats are summarised (topic, facts, decisions, open questions, preferences) once they pass a token threshold, with a local extractive fallback when the model is offline. The token meter in the engine bar shows the window size.
 - **Related notes and tags**: while you write, the status bar shows "N related"; ⇧⌘R opens a drawer with semantic or keyword matches, one-click `[[links]]` and tag chips.
 - **Guidance**: the first-run wizard recommends a model for your RAM and downloads it with progress; "Ollama offline · fix" in the status bar opens copyable install/start commands.
@@ -146,10 +151,10 @@ CI runs the same gates on every push ([`docs/dev/CI.md`](docs/dev/CI.md)); tagge
 
 ## Tests
 
-| Suite | Command | Count (v0.2.0) |
+| Suite | Command | Count (v0.3.0) |
 | --- | --- | --- |
-| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | 693 passed |
-| Frontend (Vitest + Testing Library, 153 files) | `npx vitest run` | 1,435 passed |
+| Rust (engines + commands, `tempfile` sandboxes, crypto test vectors) | `cd src-tauri && cargo test` | @RUST@ passed |
+| Frontend (Vitest + Testing Library, @FILES@ files) | `npx vitest run` | @VT@ passed |
 
 Parity tests keep the mock backend in sync with `generate_handler!` in `src-tauri/src/lib.rs` (a command without a mock fails the build) and the Rust and TypeScript note-task parsers in sync through a shared golden fixture.
 
@@ -177,7 +182,7 @@ Parity tests keep the mock backend in sync with `generate_handler!` in `src-taur
 | Plugins | Web Workers + typed RPC, manifest validation in Rust | `src/lib/plugins/`, `engine/plugins.rs` |
 | Diagnostics | panic hook, error boundaries, rotating log, GitHub release check | `engine/diagnostics.rs`, `engine/updater.rs` |
 
-The backend registers **237 Tauri commands** in 28 command modules over 34 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The backend registers **264 Tauri commands** in 31 command modules over 42 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
@@ -189,7 +194,8 @@ The backend registers **237 Tauri commands** in 28 command modules over 34 engin
 | --- | --- |
 | **Your notes** (vault) | the folder you choose — plain `.md` files |
 | Note versions | `<vault>/.git` (a normal Git repository; `.gitignore` written for new repos) |
-| Trashed notes (agent deletes, sync deletes) | `<vault>/.trash/` |
+| Trashed notes and folders | `<vault>/.trash/` |
+| Study progress, review log | `<app data>/study/` |
 | Vault connection | `<app data>/config.json` |
 | Project folders | `<app data>/project_dirs.json` |
 | AI provider settings, OpenRouter key | `<app data>/ai/ai_config.json` |

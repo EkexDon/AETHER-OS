@@ -8,8 +8,8 @@ import {
   updateCalendarEvent,
   deleteCalendarEvent,
   getCalendarEvent,
-  listCalendarEvents,
 } from "../lib/ipc";
+import { applySeriesPlan, deleteOccurrence } from "../lib/calendar/applySeries";
 import {
   WEEKDAY_NAMES,
   describeRecurrence,
@@ -24,10 +24,8 @@ import {
 } from "../lib/calendar/recurrence";
 import {
   firstOccurrenceDate,
-  planDelete,
   planEdit,
   startDay,
-  type SeriesPlan,
   type SeriesScope,
 } from "../lib/calendar/series";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
@@ -114,25 +112,6 @@ const REPEAT_OPTIONS: { value: RepeatPreset; label: string }[] = [
   { value: "yearly", label: "Yearly" },
   { value: "custom", label: "Custom…" },
 ];
-
-/** Run a plan (creates first, deletes last) and reload the store. */
-async function applySeriesPlan(plan: SeriesPlan): Promise<void> {
-  try {
-    for (const input of plan.create) await createCalendarEvent(input);
-    for (const { id, patch } of plan.patch) await updateCalendarEvent(id, patch);
-    for (const id of plan.remove) await deleteCalendarEvent(id);
-  } finally {
-    // Also after a partial failure, so the screen matches the disk.
-    useAetherStore.getState().setCalendarEvents(await listCalendarEvents());
-  }
-}
-
-/** Delete the occurrence `occurrence` (from `expandEvents`) with the chosen scope. */
-export async function deleteOccurrence(occurrence: CalendarEvent, scope: SeriesScope): Promise<void> {
-  const series = await getCalendarEvent(occurrence.series_id ?? occurrence.id);
-  const date = occurrence.occurrence_date ?? firstOccurrenceDate(series);
-  await applySeriesPlan(planDelete(series, date, scope, useAetherStore.getState().calendarEvents));
-}
 
 /** Asks which occurrences of a series an edit or deletion applies to. */
 export function SeriesScopeDialog({
@@ -302,10 +281,13 @@ function RepeatFields({
 export function EventEditorModal({
   event,
   prefilledDate,
+  prefilledTime = null,
   onClose,
 }: {
   event: CalendarEvent | null;
   prefilledDate: string | null;
+  /** `HH:MM` a new event starts at; without it, the current hour. */
+  prefilledTime?: string | null;
   onClose: () => void;
 }) {
   const { upsertCalendarEvent, removeCalendarEvent } = useAetherStore();
@@ -360,19 +342,18 @@ export function EventEditorModal({
         occurrence,
       };
     }
-    const fallbackDate = prefilledDate ?? new Date().toISOString().slice(0, 10);
     const now = new Date();
-    const startHour = now.getHours();
-    const endHour = (startHour + 1) % 24;
-    const pad = (n: number) => String(n).padStart(2, "0");
+    const fallbackDate = prefilledDate ?? format(now, "yyyy-MM-dd");
+    const start = new Date(`${fallbackDate}T${prefilledTime ?? format(now, "HH:00")}:00`);
+    const end = new Date(start.getTime() + 60 * 60_000);
     return {
       title: "",
       description: "",
       all_day: false,
       startDate: fallbackDate,
-      startTime: `${pad(startHour)}:00`,
-      endDate: fallbackDate,
-      endTime: `${pad(endHour)}:00`,
+      startTime: format(start, "HH:mm"),
+      endDate: format(end, "yyyy-MM-dd"),
+      endTime: format(end, "HH:mm"),
       dueDate: "",
       dueTime: "00:00",
       dueAllDay: false,
@@ -384,7 +365,7 @@ export function EventEditorModal({
       repeat: draftFromRule(null, fallbackDate),
       occurrence: null as string | null,
     };
-  }, [event, prefilledDate]);
+  }, [event, prefilledDate, prefilledTime]);
   const seriesId = event && initial.occurrence ? (event.series_id ?? event.id) : null;
 
   const [title, setTitle] = useState(initial.title);

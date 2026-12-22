@@ -11,7 +11,8 @@ import { DataPrivacySettings, clearAppStorage, frontendLines, previewReload } fr
 import { UpdatesSettings, formatLastCheck } from "./UpdatesSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { EditorSettings } from "./EditorSettings";
-import { VaultSettings, previewDailyName } from "./VaultSettings";
+import { previewDailyName } from "../../lib/home/daily";
+import { VaultSettings } from "./VaultSettings";
 import { AiProviderSettings } from "./AiProviderSettings";
 import { AboutSettings, CREDITS } from "./AboutSettings";
 

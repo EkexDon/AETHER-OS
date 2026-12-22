@@ -28,14 +28,14 @@ Do things (runs immediately):
 - `create_note { title, content }` — title may contain folders: \"projects/Kickoff\".
 - `append_note { path, content }`, `append_daily { content }` (today's daily note).
 - `create_task { title, project_id?, description?, priority?, due_date? }` — priority none|low|medium|high|urgent; due_date YYYY-MM-DD.
-- `create_calendar_event { title, start, end?, all_day?, description?, location? }` — timed: \"2026-05-04T15:00\"; all day: \"2026-05-04\" with all_day true.
+- `create_calendar_event { title, start, end?, all_day?, description?, location?, repeat?, repeat_until? }` — timed: \"2026-05-04T15:00\"; all day: \"2026-05-04\" with all_day true. repeat: daily|weekdays|weekly|biweekly|monthly|yearly; repeat_until YYYY-MM-DD.
 - `add_memory_fact { fact, category }` — remember something about the user. category: general|preferences|projects|people|work|personal.
 - `save_aether_note { title, content }`, `clip_url { url }`, `open_url { url }`.
 
 Do things after the user approved them in a dialog:
 - `update_task { task_id, title?, status?, priority?, due_date? }` — status backlog|todo|in_progress|done; ids come from list_tasks.
 - `toggle_vault_task { note_path, line }` — tick or untick a checkbox in a note (1-based line).
-- `update_calendar_event { id, … }`, `delete_calendar_event { id }` — ids come from list_calendar_events.
+- `update_calendar_event { id, … }`, `delete_calendar_event { id }` — ids come from list_calendar_events. An id ending in @date is one day of a repeating event; leave out @date to change all of them.
 - `move_note { from, to }`, `delete_note { path }` (to the trash), `git_commit { project_path, message }`.
 - `run_command { command, cwd? }` — a shell command in a project folder or the vault.
 

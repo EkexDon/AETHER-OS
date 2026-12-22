@@ -587,7 +587,7 @@ export const intelHandlers: MockHandlerMap = {
         mockVault.addDir(dirname(target));
         mockVault.write(target, mockVault.read(source));
         mockVault.delete(source);
-        return { from: source, to: target };
+        return { from: source, to: target, updated_links: 0 };
       },
       (m) => ["ok", `${m.from} → ${m.to}`]
     );

@@ -188,6 +188,7 @@ export function Dashboard() {
                 today={today}
                 vaultPath={vaultPath}
                 notes={vaultNotes}
+                vaultPrefs={home.vaultPrefs}
                 events={events}
                 boardTasks={home.boardTasks}
                 taskProjects={home.taskProjects}
@@ -204,8 +205,9 @@ export function Dashboard() {
                 onOpenTask={(task) => setModal({ kind: "task", task })}
                 onCompleteTask={(id) => void home.completeBoardTask(id)}
                 onOpenNoteTask={openNoteTask}
+                onCompleteNoteTask={(task) => void home.completeNoteTask(task)}
                 onNewTask={newTask}
-                onOpenTasks={() => setView("tasks")}
+                onOpenPlanner={() => setView("planner")}
               />
             </div>
             <div className="home-area-continue">

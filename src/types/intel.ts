@@ -112,6 +112,8 @@ export interface TrashedNote {
 export interface MovedNote {
   from: string;
   to: string;
+  /** Links in other notes that were changed to the new place. */
+  updated_links: number;
 }
 
 /** Result of an agent commit. */

@@ -56,7 +56,8 @@ async function refresh(): Promise<void> {
   await useFilesStore.getState().refreshFolders();
 }
 
-function applyRemap(remap: Remap): void {
+/** Let tabs, selection, chat context and pins follow moved notes (`null` = gone). */
+export function applyRemap(remap: Remap): void {
   const { openNoteTabs, contextNotes, selectedNotePath } = useAetherStore.getState();
   const follow = (paths: Iterable<string>) => [...paths].map(remap).filter((p): p is string => p !== null);
   const tabs = follow(openNoteTabs);

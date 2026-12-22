@@ -30,7 +30,6 @@ import {
   Calendar,
   eventsForDay,
   eventsOverlapRange,
-  computeTimedEventLayouts,
 } from "./Calendar";
 import type { CalendarEvent } from "../types";
 
@@ -135,68 +134,5 @@ describe("eventsOverlapRange", () => {
     const start = new Date(2026, 8, 4);
     const end = new Date(2026, 8, 5);
     expect(eventsOverlapRange([timed], start, end)).toEqual([]);
-  });
-});
-
-describe("computeTimedEventLayouts", () => {
-  it("positions non-overlapping events across the full column width", () => {
-    const ev: CalendarEvent = {
-      id: "ev1",
-      uid: "ev1@aether-os.local",
-      title: "Team Standup",
-      description: "",
-      all_day: false,
-      start: "2026-09-03T10:00:00",
-      end: "2026-09-03T11:00:00",
-      due: null,
-      color: "#3b82f6",
-      tags: [],
-      attendees: [],
-      location: null,
-      source_note_path: null,
-      created_at: "2026-09-03T00:00:00Z",
-      updated_at: "2026-09-03T00:00:00Z",
-    };
-    const layouts = computeTimedEventLayouts([ev], 48);
-    expect(layouts).toHaveLength(1);
-    expect(layouts[0].top).toBe(10 * 48); // 480px at 10 AM
-    expect(layouts[0].height).toBe(48); // 1 hour = 48px
-    expect(layouts[0].leftPercent).toBe(0);
-    expect(layouts[0].widthPercent).toBe(100);
-  });
-
-  it("places overlapping events into side-by-side lanes with shared width", () => {
-    const ev1: CalendarEvent = {
-      id: "ev1",
-      uid: "ev1@aether-os.local",
-      title: "Claude reset",
-      description: "",
-      all_day: false,
-      start: "2026-09-03T14:00:00",
-      end: "2026-09-03T15:00:00",
-      due: null,
-      color: "#14b8a6",
-      tags: [],
-      attendees: [],
-      location: null,
-      source_note_path: null,
-      created_at: "2026-09-03T00:00:00Z",
-      updated_at: "2026-09-03T00:00:00Z",
-    };
-    const ev2: CalendarEvent = {
-      ...ev1,
-      id: "ev2",
-      title: "Claude meeting",
-      start: "2026-09-03T14:15:00",
-      end: "2026-09-03T15:00:00",
-    };
-    const layouts = computeTimedEventLayouts([ev1, ev2], 48);
-    expect(layouts).toHaveLength(2);
-    // Both should share 50% width
-    expect(layouts[0].widthPercent).toBe(50);
-    expect(layouts[1].widthPercent).toBe(50);
-    expect(layouts[0].leftPercent).toBe(0);
-    expect(layouts[1].leftPercent).toBe(50);
-    expect(layouts[1].top).toBe((14 * 60 + 15) * (48 / 60)); // 692px
   });
 });

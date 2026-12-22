@@ -54,6 +54,12 @@ pub enum AgentAction {
         attendees: Option<Vec<String>>,
         #[serde(default)]
         location: Option<String>,
+        /// daily | weekdays | weekly | biweekly | monthly | yearly
+        #[serde(default)]
+        repeat: Option<String>,
+        /// Last day of a repeating event (YYYY-MM-DD).
+        #[serde(default)]
+        repeat_until: Option<String>,
     },
     /// Update an existing calendar event by id. Routed through
     /// `cmd_update_calendar_event`. Not "safe" — requires approval.

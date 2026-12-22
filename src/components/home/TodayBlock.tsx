@@ -1,9 +1,10 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { ArrowUpRight, CalendarCheck, CalendarDays, CalendarPlus, FileText, ListTodo, Plus, Sun, Zap } from "lucide-react";
-import type { CalendarEvent, TaskItem, TaskProject, VaultNote } from "../../types";
+import type { CalendarEvent, TaskItem, TaskProject, VaultNote, VaultPrefs } from "../../types";
 import type { HomeNoteTask } from "../../lib/home/dueTasks";
 import { boardTasksDue, dueLabel, noteTasksDue } from "../../lib/home/dueTasks";
 import { agendaFor, eventTimeLabel, isEventNow, isEventPast } from "../../lib/home/agenda";
+import { isDailyNote } from "../../lib/home/daily";
 import { shiftDateKey } from "../../lib/home/focusStats";
 import { relativeTime } from "../../lib/home/format";
 import { Badge, Button, Checkbox, EmptyState, Input, ListRow, Spinner, cx } from "../../ui";
@@ -20,6 +21,8 @@ export interface TodayBlockProps {
   today: string;
   vaultPath: string | null;
   notes: VaultNote[];
+  /** Where daily notes live; the defaults without it. */
+  vaultPrefs?: VaultPrefs | null;
   events: CalendarEvent[];
   boardTasks: TaskItem[];
   taskProjects: TaskProject[];
@@ -36,8 +39,9 @@ export interface TodayBlockProps {
   onOpenTask: (task: TaskItem) => void;
   onCompleteTask: (id: string) => void;
   onOpenNoteTask: (task: HomeNoteTask) => void;
+  onCompleteNoteTask: (task: HomeNoteTask) => void;
+  onOpenPlanner: () => void;
   onNewTask: () => void;
-  onOpenTasks: () => void;
 }
 
 /** Today's daily note, schedule for today/tomorrow and what is due. */
@@ -45,8 +49,8 @@ export function TodayBlock(props: TodayBlockProps) {
   const { now, today, notes, events, vaultPath } = props;
   const tomorrow = shiftDateKey(today, 1);
   const daily = useMemo(
-    () => notes.find((n) => n.path.replace(/\\/g, "/").endsWith(`/daily/${today}.md`)) ?? null,
-    [notes, today]
+    () => notes.find((n) => isDailyNote(n.path, new Date(`${today}T12:00:00`), props.vaultPrefs)) ?? null,
+    [notes, today, props.vaultPrefs]
   );
   const todayEvents = useMemo(() => agendaFor(events, today), [events, today]);
   const tomorrowEvents = useMemo(() => agendaFor(events, tomorrow), [events, tomorrow]);
@@ -117,8 +121,8 @@ export function TodayBlock(props: TodayBlockProps) {
               <ListTodo size={14} aria-hidden="true" /> Due
             </span>
             {props.loadingTasks && <Spinner size={14} label="Loading tasks" />}
-            <Button variant="ghost" size="sm" iconRight={<ArrowUpRight size={14} />} onClick={props.onOpenTasks}>
-              Board
+            <Button variant="ghost" size="sm" iconRight={<ArrowUpRight size={14} />} onClick={props.onOpenPlanner}>
+              Plan
             </Button>
           </header>
           {props.tasksError && <p className="ui-notice ui-notice-danger">{props.tasksError}</p>}
@@ -170,14 +174,24 @@ export function TodayBlock(props: TodayBlockProps) {
                 const badge = dueLabel(t.due ?? today, today);
                 return (
                   <li key={t.id} className="home-due-item">
-                    <span className="home-due-note-icon" aria-hidden="true">
-                      <FileText size={14} />
-                    </span>
+                    <Checkbox
+                      checked={t.checked}
+                      disabled={t.raw === null}
+                      aria-label={`Complete ${plainTaskTitle(t.text) || t.text}`}
+                      onChange={(checked) => {
+                        if (checked) props.onCompleteNoteTask(t);
+                      }}
+                    />
                     <ListRow
                       className="home-due-row"
                       title={plainTaskTitle(t.text) || t.text}
                       aria-label={`${plainTaskTitle(t.text) || t.text} — ${t.noteName}, line ${t.line + 1}`}
-                      description={`${t.noteName} · line ${t.line + 1}`}
+                      description={
+                        <span className="home-due-project">
+                          <FileText size={14} aria-hidden="true" />
+                          {t.noteName}
+                        </span>
+                      }
                       meta={<Badge variant={badge.tone}>{badge.label}</Badge>}
                       onClick={() => props.onOpenNoteTask(t)}
                     />
@@ -186,7 +200,7 @@ export function TodayBlock(props: TodayBlockProps) {
               })}
               {dueCount > MAX_TASKS && (
                 <li>
-                  <button type="button" className="home-more" onClick={props.onOpenTasks}>
+                  <button type="button" className="home-more" onClick={props.onOpenPlanner}>
                     +{dueCount - MAX_TASKS} more due
                   </button>
                 </li>

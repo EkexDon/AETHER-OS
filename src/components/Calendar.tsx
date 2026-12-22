@@ -12,7 +12,9 @@ import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarView as CalendarViewType } from "../types";
 import { Button, IconButton, SegmentedControl, useToast } from "../ui";
 import { expandEvents } from "../lib/calendar/recurrence";
-import { EventEditorModal, SeriesScopeDialog, deleteOccurrence } from "./EventEditorModal";
+import { deleteOccurrence } from "../lib/calendar/applySeries";
+import { layoutDay, type TimedEventLayout } from "../lib/calendar/dayLayout";
+import { EventEditorModal, SeriesScopeDialog } from "./EventEditorModal";
 import { CalendarImportExportDialog } from "./CalendarImportExportDialog";
 import { ReminderSettingsDialog } from "./ReminderSettingsDialog";
 
@@ -20,109 +22,6 @@ const HOUR_HEIGHT_PX = 48;
 const HOURS_IN_DAY = 24;
 const MONTH_CELL_ROWS = 6;
 const MAX_DOTS_PER_CELL = 3;
-
-export interface TimedEventLayout {
-  event: CalendarEvent;
-  top: number;
-  height: number;
-  leftPercent: number;
-  widthPercent: number;
-  isCompact: boolean;
-}
-
-function computeTimedEventLayouts(
-  events: CalendarEvent[],
-  hourHeightPx: number = HOUR_HEIGHT_PX
-): TimedEventLayout[] {
-  if (events.length === 0) return [];
-
-  interface ParsedEvent {
-    event: CalendarEvent;
-    startMin: number;
-    endMin: number;
-  }
-
-  const parsed: ParsedEvent[] = events.map((ev) => {
-    const s = parseEventStart(ev);
-    const e = parseEventEnd(ev);
-    const startMin = s.getHours() * 60 + s.getMinutes();
-    let endMin = e.getHours() * 60 + e.getMinutes();
-    if (endMin <= startMin) {
-      endMin = Math.min(24 * 60, startMin + 30);
-    }
-    return { event: ev, startMin, endMin };
-  });
-
-  parsed.sort((a, b) => {
-    if (a.startMin !== b.startMin) return a.startMin - b.startMin;
-    return (b.endMin - b.startMin) - (a.endMin - a.startMin);
-  });
-
-  const clusters: ParsedEvent[][] = [];
-  let currentCluster: ParsedEvent[] = [];
-  let clusterEnd = -1;
-
-  for (const item of parsed) {
-    if (currentCluster.length === 0) {
-      currentCluster.push(item);
-      clusterEnd = item.endMin;
-    } else if (item.startMin < clusterEnd) {
-      currentCluster.push(item);
-      clusterEnd = Math.max(clusterEnd, item.endMin);
-    } else {
-      clusters.push(currentCluster);
-      currentCluster = [item];
-      clusterEnd = item.endMin;
-    }
-  }
-  if (currentCluster.length > 0) {
-    clusters.push(currentCluster);
-  }
-
-  const layouts: TimedEventLayout[] = [];
-
-  for (const cluster of clusters) {
-    const lanes: number[] = [];
-    const eventLanes: number[] = [];
-
-    for (const item of cluster) {
-      let placed = false;
-      for (let i = 0; i < lanes.length; i++) {
-        if (lanes[i] <= item.startMin) {
-          lanes[i] = item.endMin;
-          eventLanes.push(i);
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) {
-        eventLanes.push(lanes.length);
-        lanes.push(item.endMin);
-      }
-    }
-
-    const numCols = Math.max(lanes.length, 1);
-    for (let i = 0; i < cluster.length; i++) {
-      const item = cluster[i];
-      const lane = eventLanes[i];
-      const top = item.startMin * (hourHeightPx / 60);
-      const rawHeight = (item.endMin - item.startMin) * (hourHeightPx / 60);
-      const height = Math.max(26, rawHeight);
-      const isCompact = height < 42;
-
-      layouts.push({
-        event: item.event,
-        top,
-        height,
-        leftPercent: (lane / numCols) * 100,
-        widthPercent: (1 / numCols) * 100,
-        isCompact,
-      });
-    }
-  }
-
-  return layouts;
-}
 
 /** Small repeat icon in front of the title of a series occurrence. */
 function RepeatMark({ event }: { event: CalendarEvent }) {
@@ -231,6 +130,7 @@ export function Calendar() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [prefilledDate, setPrefilledDate] = useState<string | null>(null);
+  const [prefilledTime, setPrefilledTime] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,9 +159,10 @@ export function Calendar() {
     [calendarEvents, focusedDate]
   );
 
-  const openCreateForDate = (dateStr: string) => {
+  const openCreateForDate = (dateStr: string, time: string | null = null) => {
     setEditingEvent(null);
     setPrefilledDate(dateStr);
+    setPrefilledTime(time);
     setEditorOpen(true);
   };
 
@@ -317,7 +218,7 @@ export function Calendar() {
               date={focusedDate}
               events={events}
               onEditEvent={handleEdit}
-              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
+              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d), formatTimeInputValue(d))}
             />
           )}
           {calendarView === "day" && (
@@ -325,7 +226,7 @@ export function Calendar() {
               date={focusedDate}
               events={events}
               onEditEvent={handleEdit}
-              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d))}
+              onCreateAt={(d) => openCreateForDate(formatDateInputValue(d), formatTimeInputValue(d))}
             />
           )}
         </div>
@@ -341,6 +242,7 @@ export function Calendar() {
         <EventEditorModal
           event={editingEvent}
           prefilledDate={prefilledDate}
+          prefilledTime={prefilledTime}
           onClose={() => setEditorOpen(false)}
         />
       )}
@@ -582,7 +484,7 @@ function CalendarWeekGrid({
     const map: Record<string, TimedEventLayout[]> = {};
     for (const day of days) {
       const key = format(day, "yyyy-MM-dd");
-      map[key] = computeTimedEventLayouts(timedByDay[key] ?? [], HOUR_HEIGHT_PX);
+      map[key] = layoutDay(timedByDay[key] ?? [], key, HOUR_HEIGHT_PX);
     }
     return map;
   }, [days, timedByDay]);
@@ -740,8 +642,8 @@ function CalendarDayGrid({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const layouts = useMemo(() => {
-    return computeTimedEventLayouts(timedEvents, HOUR_HEIGHT_PX);
-  }, [timedEvents]);
+    return layoutDay(timedEvents, format(date, "yyyy-MM-dd"), HOUR_HEIGHT_PX);
+  }, [timedEvents, date]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -957,7 +859,6 @@ export {
   formatDateInputValue,
   formatTimeInputValue,
   eventsOverlapRange,
-  computeTimedEventLayouts,
   HOUR_HEIGHT_PX,
   CALENDAR_COLORS,
   DEFAULT_CALENDAR_COLOR,

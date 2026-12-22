@@ -26,6 +26,10 @@ export type AgentAction =
       tags?: string[] | null;
       attendees?: string[] | null;
       location?: string | null;
+      /** daily | weekdays | weekly | biweekly | monthly | yearly */
+      repeat?: string | null;
+      /** Last day of a repeating event (YYYY-MM-DD). */
+      repeat_until?: string | null;
     }
   | {
       action: "update_calendar_event";

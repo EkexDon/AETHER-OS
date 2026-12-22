@@ -66,4 +66,5 @@
 /* @anchor:css:templates */
 @import "./views/study.css";
 /* @anchor:css:study */
+@import "./views/planner.css";
 /* @anchor:css:planner */

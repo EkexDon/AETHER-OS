@@ -27,6 +27,7 @@ use crate::engine::intel::shell_exec::{self, CommandOutput};
 use crate::engine::intel::suggestions::{self, Suggestion, SuggestionKind};
 use crate::engine::intel::IntelSettings;
 use crate::engine::memory_store::{ChatMessageRecord, Conversation};
+use crate::engine::note_files;
 use crate::engine::task_board::{TaskItem, TaskProject};
 use crate::engine::vault_reader::VaultNote;
 use crate::AppState;
@@ -496,7 +497,16 @@ fn delete_note(state: &AppState, path: &str) -> Result<TrashedNote, AetherError>
     let root = vault_root(state)?;
     let notes = vault_notes(state)?;
     let note = approvals::resolve_existing_note(&root, path, &notes)?;
-    approvals::trash_note(&root, &note, chrono::Local::now())
+    // The Trash dialog knows where the note came from and can restore it.
+    let trashed = note_files::trash(&state.vault, &note.to_string_lossy(), chrono::Local::now())?;
+    Ok(TrashedNote {
+        original_path: trashed.from,
+        trash_path: root
+            .join(approvals::TRASH_DIR)
+            .join(trashed.trash_name)
+            .to_string_lossy()
+            .into_owned(),
+    })
 }
 
 /// Move or rename a vault note; never overwrites an existing note.
@@ -523,7 +533,12 @@ fn move_note(state: &AppState, from: &str, to: &str) -> Result<MovedNote, Aether
     let notes = vault_notes(state)?;
     let source = approvals::resolve_existing_note(&root, from, &notes)?;
     let target = approvals::resolve_move_target(&root, &source, to)?;
-    approvals::move_note(&root, &source, &target)
+    let change = note_files::move_note(&state.vault, &source, &target)?;
+    Ok(MovedNote {
+        from: change.from,
+        to: change.to,
+        updated_links: change.updated_links,
+    })
 }
 
 /// Open the repository at `path`, which must live inside the sandbox roots
@@ -761,7 +776,7 @@ fn fill_preview(
                 .push(format!("New location: {}", target.display()));
             preview
                 .details
-                .push("Wikilinks to the old name are not rewritten".to_owned());
+                .push("Links to this note are updated".to_owned());
         }
         AgentAction::GitCommit { project_path, .. } => {
             let repo = open_repo(state, project_path)?;

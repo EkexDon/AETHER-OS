@@ -120,6 +120,12 @@ fn read_settings(config_dir: &Path) -> TemplateSettings {
         .unwrap_or_default()
 }
 
+/// Prefix (`Templates/`) of vault-relative paths that are templates.
+pub fn folder_prefix(config_dir: &Path) -> Option<String> {
+    let folder = clean_rel(&read_settings(config_dir).folder).ok()?;
+    (!folder.is_empty()).then(|| format!("{folder}/"))
+}
+
 /// Read a template file, refusing anything that resolves outside `root`.
 fn read_template(root: &Path, rel: &str) -> Result<String, AetherError> {
     let rel = clean_rel(rel)?;
