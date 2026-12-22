@@ -304,3 +304,14 @@
 .md-render .md-link.is-missing {
   color: var(--color-fg-tertiary);
 }
+
+.md-formula.is-display {
+  margin: 0.8em 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.md-formula.is-wrong {
+  color: var(--color-danger);
+  font-family: var(--font-mono);
+}

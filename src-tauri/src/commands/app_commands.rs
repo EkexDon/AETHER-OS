@@ -18,7 +18,7 @@
 //! quit request within [`REPEAT_QUIT_WINDOW`] of a prompt goes through, so a
 //! webview that cannot show the dialog never traps the user in the app.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -40,6 +40,8 @@ pub const REPEAT_QUIT_WINDOW: Duration = Duration::from_secs(5);
 pub struct QuitRequested {
     /// Terminal sessions that would be ended by quitting.
     pub terminals: usize,
+    /// Open code files with changes that are not saved.
+    pub unsaved: usize,
 }
 
 /// Whether a quit must wait for confirmation: only when terminals are still
@@ -59,6 +61,8 @@ pub fn exit_request_can_prompt(code: Option<i32>) -> bool {
 #[derive(Debug, Default)]
 pub struct QuitGuard {
     confirmed: AtomicBool,
+    /// Open files with unsaved changes, as the webview last reported.
+    unsaved: AtomicUsize,
     last_prompt: Mutex<Option<Instant>>,
 }
 
@@ -93,6 +97,12 @@ impl QuitGuard {
     }
 }
 
+/// How many open files have changes that are not saved.
+#[tauri::command]
+pub fn cmd_set_unsaved_files(guard: State<'_, QuitGuard>, count: usize) {
+    guard.unsaved.store(count, Ordering::SeqCst);
+}
+
 /// Handle a user quit request. Returns `true` when the caller must cancel it:
 /// the main window was brought forward and `quit-requested` was emitted.
 /// Without app state, a main window or a deliverable event the quit passes.
@@ -110,13 +120,15 @@ pub fn intercept_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
         .get_general_prefs()
         .map(|prefs| prefs.confirm_quit_with_terminals)
         .unwrap_or(true);
-    if !guard.should_prompt(terminals, confirm, Instant::now()) {
+    let unsaved = guard.unsaved.load(Ordering::SeqCst);
+    // Unsaved work is always asked about, whatever the setting for terminals.
+    if !guard.should_prompt(terminals + unsaved, confirm || unsaved > 0, Instant::now()) {
         return false;
     }
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
-    app.emit(QUIT_REQUESTED_EVENT, QuitRequested { terminals })
+    app.emit(QUIT_REQUESTED_EVENT, QuitRequested { terminals, unsaved })
         .is_ok()
 }
 
@@ -216,7 +228,11 @@ mod tests {
 
     #[test]
     fn quit_requested_payload_matches_the_ipc_contract() {
-        let json = serde_json::to_value(QuitRequested { terminals: 2 }).expect("serialize");
+        let json = serde_json::to_value(QuitRequested {
+            terminals: 2,
+            unsaved: 1,
+        })
+        .expect("serialize");
         assert_eq!(json, serde_json::json!({ "terminals": 2 }));
     }
 }

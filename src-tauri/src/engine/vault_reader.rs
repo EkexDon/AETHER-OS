@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::engine::error::AetherError;
+use crate::engine::file_manager::{free_name, valid_name};
 use crate::engine::fs_guard;
 use crate::engine::link_index::{self, LinkResolver, NoteFacts};
 use crate::engine::onboarding::{read_vault_prefs, VaultPrefs};
@@ -352,6 +353,53 @@ impl VaultReader {
             byte_len: bytes.len() as u64,
             data_base64: base64::engine::general_purpose::STANDARD.encode(&bytes),
         })
+    }
+
+    /// Put a picture, film, recording or PDF into the `attachments` folder
+    /// and return its file name, which `![[name]]` shows. Nothing there is
+    /// replaced: a taken name gets a number.
+    pub fn save_asset(&self, name: &str, data_base64: &str) -> Result<String, AetherError> {
+        use base64::Engine as _;
+        let say = |text: &str| AetherError::Message(text.to_owned());
+
+        // Signs that mean something inside `![[…]]` cannot be in the name.
+        let name: String = valid_name(name)?
+            .chars()
+            .map(|c| {
+                if matches!(c, '[' | ']' | '|' | '#' | '^') {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let name = name.trim_start_matches('.').trim();
+        if name.is_empty() || asset_mime(Path::new(name)).is_none() {
+            return Err(say(
+                "Only pictures, films, recordings and PDFs can go into a note.",
+            ));
+        }
+        // Base64 needs four characters for three bytes.
+        if data_base64.len() as u64 / 4 * 3 > MAX_ASSET_BYTES + 3 {
+            return Err(say("This file is larger than 25 MB."));
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data_base64)
+            .map_err(|_| say("The file did not arrive in one piece."))?;
+
+        let folder = self.vault_root()?.join("attachments");
+        std::fs::create_dir_all(&folder)?;
+        // A link in the notes folder must not lead the file somewhere else.
+        if !std::fs::canonicalize(&folder)?.starts_with(self.vault_root()?) {
+            return Err(say("The attachments folder leads out of the notes folder."));
+        }
+        let target = free_name(&folder, name);
+        std::fs::write(&target, bytes)?;
+        Ok(target
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string())
     }
 
     /// Create a new note inside the vault. `rel_path` is relative to the
@@ -814,6 +862,33 @@ mod tests {
         assert!(validate_vault_dir("/usr").is_err());
         assert!(validate_vault_dir(file.to_str().unwrap()).is_err());
         assert!(validate_vault_dir("/definitely/not/here/xyz").is_err());
+    }
+
+    #[test]
+    fn saves_an_asset_without_replacing_anything() {
+        use base64::Engine as _;
+        let encode = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let config = tempdir().expect("config");
+        let dir = tempdir().expect("vault");
+        let reader = VaultReader::new(config.path()).expect("reader");
+        reader
+            .set_vault_path(dir.path().to_str().expect("path"))
+            .expect("configure");
+        let first = reader
+            .save_asset("Shot [1].png", &encode(b"one"))
+            .expect("save");
+        assert_eq!(first, "Shot -1-.png");
+        let second = reader
+            .save_asset("Shot [1].png", &encode(b"two"))
+            .expect("save");
+        assert_eq!(second, "Shot -1- 2.png");
+        let folder = dir.path().join("attachments");
+        assert_eq!(std::fs::read(folder.join(&first)).expect("read"), b"one");
+        assert_eq!(std::fs::read(folder.join(&second)).expect("read"), b"two");
+        for bad in ["note.md", "run.sh", ".png", "", "../x.png", "a/b.png"] {
+            assert!(reader.save_asset(bad, &encode(b"x")).is_err(), "{bad}");
+        }
+        assert!(reader.save_asset("x.png", "no base64!").is_err());
     }
 
     #[test]

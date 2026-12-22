@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useMemo, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import mermaid from "mermaid";
 import { ExternalLink, FileWarning, ImageOff } from "lucide-react";
 import { useAetherStore } from "../lib/store";
@@ -16,6 +17,8 @@ import {
   mediaKindOf,
   type MediaKind,
 } from "../lib/markdown/assets";
+import { drawFormula } from "../lib/editor/mathView";
+import { prepareMath } from "../lib/markdown/math";
 import { remarkWikiEmbeds } from "../lib/markdown/remarkEmbeds";
 import { dataUrlBytes, loadVaultAsset, peekVaultAsset, type LoadedAsset } from "../lib/vaultAssets";
 import { Spinner, toast } from "../ui";
@@ -37,6 +40,21 @@ function ensureMermaidTheme(theme: ResolvedTheme) {
 }
 
 ensureMermaidTheme(useThemeStore.getState().resolved);
+
+/** Whether a code element is what `remark-math` makes of a formula. */
+function isMath(node: HastLike | undefined): boolean {
+  const classes = node?.properties?.className;
+  return Array.isArray(classes) && classes.includes("language-math");
+}
+
+/** A formula, drawn by KaTeX. */
+function Formula({ tex, display = false }: { tex: string; display?: boolean }) {
+  const ref = useRef<HTMLDivElement & HTMLSpanElement>(null);
+  useEffect(() => {
+    if (ref.current) drawFormula(ref.current, tex, display);
+  }, [tex, display]);
+  return display ? <div ref={ref} className="md-formula is-display" /> : <span ref={ref} className="md-formula" />;
+}
 
 function MermaidBlock({ code }: { code: string }) {
   const [svg, setSvg] = useState("");
@@ -434,7 +452,7 @@ export function MarkdownRenderer({ content, notePath = null, allowMedia = true, 
   return (
     <div className="md-render">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkWikiEmbeds]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkWikiEmbeds]}
         urlTransform={markdownUrlTransform}
         components={{
           img: ({ src, alt, node }) => {
@@ -457,9 +475,13 @@ export function MarkdownRenderer({ content, notePath = null, allowMedia = true, 
             if (first?.tagName === "code" && fenceLanguage(first) === "mermaid") {
               return <MermaidBlock code={hastText(first)} />;
             }
+            if (first?.tagName === "code" && isMath(first)) {
+              return <Formula tex={hastText(first)} display />;
+            }
             return <pre className="md-code-block">{children}</pre>;
           },
-          code: ({ className, children }) => <code className={className}>{children}</code>,
+          code: ({ className, children, node }) =>
+            isMath(node as HastLike | undefined) ? <Formula tex={hastText(node as HastLike)} /> : <code className={className}>{children}</code>,
           a: ({ href, title, children, node }) => {
             const wikilink = (node as HastLike | undefined)?.properties?.dataWikilink;
             return (
@@ -481,7 +503,7 @@ export function MarkdownRenderer({ content, notePath = null, allowMedia = true, 
           input: ({ checked }) => <input type="checkbox" checked={!!checked} disabled readOnly className="md-checkbox" />,
         }}
       >
-        {content}
+        {prepareMath(content)}
       </ReactMarkdown>
     </div>
   );

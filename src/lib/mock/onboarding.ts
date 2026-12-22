@@ -307,7 +307,7 @@ export const onboardingHandlers: MockHandlerMap = {
       description,
     });
     return [
-      entry("aether", true, 48_200, "Saved AI answers (AI Notes)"),
+      entry("aether", true, 48_200, "Saved agent answers"),
       entry("ai", true, 212, "AI provider settings, including the OpenRouter key"),
       entry("calendar", true, 18_900, "Calendar events and reminder settings"),
       entry("crash-reports", true, 2_140, "Local crash reports"),

@@ -178,20 +178,16 @@
 }
 
 .topbar-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: var(--radius-full);
-  background: var(--color-fill-strong);
-  color: var(--color-fg-primary);
-  font-size: 9px;
-  font-weight: var(--weight-semibold);
-  line-height: 14px;
-  text-align: center;
+  margin-left: 3px;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.icon-btn.sm:has(> .topbar-badge) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  padding: 0 6px;
 }
 
 /* Formatting toolbar */
@@ -1338,3 +1334,96 @@
   color: var(--color-fg-secondary);
   font-size: var(--text-xs);
 }
+
+/* ── Formulas ─────────────────────────────────────────────────── */
+.ProseMirror .md-math {
+  display: inline-block;
+  border-radius: var(--radius-xs);
+}
+
+.ProseMirror .md-math-picture {
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.ProseMirror .md-math:hover,
+.ProseMirror .md-math.is-open {
+  background: var(--color-fill-hover);
+}
+
+.ProseMirror .md-math.ProseMirror-selectednode {
+  outline: 2px solid var(--color-focus);
+}
+
+.ProseMirror .md-math-block {
+  display: block;
+  margin: 1em 0;
+  padding: var(--space-2) 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.ProseMirror .md-math .is-wrong {
+  color: var(--color-danger);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.ProseMirror .md-math.is-open {
+  padding: var(--space-2);
+}
+
+.ProseMirror .md-math-source {
+  display: block;
+  width: 100%;
+  min-width: 260px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-fg-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* ── The "/" menu ─────────────────────────────────────────────── */
+.block-menu {
+  width: 268px;
+}
+
+.block-menu code {
+  color: var(--color-fg-tertiary);
+  font-size: var(--text-xs);
+}
+
+/* ── Colors of code (notes and rendered Markdown) ─────────────── */
+.hljs-comment,
+.hljs-quote { color: var(--color-fg-tertiary); font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-doctag { color: var(--color-cat-5); }
+.hljs-string,
+.hljs-regexp,
+.hljs-addition { color: var(--color-cat-6); }
+.hljs-number,
+.hljs-literal,
+.hljs-symbol { color: var(--color-cat-4); }
+.hljs-title,
+.hljs-section,
+.hljs-name { color: var(--color-cat-1); }
+.hljs-type,
+.hljs-attr,
+.hljs-attribute,
+.hljs-selector-class,
+.hljs-selector-id { color: var(--color-cat-2); }
+.hljs-variable,
+.hljs-template-variable,
+.hljs-meta,
+.hljs-params { color: var(--color-cat-3); }
+.hljs-deletion { color: var(--color-danger); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: var(--weight-semibold); }

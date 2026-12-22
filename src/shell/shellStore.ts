@@ -12,6 +12,8 @@ interface ShellState {
   settingsSection: string | null;
   launcherOpen: boolean;
   webClipperOpen: boolean;
+  /** Page the web clipper starts with. */
+  clipperUrl: string | null;
   shortcutsOpen: boolean;
   newNoteOpen: boolean;
   /** The create dialog that is open, if any. */
@@ -26,7 +28,7 @@ interface ShellState {
   setSettingsSection: (section: string) => void;
   setLauncherOpen: (open: boolean) => void;
   toggleLauncher: () => void;
-  setWebClipperOpen: (open: boolean) => void;
+  setWebClipperOpen: (open: boolean, url?: string | null) => void;
   setShortcutsOpen: (open: boolean) => void;
   toggleShortcuts: () => void;
   setNewNoteOpen: (open: boolean) => void;
@@ -38,6 +40,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   settingsSection: null,
   launcherOpen: false,
   webClipperOpen: false,
+  clipperUrl: null,
   shortcutsOpen: false,
   newNoteOpen: false,
   creating: null,
@@ -56,7 +59,7 @@ export const useShellStore = create<ShellState>((set, get) => ({
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   setLauncherOpen: (launcherOpen) => set({ launcherOpen }),
   toggleLauncher: () => set((s) => ({ launcherOpen: !s.launcherOpen })),
-  setWebClipperOpen: (webClipperOpen) => set({ webClipperOpen, launcherOpen: false }),
+  setWebClipperOpen: (webClipperOpen, clipperUrl = null) => set({ webClipperOpen, clipperUrl, launcherOpen: false }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen, launcherOpen: false }),
   toggleShortcuts: () => set((s) => ({ shortcutsOpen: !s.shortcutsOpen, launcherOpen: false })),
   setNewNoteOpen: (newNoteOpen) => set({ newNoteOpen, launcherOpen: false }),

@@ -726,3 +726,90 @@ pre.quick-look-page {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.quick-look-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  align-self: stretch;
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+
+.quick-look-edit {
+  min-height: 46vh;
+  border: none;
+  background: none;
+  color: var(--color-fg-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  outline: none;
+  resize: none;
+}
+
+/* ── Reading ──────────────────────────────────────────────────── */
+.reading-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 40px;
+  flex-shrink: 0;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.reading-bar h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading .quick-look-body {
+  min-width: 0;
+}
+
+.reading .quick-look-body > img {
+  width: auto;
+  max-height: 100%;
+}
+
+.reading-list {
+  list-style: none;
+}
+
+.reading-list li {
+  display: flex;
+  align-items: center;
+}
+
+.reading-list li > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 48px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.reading-list li > button:first-child:hover {
+  background: var(--color-fill-hover);
+}
+
+.reading-list span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-list small {
+  color: var(--color-fg-tertiary);
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Cpu, MemoryStick, HardDrive, Wifi, Battery, Activity, Clock, Pause, Play, ArrowDown, ArrowUp, X } from "lucide-react";
-import { Badge, Button, EmptyState, IconButton, Spinner, ViewHeader, confirmAction, toast } from "../ui";
+import { Badge, Button, EmptyState, IconButton, Spinner, SearchField, ViewHeader, confirmAction, toast } from "../ui";
 import { useTokens } from "../lib/tokens";
 
 const SPARK_TOKENS = ["--color-accent", "--color-info"] as const;
@@ -123,6 +123,8 @@ export function SystemMonitor() {
   const [metrics, setMetrics] = useState<SystemMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(true);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"cpu_usage" | "memory">("cpu_usage");
   const cpuHistoryRef = useRef<number[]>([]);
   const memHistoryRef = useRef<number[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -180,6 +182,19 @@ export function SystemMonitor() {
     );
   }
 
+  // The ten busiest, or every match while searching (by name or PID).
+  const wanted = query.trim().toLowerCase();
+  const matching = metrics.processes
+    .filter((p) => !wanted || p.name.toLowerCase().includes(wanted) || String(p.pid) === wanted)
+    .sort((a, b) => b[sort] - a[sort])
+    .slice(0, wanted ? 50 : 10);
+  const sortHeader = (key: typeof sort, label: string) => (
+    <th className="is-num" aria-sort={sort === key ? "descending" : "none"}>
+      <button type="button" className={sort === key ? "monitor-sort is-sorted" : "monitor-sort"} onClick={() => setSort(key)}>
+        {label}
+      </button>
+    </th>
+  );
   const memPct = metrics.memory.total > 0 ? (metrics.memory.used / metrics.memory.total) * 100 : 0;
 
   return (
@@ -238,6 +253,41 @@ export function SystemMonitor() {
 
         <section className="monitor-section">
           <h3 className="monitor-section-title">
+            <Activity size={14} />
+            Processes
+          </h3>
+          <SearchField size="sm" value={query} onChange={setQuery} placeholder="Find a process" />
+          <div className="monitor-processes">
+            <table className="monitor-process-table">
+              <thead>
+                <tr>
+                  <th>PID</th>
+                  <th>Name</th>
+                  {sortHeader("cpu_usage", "CPU %")}
+                  {sortHeader("memory", "Memory")}
+                  <th aria-label="End" />
+                </tr>
+              </thead>
+              <tbody>
+                {matching.map((proc) => (
+                  <tr key={proc.pid}>
+                    <td className="monitor-pid">{proc.pid}</td>
+                    <td className="monitor-proc-name">{proc.name}</td>
+                    <td className="monitor-proc-cpu is-num">{proc.cpu_usage.toFixed(1)}</td>
+                    <td className="monitor-proc-mem is-num">{formatBytes(proc.memory)}</td>
+                    <td className="monitor-proc-end">
+                      <IconButton size="sm" label={`End ${proc.name}`} icon={<X size={14} />} onClick={() => void endProcess(proc.pid, proc.name)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {matching.length === 0 && <p className="monitor-empty">No process matches “{query.trim()}”.</p>}
+          </div>
+        </section>
+
+        <section className="monitor-section">
+          <h3 className="monitor-section-title">
             <HardDrive size={14} />
             Disks
           </h3>
@@ -271,39 +321,6 @@ export function SystemMonitor() {
                 </span>
               </div>
             ))}
-          </div>
-        </section>
-
-        <section className="monitor-section">
-          <h3 className="monitor-section-title">
-            <Activity size={14} />
-            Top processes
-          </h3>
-          <div className="monitor-processes">
-            <table className="monitor-process-table">
-              <thead>
-                <tr>
-                  <th>PID</th>
-                  <th>Name</th>
-                  <th className="is-num">CPU %</th>
-                  <th className="is-num">Memory</th>
-                  <th aria-label="End" />
-                </tr>
-              </thead>
-              <tbody>
-                {metrics.processes.map((proc) => (
-                  <tr key={proc.pid}>
-                    <td className="monitor-pid">{proc.pid}</td>
-                    <td className="monitor-proc-name">{proc.name}</td>
-                    <td className="monitor-proc-cpu is-num">{proc.cpu_usage.toFixed(1)}</td>
-                    <td className="monitor-proc-mem is-num">{formatBytes(proc.memory)}</td>
-                    <td className="monitor-proc-end">
-                      <IconButton size="sm" label={`End ${proc.name}`} icon={<X size={14} />} onClick={() => void endProcess(proc.pid, proc.name)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </section>
       </div>

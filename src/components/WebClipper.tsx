@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Scissors, FileText, Check, Link2 } from "lucide-react";
 import { clipUrl, createNote, getVaultNotes } from "../lib/ipc";
 import { useAetherStore } from "../lib/store";
+import { useShellStore } from "../shell/shellStore";
 import { buildClipNote, clipNoteName } from "../lib/clipper";
 import type { ClippedPage } from "../types";
 import { Button, Input, Modal } from "../ui";
 
 export function WebClipper({ onClose }: { onClose: () => void }) {
   const { setVaultNotes, selectNote, setNoteContent, setView } = useAetherStore();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(() => useShellStore.getState().clipperUrl ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clipped, setClipped] = useState<ClippedPage | null>(null);
@@ -30,6 +31,10 @@ export function WebClipper({ onClose }: { onClose: () => void }) {
       setLoading(false);
     }
   };
+
+  // Opened from the browser: the page is known already.
+  const start = useRef(handleClip);
+  useEffect(() => void start.current(), []);
 
   const handleSave = async () => {
     if (!clipped) return;
@@ -67,7 +72,7 @@ export function WebClipper({ onClose }: { onClose: () => void }) {
         clipped &&
         (!saved ? (
           <Button variant="primary" onClick={() => void handleSave()} loading={loading}>
-            Save to Vault
+            Save to your notes
           </Button>
         ) : (
           <div className="web-clipper-saved">

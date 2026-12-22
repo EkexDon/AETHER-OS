@@ -112,6 +112,17 @@ describe("SyncView", () => {
     await waitFor(() => expect(within(backups).getAllByRole("listitem")).toHaveLength(5));
   });
 
+  it("finishes the backup by itself after unlocking", async () => {
+    await renderView();
+    await screen.findByRole("list", { name: "Backups" });
+    fireEvent.click(screen.getByRole("button", { name: "Lock sync" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unlock and back up" }));
+    const dialog = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
+    fireEvent.change(within(dialog).getByLabelText("Passphrase"), { target: { value: "correct horse battery" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Unlock" }));
+    await waitFor(() => expect(lastToast()?.title).toBe("Backup created"));
+  });
+
   it("verifies a backup with its passphrase", async () => {
     await renderView();
     const backups = await screen.findByRole("list", { name: "Backups" });

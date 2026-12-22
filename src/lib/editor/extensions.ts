@@ -21,6 +21,8 @@ import { FaithfulMarkdown, MarkdownSourceAttributes } from "./markdownSerializer
 import { WikiEmbed, WikiLink } from "./wikilink";
 import { RawBlock, RawInline } from "./rawNodes";
 import { ObsidianDecorations } from "./obsidianDecorations";
+import { BlockMenuSuggestion, type BlockMenuOptions } from "./blockMenu";
+import { CodeHighlight } from "./codeHighlight";
 import { WikilinkSuggestion, type WikilinkSuggestionOptions } from "./wikilinkSuggest";
 import { storeWikilinkHost, type WikilinkHost } from "./wikilinkHost";
 
@@ -101,6 +103,8 @@ export interface NoteEditorExtensionOptions {
   wikilinks?: WikilinkHost;
   /** Popup of the `[[` autocomplete (none: the suggestion logic runs without UI). */
   wikilinkMenu?: WikilinkSuggestionOptions["render"];
+  /** Popup of the `/` menu. */
+  blockMenu?: BlockMenuOptions["render"];
 }
 
 /**
@@ -137,6 +141,8 @@ export function noteEditorExtensions(options: NoteEditorExtensionOptions = {}): 
     RawBlock,
     MarkdownSourceAttributes,
     ObsidianDecorations,
+    CodeHighlight,
+    BlockMenuSuggestion.configure({ render: options.blockMenu }),
     WikilinkSuggestion.configure({ host, render: options.wikilinkMenu }),
     FaithfulMarkdown.configure({
       html: true,

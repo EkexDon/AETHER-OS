@@ -170,6 +170,18 @@ pub async fn cmd_fm_read_text(state: State<'_, AppState>, path: String) -> Res<O
     with_files(&state, move |f| f.read_text(&path)).await
 }
 
+/// Save a text file that was changed in the preview; `before` is what was
+/// read, so changes of other programs are never lost.
+#[tauri::command]
+pub async fn cmd_fm_write_text(
+    state: State<'_, AppState>,
+    path: String,
+    before: String,
+    text: String,
+) -> Res<()> {
+    with_files(&state, move |f| f.write_text(&path, &before, &text)).await
+}
+
 /// Let the window load one picture, film, song or PDF; resolves to its real path.
 #[tauri::command]
 pub async fn cmd_fm_allow_media(

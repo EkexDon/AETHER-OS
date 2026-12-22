@@ -57,10 +57,11 @@ const StudyView = lazy(() => import("../components/study/StudyView").then((m) =>
 // @anchor:view-import:study
 import { CalendarClock as PlannerViewIcon } from "lucide-react";
 const PlannerView = lazy(() => import("../components/planner/PlannerView").then((m) => ({ default: m.PlannerView })));
-import { Folder as FilesViewIcon, Images as MediaViewIcon, LayoutGrid as AppsViewIcon, Calculator as ToolsViewIcon } from "lucide-react";
+import { Folder as FilesViewIcon, Images as MediaViewIcon, BookOpen as ReadingViewIcon, LayoutGrid as AppsViewIcon, Calculator as ToolsViewIcon } from "lucide-react";
 const AppsView = lazy(() => import("../components/tools/AppsView").then((m) => ({ default: m.AppsView })));
 const ToolsView = lazy(() => import("../components/tools/ToolsView").then((m) => ({ default: m.ToolsView })));
 const FilesView = lazy(() => import("../components/finder/FilesView").then((m) => ({ default: m.FilesView })));
+const ReadingView = lazy(() => import("../components/finder/ReadingView").then((m) => ({ default: m.ReadingView })));
 const MediaView = lazy(() => import("../components/finder/MediaView").then((m) => ({ default: m.MediaView })));
 // @anchor:view-import:planner
 
@@ -194,11 +195,11 @@ export const VIEWS: ViewDefinition[] = [
   { mode: "vaulttasks", label: "To-dos", icon: ListChecks, shortcut: "mod+alt+c", component: VaultTasksView, description: "Checkbox tasks from every note" },
   // @anchor:view:vaulttasks
   // @anchor:view:intel
-  { mode: "plugins", label: "Plugins", icon: PluginsIcon, component: PluginsView, description: "Sandboxed plugins, permissions and panels" },
+  { mode: "plugins", label: "Plugins", icon: PluginsIcon, component: PluginsView, description: "Add features, and choose what they may do" },
   // @anchor:view:plugins
   exportView,
   // @anchor:view:export
-  { mode: "sync", label: "Sync & Backup", icon: SyncViewIcon, component: SyncView, description: "Encrypted multi-device sync and backups" },
+  { mode: "sync", label: "Sync & Backup", icon: SyncViewIcon, component: SyncView, description: "Back up your notes and keep devices in step" },
   // @anchor:view:sync
   // @anchor:view:onboarding
   // @anchor:view:files
@@ -208,6 +209,7 @@ export const VIEWS: ViewDefinition[] = [
   { mode: "files", label: "Files", icon: FilesViewIcon, component: FilesView, description: "Your folders and drives" },
   { mode: "apps", label: "Apps", icon: AppsViewIcon, component: AppsView, description: "Everything installed on this computer" },
   { mode: "tools", label: "Tools", icon: ToolsViewIcon, component: ToolsView, description: "Calculator, timer, units and developer tools" },
+  { mode: "reading", label: "Reading", icon: ReadingViewIcon, component: ReadingView, description: "A document that stays open while you write" },
   { mode: "media", label: "Media", icon: MediaViewIcon, component: MediaView, description: "Photos, films, music and PDFs" },
   // @anchor:view:planner
 ];

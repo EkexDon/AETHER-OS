@@ -23,8 +23,8 @@ export function TokenMeter({ tokens, threshold, autoCompact, compacting, onCompa
   const tip = compacting
     ? "Shortening the conversation…"
     : `≈ ${tokens.toLocaleString()} tokens in the chat window · ${
-        autoCompact ? `compacts automatically above ${threshold.toLocaleString()}` : "auto-compaction is off"
-      }${onCompact ? " · click to compact now" : ""}`;
+        autoCompact ? `shortens itself above ${threshold.toLocaleString()}` : "automatic shortening is off"
+      }${onCompact ? " · click to shorten now" : ""}`;
   return (
     <Tooltip content={tip} placement="bottom">
       <button

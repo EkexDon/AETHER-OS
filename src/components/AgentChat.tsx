@@ -202,8 +202,8 @@ export function AgentChat({ width = 340 }: { width?: number }) {
         await compactNow();
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        if (auto) toast.error("Automatic compaction failed", { description: message });
-        else toast.error("Could not compact the conversation", { description: message });
+        if (auto) toast.error("Could not shorten the conversation automatically", { description: message });
+        else toast.error("Could not shorten the conversation", { description: message });
       }
     },
     [toast]
@@ -303,7 +303,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   const saveAnswer = async (content: string, question: string) => {
     try {
-      const title = `AI Response — ${new Date().toLocaleString()}`;
+      const title = `Agent answer — ${new Date().toLocaleString()}`;
       await createAetherNote(title, stripActionBlocks(content) || content, question, useAetherStore.getState().agentContext);
       setAetherNotes(await getAetherNotes());
       toast.success("Answer kept", { description: "Notes → More → Saved answers" });

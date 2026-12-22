@@ -167,6 +167,10 @@ function runCommand(session: Session, line: string): string {
       return nl([...content.matchAll(/(?:print|console\.log)\(\s*["']([^"'{}]*)["']\s*\)/g)].map((m) => m[1]));
     }
     default:
+      // Programs people know: say what is going on instead of "not found".
+      if (/^(npm|npx|yarn|pnpm|cargo|go|java|javac|gcc|g\+\+|make|python|pip|pip3|docker|ruby|php|tsx|deno|bun|gradle|mvn)$/.test(cmd)) {
+        return nl([`The demo has no real programs. The app runs this in your own shell: ${[cmd, ...rest].join(" ")}`]);
+      }
       return nl([`zsh: command not found: ${cmd}`]);
   }
 }

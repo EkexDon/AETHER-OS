@@ -286,3 +286,21 @@
 .monitor-proc-end .ui-icon-button:focus-visible {
   opacity: 1;
 }
+
+.monitor-section .ui-search-field {
+  margin-bottom: var(--space-2);
+}
+
+.monitor-sort {
+  color: inherit;
+  font: inherit;
+}
+
+.monitor-sort:hover,
+.monitor-sort.is-sorted {
+  color: var(--color-fg);
+}
+
+.monitor-sort.is-sorted::after {
+  content: " ↓";
+}

@@ -266,6 +266,13 @@ export const finderHandlers: MockHandlerMap = {
     guard();
     return tree.get(normalizePath(argString(args, "path")))?.text ?? "";
   },
+  cmd_fm_write_text: (args) => {
+    guard();
+    const node = tree.get(normalizePath(argString(args, "path")));
+    if (!node) throw new Error("This is not there any more.");
+    if ((node.text ?? "") !== argString(args, "before")) throw new Error("Another program changed this file. Close the preview and look again.");
+    node.text = argString(args, "text");
+  },
   cmd_fm_allow_media: (args) => {
     guard();
     const { name, kind } = entry(normalizePath(argString(args, "path")));

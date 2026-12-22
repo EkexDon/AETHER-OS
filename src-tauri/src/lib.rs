@@ -228,6 +228,7 @@ pub fn run() {
             commands::vault_commands::cmd_get_vault_graph,
             commands::vault_commands::cmd_get_vault_stats,
             commands::vault_commands::cmd_read_vault_asset,
+            commands::vault_commands::cmd_save_vault_asset,
             commands::ai_commands::cmd_index_vault,
             commands::ai_commands::cmd_semantic_search,
             commands::ai_commands::cmd_agent_query,
@@ -262,6 +263,7 @@ pub fn run() {
             commands::file_manager_commands::cmd_fm_copy,
             commands::file_manager_commands::cmd_fm_trash,
             commands::file_manager_commands::cmd_fm_read_text,
+            commands::file_manager_commands::cmd_fm_write_text,
             commands::file_manager_commands::cmd_fm_allow_media,
             commands::file_manager_commands::cmd_fm_open,
             commands::file_manager_commands::cmd_fm_reveal,
@@ -378,6 +380,7 @@ pub fn run() {
             commands::diagnostics_commands::cmd_get_app_info,
             commands::updater_commands::cmd_check_for_updates,
             commands::app_commands::cmd_quit_confirmed,
+            commands::app_commands::cmd_set_unsaved_files,
             // Feature commands: add `commands::<feature>_commands::cmd_…,`
             // lines directly above your own anchor.
             commands::clipboard_commands::cmd_clipboard_list,

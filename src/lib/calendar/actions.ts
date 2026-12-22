@@ -1,7 +1,7 @@
 /** Changes made directly in the calendar, each one undoable. */
 import type { CalendarEvent } from "../../types";
 import { toast } from "../../ui";
-import { createCalendarEvent, deleteCalendarEvent, getCalendarEvent, updateCalendarEvent } from "../ipc";
+import { createCalendarEvent, deleteCalendarEvent, getCalendarEvent, listCalendarEvents, updateCalendarEvent } from "../ipc";
 import type { CalendarEventInput } from "../ipc/calendar";
 import { useAetherStore } from "../store";
 import { applySeriesPlan } from "./applySeries";
@@ -69,7 +69,7 @@ export async function retimeWithUndo(event: CalendarEvent, times: { start: strin
   }
 }
 
-/** Move one occurrence of a series (and, by `scope`, the ones after it). */
+/** Move one occurrence of a series (and, by `scope`, the ones after it); undoable. */
 export async function retimeSeries(
   occurrence: CalendarEvent,
   times: { start: string; end: string },
@@ -79,9 +79,33 @@ export async function retimeSeries(
     const series = await getCalendarEvent(occurrence.series_id ?? occurrence.id);
     const date = occurrence.occurrence_date;
     if (!date) return;
+    const known = new Set((await listCalendarEvents()).map((e) => e.id));
+    // The dialog's plan edits the series as shown for this occurrence.
     await applySeriesPlan(planEdit(series, date, scope, { ...eventInput(series), ...times }));
+    const created = useAetherStore.getState().calendarEvents.filter((e) => !known.has(e.id));
+    toast.success("Event moved", {
+      description: series.title,
+      duration: 7000,
+      action: {
+        label: "Undo",
+        onClick: () =>
+          void applySeriesPlan({
+            create: [],
+            patch: [{ id: series.id, patch: seriesTimes(series) }],
+            remove: created.map((e) => e.id),
+          }).catch((e: unknown) => toast.error("Could not move the event back", { description: message(e) })),
+      },
+    });
   } catch (e) {
     toast.error("Could not move the event", { description: message(e) });
   }
 }
 
+/** What moving a series can change, as it was before. */
+const seriesTimes = (series: CalendarEvent) => ({
+  start: series.start,
+  end: series.end,
+  due: series.due,
+  recurrence: series.recurrence ?? null,
+  exceptions: series.exceptions ?? [],
+});

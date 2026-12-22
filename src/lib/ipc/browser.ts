@@ -72,3 +72,13 @@ export function onBrowserWebviewNav(handler: (event: BrowserNavEvent) => void): 
 export function onBrowserWebviewTitle(handler: (event: BrowserTitleEvent) => void): Promise<UnlistenFn> {
   return listenSafe<BrowserTitleEvent>("browser-webview-title", handler);
 }
+
+/** A page asked for a window of its own (`target="_blank"`); the payload is its address. */
+export function onBrowserWebviewNewTab(handler: (url: string) => void): Promise<UnlistenFn> {
+  return listenSafe<string>("browser-webview-new-tab", handler);
+}
+
+/** A download into the Downloads folder ended; `false` when it failed. */
+export function onBrowserWebviewDownload(handler: (success: boolean) => void): Promise<UnlistenFn> {
+  return listenSafe<boolean>("browser-webview-download", handler);
+}

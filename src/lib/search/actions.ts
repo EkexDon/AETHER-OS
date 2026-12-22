@@ -50,13 +50,8 @@ function remember(id: string, kind: string, title: string) {
  */
 export async function openInIde(root: string, file?: string): Promise<void> {
   const ide = useIdeStore.getState();
-  if (ide.rootPath !== root) {
-    if (ide.tabs.some(isDirty)) {
-      throw new Error("Save or close the files with unsaved changes in the editor first.");
-    }
-    ide.closeAll();
-    ide.setRoot(root);
-  }
+  // Each project keeps its open files, unsaved changes included.
+  if (ide.rootPath !== root) ide.setRoot(root);
   if (file) {
     const content = await ideReadFile(file);
     useIdeStore.getState().openFile(file, content);

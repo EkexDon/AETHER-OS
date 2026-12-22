@@ -453,7 +453,8 @@ impl FileManager {
     }
 
     fn write_zip(&self, file: std::fs::File, items: &[PathBuf]) -> Result<(), AetherError> {
-        let failed = |e: zip::result::ZipError| AetherError::Message(format!("The ZIP failed: {e}"));
+        let failed =
+            |e: zip::result::ZipError| AetherError::Message(format!("The ZIP failed: {e}"));
         let options = zip::write::SimpleFileOptions::default().large_file(true);
         let mut archive = zip::ZipWriter::new(file);
         for item in items {
@@ -659,6 +660,22 @@ impl FileManager {
         Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
     }
 
+    /// Save a text that was read with [`Self::read_text`]. `before` is that
+    /// text: when the file holds something else by now, or was too long to be
+    /// read whole, nothing is written.
+    pub fn write_text(&self, path: &str, before: &str, text: &str) -> Result<(), AetherError> {
+        let path = self.resolve(path)?;
+        let there = std::fs::metadata(&path)?;
+        if !there.is_file() || there.len() >= MAX_TEXT_BYTES {
+            return say("This file is too large to be changed here. Open it with its app.");
+        }
+        if std::fs::read(&path)? != before.as_bytes() {
+            return say("Another program changed this file. Close the preview and look again.");
+        }
+        std::fs::write(&path, text)?;
+        Ok(())
+    }
+
     /// A file that may be handed to its usual app. Programs and installers
     /// are not started from here.
     pub fn openable(&self, path: &str) -> Result<PathBuf, AetherError> {
@@ -802,7 +819,7 @@ pub(crate) fn valid_name(name: &str) -> Result<&str, AetherError> {
 }
 
 /// `Report.pdf` → `Report 2.pdf` when it is taken.
-fn free_name(folder: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_name(folder: &Path, name: &str) -> PathBuf {
     let first = folder.join(name);
     if first.symlink_metadata().is_err() {
         return first;
@@ -906,11 +923,17 @@ mod tests {
         let made = d.files.create_file(&dir, "main.py").expect("create");
         assert_eq!(std::fs::read(&made).expect("read"), b"");
         assert!(d.files.create_file(&dir, "note.md").is_err());
-        assert_eq!(std::fs::read(docs.join("note.md")).expect("read"), b"content");
+        assert_eq!(
+            std::fs::read(docs.join("note.md")).expect("read"),
+            b"content"
+        );
 
         let uni = docs.join("Uni").to_string_lossy().to_string();
         let first = d.files.compress(std::slice::from_ref(&uni)).expect("zip");
-        let second = d.files.compress(std::slice::from_ref(&uni)).expect("zip again");
+        let second = d
+            .files
+            .compress(std::slice::from_ref(&uni))
+            .expect("zip again");
         assert!(first.ends_with("Uni.zip"), "{first}");
         assert!(second.ends_with("Uni 2.zip"), "{second}");
         let zip = zip::ZipArchive::new(std::fs::File::open(first).expect("open")).expect("read");
@@ -1073,6 +1096,23 @@ mod tests {
                 .openable(&d.at(&format!("Downloads/{program}")))
                 .is_err());
         }
+    }
+
+    #[test]
+    fn saves_a_text_only_over_what_was_read() {
+        let d = desk();
+        let note = d.at("Documents/Uni/note.md");
+        write(Path::new(&note), "one");
+        d.files.write_text(&note, "one", "two").expect("write");
+        assert_eq!(std::fs::read_to_string(&note).expect("read"), "two");
+        assert!(d.files.write_text(&note, "one", "three").is_err());
+        assert_eq!(std::fs::read_to_string(&note).expect("read"), "two");
+        assert!(d.files.write_text(&d.at("Documents"), "", "x").is_err());
+        assert!(d.files.write_text(&d.at(".ssh/id_rsa"), "", "x").is_err());
+        assert!(d
+            .files
+            .write_text(&d.at("Documents/new.txt"), "", "x")
+            .is_err());
     }
 
     #[test]

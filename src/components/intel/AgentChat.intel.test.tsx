@@ -6,6 +6,7 @@ import { useAetherStore } from "../../lib/store";
 import { DEFAULT_INTEL_SETTINGS, useIntelStore } from "../../lib/intelStore";
 import { ToastProvider } from "../../ui";
 import { AgentChat } from "../AgentChat";
+import { useShellStore } from "../../shell/shellStore";
 
 function renderChat() {
   return render(
@@ -102,5 +103,15 @@ describe("AgentChat answers", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Because."));
     act(() => useIntelStore.getState().setDraft("circadian rhythm"));
     expect(screen.getByRole("textbox", { name: "Message the agent" })).toHaveValue("circadian rhythm");
+  });
+});
+
+describe("AgentChat without any AI", () => {
+  it("says so and offers to set one up", async () => {
+    useAetherStore.setState({ health: { ollama_online: false, openrouter_configured: false, vault_connected: true } });
+    renderChat();
+    expect(screen.getByText("No local model is running yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set up a model" }));
+    expect(useShellStore.getState().settingsSection).toBe("ai");
   });
 });

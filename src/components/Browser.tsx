@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { ArrowLeft, ArrowRight, Bookmark as BookmarksIcon, RotateCcw, ExternalLink, Search, Star, Globe, Shield, X, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark as BookmarksIcon, RotateCcw, ExternalLink, Search, Star, Globe, Shield, X, Plus, Scissors } from "lucide-react";
 import {
   getBrowserInfo,
   browserOpen,
@@ -17,10 +17,14 @@ import {
   browserWebviewHideAll,
   onBrowserWebviewNav,
   onBrowserWebviewTitle,
+  onBrowserWebviewNewTab,
+  onBrowserWebviewDownload,
   isDesktopRuntime,
 } from "../lib/ipc";
 import type { BrowserInfo } from "../types";
-import { EmptyState, IconButton, Spinner } from "../ui";
+import { EmptyState, IconButton, Spinner, toast } from "../ui";
+import { matchesShortcut } from "../lib/shortcuts";
+import { useSplitStore } from "../shell/split";
 import { resolveBrowserInput } from "../lib/browserUrl";
 import { humanizeError } from "../lib/errors";
 import { useOverlayOpen } from "../shell/overlays";
@@ -89,6 +93,10 @@ export function Browser() {
   const [loading, setLoading] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const activeLabelRef = useRef<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const addressRef = useRef<HTMLInputElement>(null);
+  /** Addresses of closed tabs, newest last. */
+  const closed = useRef<string[]>([]);
 
   useEffect(() => {
     activeLabelRef.current = activeLabel;
@@ -284,6 +292,8 @@ export function Browser() {
 
   const closeTab = useCallback(
     async (label: string) => {
+      const gone = tabs.find((t) => t.label === label);
+      if (gone) closed.current = [...closed.current, gone.url].slice(-10);
       try {
         await browserWebviewClose(label);
       } catch {
@@ -299,8 +309,31 @@ export function Browser() {
         return filtered;
       });
     },
-    [activeLabel]
+    [activeLabel, tabs]
   );
+
+  const newTab = useCallback(() => {
+    setActiveLabel(null);
+    setUrl("");
+    setError(null);
+    addressRef.current?.focus();
+  }, []);
+
+  // Links that open a window become tabs, and downloads say where they went.
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    let alive = true;
+    const stop: (() => void)[] = [];
+    const keep = (off: () => void) => (alive ? stop.push(off) : off());
+    void onBrowserWebviewNewTab((u) => void navigate(u)).then(keep);
+    void onBrowserWebviewDownload((ok) =>
+      ok ? toast.success("Saved to Downloads") : toast.error("The download failed")
+    ).then(keep);
+    return () => {
+      alive = false;
+      stop.forEach((off) => off());
+    };
+  }, [navigate]);
 
   const goBack = useCallback(async () => {
     if (!activeLabel) return;
@@ -360,6 +393,31 @@ export function Browser() {
     }
   }, [activeTab]);
 
+  // The usual browser keys, while the keyboard is in the browser. A page that
+  // has the focus keeps its keys to itself.
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const inside = e.target instanceof Node && !!rootRef.current?.contains(e.target);
+      const alone = e.target === document.body && useSplitStore.getState().beside === null;
+      if (!inside && !alone) return;
+      if (matchesShortcut(e, "mod+l")) addressRef.current?.select();
+      else if (matchesShortcut(e, "mod+alt+t")) {
+        const last = closed.current.pop();
+        if (last) void navigate(last);
+      } else if (matchesShortcut(e, "mod+t")) newTab();
+      else if (matchesShortcut(e, "mod+w") && activeLabel) void closeTab(activeLabel);
+      else if (matchesShortcut(e, "mod+r") && activeLabel) void reload();
+      else return;
+      if (matchesShortcut(e, "mod+l")) addressRef.current?.focus();
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [activeLabel, navigate, newTab, closeTab, reload]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -382,7 +440,7 @@ export function Browser() {
   }
 
   return (
-    <div className="view browser-container">
+    <div className="view browser-container" ref={rootRef}>
       <div className="browser-tab-bar">
         {tabs.map((tab) => (
           <div
@@ -391,7 +449,9 @@ export function Browser() {
             onClick={() => {
               setActiveLabel(tab.label);
               setUrl(tab.url);
+              setError(null);
             }}
+            onAuxClick={(e) => e.button === 1 && void closeTab(tab.label)}
           >
             <Globe size={14} />
             <span className="browser-tab-title">{tab.title}</span>
@@ -410,11 +470,9 @@ export function Browser() {
         ))}
         <button
           className="browser-tab-new"
-          onClick={() => {
-            setActiveLabel(null);
-            setUrl("");
-          }}
+          onClick={newTab}
           title="New tab"
+          aria-label="New tab"
         >
           <Plus size={14} />
         </button>
@@ -440,6 +498,7 @@ export function Browser() {
         <div className="browser-url-bar">
           <Globe size={14} className="browser-url-icon" />
           <input
+            ref={addressRef}
             type="text"
             className="browser-url-input"
             placeholder="Search or enter URL…"
@@ -477,6 +536,13 @@ export function Browser() {
             tooltipPlacement="bottom"
           />
         )}
+        <IconButton
+          label="Save this page as a note"
+          icon={<Scissors size={16} />}
+          onClick={() => activeTab && useShellStore.getState().setWebClipperOpen(true, activeTab.url)}
+          disabled={!activeTab?.url}
+          tooltipPlacement="bottom"
+        />
         <IconButton
           label="Open in external browser"
           icon={<ExternalLink size={16} />}

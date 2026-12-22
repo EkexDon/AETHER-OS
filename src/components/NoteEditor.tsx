@@ -17,6 +17,8 @@ import { lineToBlock, locateBlock } from "../lib/editor/lineToBlock";
 import { bodyToSave, EMPTY_BASE, loadBody } from "../lib/editor/noteBody";
 import type { SourceBase } from "../lib/editor/sourceMerge";
 import { createWikilinkMenuRenderer } from "./editor/WikilinkMenu";
+import { createBlockMenuRenderer } from "./editor/BlockMenu";
+import { attachable, insertFiles } from "../lib/editor/attachments";
 import { EditorToolbar } from "./editor/EditorToolbar";
 import { OutlineButton } from "./editor/OutlineButton";
 import { BacklinksPanel } from "./BacklinksPanel";
@@ -59,15 +61,6 @@ function revealLine(editor: Editor, frontmatter: string | null, body: string, li
   editor.chain().setTextSelection(textPos).focus(undefined, { scrollIntoView: false }).flashBlock(located.pos).run();
   const dom = editor.view.nodeDOM(located.pos);
   if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "center", behavior });
-}
-
-/** Explain why pasted or dropped pictures are not inserted; `true` = handled. */
-function refusePictures(files: FileList | undefined): boolean {
-  if (!files || ![...files].some((f) => f.type.startsWith("image/"))) return false;
-  toast.error("Pictures cannot be pasted into a note", {
-    description: "Put the file in your notes folder, then type ![[file.png]] to show it.",
-  });
-  return true;
 }
 
 interface UnlinkedHit { note: VaultNote; count: number; snippet: string }
@@ -166,7 +159,17 @@ export function NoteEditor() {
 
   // Initialize TipTap WYSIWYG Editor (stable extension instances, so
   // re-renders never reconfigure it).
-  const extensions = useMemo(() => noteEditorExtensions({ wikilinkMenu: createWikilinkMenuRenderer() }), []);
+  const extensions = useMemo(() => noteEditorExtensions({ wikilinkMenu: createWikilinkMenuRenderer(), blockMenu: createBlockMenuRenderer() }), []);
+  const editorRef = useRef<Editor | null>(null);
+  /** Put files into the open note; `false` when there is nothing it can show. */
+  const takeFiles = (files: FileList | null | undefined, pos?: number): boolean => {
+    const usable = attachable(files);
+    if (usable.length === 0 || !editorRef.current) return false;
+    insertFiles(editorRef.current, usable, pos).catch((e: unknown) => {
+      toast.error("Could not put the file into the note", { description: e instanceof Error ? e.message : String(e) });
+    });
+    return true;
+  };
   const editor = useEditor({
     extensions,
     content: "",
@@ -188,16 +191,21 @@ export function NoteEditor() {
         spellcheck: "false",
         class: "nopes-prosemirror-canvas",
       },
-      // A note cannot take picture files; say what works instead of letting
-      // the paste vanish. Pictures copied from web pages carry HTML and go through.
+      // Screenshots and files go next to the notes and show up in place.
+      // Text copied together with a picture (from a web page) wins.
       handlePaste: (_view, event) => {
         const data = event.clipboardData;
         if (!data || data.getData("text/html") || data.getData("text/plain")) return false;
-        return refusePictures(data.files);
+        return takeFiles(data.files);
       },
-      handleDrop: (_view, event) => refusePictures((event as DragEvent).dataTransfer?.files),
+      handleDrop: (view, event) => {
+        const drop = event as DragEvent;
+        return takeFiles(drop.dataTransfer?.files, view.posAtCoords({ left: drop.clientX, top: drop.clientY })?.pos);
+      },
     },
   });
+
+  editorRef.current = editor;
 
   // Re-read the open note when another feature changed it on disk.
   useEffect(

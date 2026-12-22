@@ -9,7 +9,11 @@ import { useToastStore } from "../../ui/Toast";
 import { FilesView } from "./FilesView";
 import { MediaView, clock, useMediaShelf } from "./MediaView";
 import { PlayerChip, PlayerHost } from "./Player";
+import { useReadingStore } from "../../lib/finder/reading";
+import { readTextFile, writeTextFile } from "../../lib/ipc";
+import { useSplitStore } from "../../shell/split";
 import { QuickLook } from "./QuickLook";
+import { ReadingView } from "./ReadingView";
 
 const HOME = "/Users/demo";
 const initial = useFinderStore.getInitialState();
@@ -25,6 +29,8 @@ beforeEach(() => {
   useFinderStore.setState(initial, true);
   useQuickLook.setState({ entry: null, all: [] });
   usePlayerStore.getState().stop();
+  useReadingStore.setState({ entry: null, recent: [] });
+  useSplitStore.setState({ beside: null });
   useMediaShelf.setState({ shelf: "image" });
   useAetherStore.setState({ view: "files", vaultPath: null, projects: [] });
   useToastStore.getState().clear();
@@ -165,6 +171,48 @@ describe("FilesView", () => {
     expect(within(hit).getByText("Algorithms")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Find here"), { target: { value: "zzz" } });
     expect(await screen.findByText("Nothing named “zzz” in here")).toBeInTheDocument();
+  });
+});
+
+describe("reading and changing", () => {
+  it("keeps a document open beside the work and remembers it", async () => {
+    render(<QuickLook />);
+    await openAt("Documents/Uni/Algorithms");
+    fireEvent.click(await file("Lecture 1.pdf"));
+    press(" ");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Lecture 1.pdf" })).getByRole("button", { name: "Read beside" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(useSplitStore.getState().beside).toBe("reading");
+    render(<ReadingView />);
+    expect(await screen.findByTitle("Lecture 1.pdf")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "All documents" }));
+    const list = screen.getByRole("list", { name: "Documents read last" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(within(list).getByRole("button", { name: "Take Lecture 1.pdf off the list" }));
+    expect(screen.getByText("Read next to your notes")).toBeInTheDocument();
+  });
+
+  it("changes a text in the preview, and not over somebody else's change", async () => {
+    render(<QuickLook />);
+    await openAt("Documents/Uni/Algorithms");
+    fireEvent.click(await file("solution.py"));
+    press(" ");
+    const look = within(await screen.findByRole("dialog", { name: "solution.py" }));
+    fireEvent.click(await look.findByRole("button", { name: "Edit" }));
+    const field = look.getByRole("textbox", { name: "Text of solution.py" });
+    // Keys go to the text, not to the preview.
+    fireEvent.keyDown(field, { key: " " });
+    fireEvent.change(field, { target: { value: "print(1)" } });
+    fireEvent.click(look.getByRole("button", { name: "Save" }));
+    expect(await look.findByText("print(1)", { selector: "pre" })).toBeInTheDocument();
+    const path = `${HOME}/Documents/Uni/Algorithms/solution.py`;
+    await expect(readTextFile(path)).resolves.toBe("print(1)");
+    fireEvent.click(look.getByRole("button", { name: "Edit" }));
+    await writeTextFile(path, "print(1)", "other");
+    fireEvent.change(look.getByRole("textbox"), { target: { value: "mine" } });
+    fireEvent.click(look.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(titles()).toContain("Could not save “solution.py”"));
+    await expect(readTextFile(path)).resolves.toBe("other");
   });
 });
 

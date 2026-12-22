@@ -4,4 +4,6 @@
 export interface QuitRequest {
   /** Terminal sessions that quitting would end. */
   terminals: number;
+  /** Open code files with changes that are not saved. */
+  unsaved?: number;
 }

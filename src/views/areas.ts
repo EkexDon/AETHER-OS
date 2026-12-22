@@ -61,7 +61,7 @@ export const AREAS: Area[] = [
     icon: Folder,
     description: "Your folders, photos, films and music",
     shortcut: "mod+5",
-    tabs: ["files", "media"],
+    tabs: ["files", "media", "reading"],
   },
   {
     id: "web",

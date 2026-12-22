@@ -12,6 +12,8 @@
 
 /* Vendor base styles (xterm's viewport, helper textarea, selection layer). */
 @import "@xterm/xterm/css/xterm.css";
+/* Formulas. */
+@import "katex/dist/katex.min.css";
 
 @import "./tokens.css";
 @import "./base.css";

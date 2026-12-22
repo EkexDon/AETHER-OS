@@ -167,7 +167,7 @@ export function App() {
           <div className="app-stage">
             {showSidebar && (
               <>
-                <ShellErrorBoundary label="Vault sidebar">
+                <ShellErrorBoundary label="Notes sidebar">
                   <VaultSidebar width={sidebarWidth} />
                 </ShellErrorBoundary>
                 <div

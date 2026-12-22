@@ -31,6 +31,9 @@ export const copyFiles = (paths: string[], folder: string) => call<string[]>("cm
 export const trashFiles = (paths: string[]) => call<void>("cmd_fm_trash", { paths });
 /** The beginning of a text file; `null` when it is no text. */
 export const readTextFile = (path: string) => call<string | null>("cmd_fm_read_text", { path });
+
+/** Save a changed text; `before` is what was read, so nothing of others is lost. */
+export const writeTextFile = (path: string, before: string, text: string) => call<void>("cmd_fm_write_text", { path, before, text });
 /** Open with the usual app; programs are refused. */
 export const openFile = (path: string) => call<void>("cmd_fm_open", { path });
 /** Show in Finder / Explorer. */

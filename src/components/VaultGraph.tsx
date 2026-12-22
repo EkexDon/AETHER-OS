@@ -29,6 +29,10 @@ function endpointId(v: string | { id: string }): string {
 
 /** Zoom level from which node labels are drawn (and the lowest zoom the auto-fit uses). */
 const LABEL_MIN_SCALE = 0.7;
+/** Up to so many linked notes, all names are drawn at every zoom. */
+const NAMED_NOTES = 60;
+/** Notes with at least so many links keep their name in large graphs. */
+const HUB_LINKS = 8;
 
 /** Every note's directly linked notes. */
 export function neighbourMap(edges: { source: string; target: string }[]): Map<string, Set<string>> {
@@ -221,7 +225,10 @@ export function VaultGraph() {
       ctx.stroke();
 
       // Label
-      if ((globalScale >= LABEL_MIN_SCALE || near) && !isMuted) {
+      // Small graphs always have names; large ones name the notes with many links.
+      const links = neighbours.get(node.id)?.size ?? 0;
+      const named = globalScale >= LABEL_MIN_SCALE || near || neighbours.size <= NAMED_NOTES || links >= HUB_LINKS;
+      if (named && !isMuted) {
         const label = node.label as string;
         const fontSize = 11 / globalScale;
         ctx.font = `500 ${fontSize}px "IBM Plex Sans Variable", -apple-system, sans-serif`;

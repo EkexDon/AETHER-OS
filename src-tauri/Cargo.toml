@@ -65,6 +65,7 @@ blake3 = "1"
 rand = "0.8"
 zeroize = "1"
 trash = "5"
+pulldown-latex = "0.8.0"
 # @anchor:deps:sync
 # @anchor:deps:onboarding
 # @anchor:deps:files

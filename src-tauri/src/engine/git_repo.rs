@@ -683,7 +683,9 @@ mod tests {
         {
             let mut config = repo.repo.config().expect("config");
             config.set_str("user.name", "Test").expect("name");
-            config.set_str("user.email", "test@example.com").expect("mail");
+            config
+                .set_str("user.email", "test@example.com")
+                .expect("mail");
         }
         let commit = |text: &str| {
             std::fs::write(&file, text).expect("write");

@@ -56,6 +56,10 @@ function fileName(path: string): string {
 /** Open files of the folders left behind, unsaved edits included. */
 const parked = new Map<string, Pick<IdeState, "tabs" | "activePath">>();
 
+/** Open files with unsaved changes, in every project. */
+export const unsavedFiles = (): number =>
+  [useIdeStore.getState(), ...parked.values()].reduce((n, s) => n + s.tabs.filter(isDirty).length, 0);
+
 export const useIdeStore = create<IdeState>((set, get) => ({
   rootPath: null,
   tabs: [],

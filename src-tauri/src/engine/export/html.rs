@@ -132,6 +132,37 @@ fn markdown_options() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM
+        | Options::ENABLE_MATH
+}
+
+/// A formula as MathML, which every current browser draws without scripts.
+/// What cannot be read stays as its source.
+fn formula(tex: &str, display: bool) -> String {
+    use pulldown_latex::config::{DisplayMode, RenderConfig};
+    use pulldown_latex::{push_mathml, Parser as TexParser, Storage};
+
+    let source = || {
+        let sign = if display { "$$" } else { "$" };
+        format!("<code>{sign}{}{sign}</code>", escape_html(tex))
+    };
+    let storage = Storage::new();
+    let Ok(events) = TexParser::new(tex, &storage).collect::<Result<Vec<_>, _>>() else {
+        return source();
+    };
+    let config = RenderConfig {
+        display_mode: if display {
+            DisplayMode::Block
+        } else {
+            DisplayMode::Inline
+        },
+        ..RenderConfig::default()
+    };
+    let mut out = String::new();
+    let events = events.into_iter().map(Ok::<_, std::convert::Infallible>);
+    match push_mathml(&mut out, events, config) {
+        Ok(()) => out,
+        Err(_) => source(),
+    }
 }
 
 struct HeadingBuf<'a> {
@@ -296,6 +327,14 @@ impl<'e, 'a> Renderer<'e, 'a> {
             Event::Code(code) => {
                 self.plain(&code);
                 self.push(Event::Code(code));
+            }
+            Event::InlineMath(tex) => {
+                self.plain(&tex);
+                self.push(Event::InlineHtml(CowStr::from(formula(&tex, false))));
+            }
+            Event::DisplayMath(tex) => {
+                self.plain(&tex);
+                self.push(Event::InlineHtml(CowStr::from(formula(&tex, true))));
             }
             Event::Html(raw) => {
                 let clean = sanitize_html(&raw);
@@ -1502,6 +1541,22 @@ mod tests {
             },
             prepared.body,
         )
+    }
+
+    #[test]
+    fn formulas_become_mathml() {
+        let inline = formula("x^2", false);
+        assert!(
+            inline.starts_with("<math") && inline.contains("<msup>"),
+            "{inline}"
+        );
+        assert!(formula("\\frac{1}{2}", true).contains("display=\"block\""));
+        // What is wrong stays readable, and cannot smuggle markup.
+        let broken = formula("\\frac{1 <b>", false);
+        assert!(
+            broken.starts_with("<code>$") && broken.contains("&lt;b&gt;"),
+            "{broken}"
+        );
     }
 
     #[test]

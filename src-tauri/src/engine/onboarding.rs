@@ -1212,7 +1212,7 @@ fn describe_entry(name: &str) -> &'static str {
         "config.json" => "Vault connection (which folder AETHER-OS reads)",
         "ai" => "AI provider settings, including the OpenRouter key",
         "vectors" => "Semantic search index (embeddings of your notes)",
-        "aether" => "Saved AI answers (AI Notes)",
+        "aether" => "Saved agent answers",
         "memory" => "Agent memory facts and recent conversations",
         "calendar" => "Calendar events and reminder settings",
         "tasks" => "Task projects and issues",
