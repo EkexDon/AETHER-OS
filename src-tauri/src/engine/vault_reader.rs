@@ -451,7 +451,14 @@ impl VaultReader {
         let abs = Path::new(&vault_path).join(&rel);
         if !abs.exists() {
             let heading = day.format("%Y-%m-%d");
-            self.create_note(&rel, &format!("# {heading}\n\n"))?;
+            let content = super::templates::daily_content(
+                &self.config_dir,
+                Path::new(&vault_path),
+                &rel,
+                day,
+            )
+            .unwrap_or_else(|| format!("# {heading}\n\n"));
+            self.create_note(&rel, &content)?;
         }
         Ok(abs.to_string_lossy().to_string())
     }

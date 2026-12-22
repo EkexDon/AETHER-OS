@@ -67,6 +67,8 @@ pub struct AppState {
     pub onboarding: Arc<engine::onboarding::OnboardingEngine>,
     // @anchor:state-field:onboarding
     // @anchor:state-field:files
+    /// Note templates.
+    pub templates: Arc<engine::templates::TemplatesEngine>,
     // @anchor:state-field:templates
     // @anchor:state-field:study
     // @anchor:state-field:planner
@@ -146,6 +148,10 @@ pub fn run() {
             let onboarding = Arc::new(engine::onboarding::OnboardingEngine::new(&data_dir)?);
             // @anchor:state-init:onboarding
             // @anchor:state-init:files
+            let templates = Arc::new(engine::templates::TemplatesEngine::new(
+                &data_dir,
+                Arc::clone(&vault),
+            ));
             // @anchor:state-init:templates
             // @anchor:state-init:study
             // @anchor:state-init:planner
@@ -190,6 +196,7 @@ pub fn run() {
                 onboarding,
                 // @anchor:state-manage:onboarding
                 // @anchor:state-manage:files
+                templates,
                 // @anchor:state-manage:templates
                 // @anchor:state-manage:study
                 // @anchor:state-manage:planner
@@ -448,6 +455,12 @@ pub fn run() {
             commands::onboarding_commands::cmd_onboarding_reset_app_data,
             // @anchor:handlers:onboarding
             // @anchor:handlers:files
+            commands::templates_commands::cmd_templates_get_settings,
+            commands::templates_commands::cmd_templates_set_settings,
+            commands::templates_commands::cmd_templates_list,
+            commands::templates_commands::cmd_templates_read,
+            commands::templates_commands::cmd_templates_save,
+            commands::templates_commands::cmd_templates_install_starters,
             // @anchor:handlers:templates
             // @anchor:handlers:study
             // @anchor:handlers:planner

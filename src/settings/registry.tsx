@@ -34,6 +34,8 @@ import { DataPrivacySettings } from "./sections/DataPrivacySettings";
 import { UpdatesSettings } from "./sections/UpdatesSettings";
 // @anchor:settings-import:onboarding
 // @anchor:settings-import:files
+import { LayoutTemplate as TemplatesSettingsIcon } from "lucide-react";
+import { TemplatesSettings } from "../components/templates/TemplatesSettings";
 // @anchor:settings-import:templates
 // @anchor:settings-import:study
 // @anchor:settings-import:planner
@@ -94,6 +96,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "updates", title: "Updates", icon: CircleArrowUp, order: 90, component: UpdatesSettings, keywords: ["version", "release", "changelog", "what's new"] },
   // @anchor:settings:onboarding
   // @anchor:settings:files
+  { id: "templates", title: "Templates", icon: TemplatesSettingsIcon, order: 35, component: TemplatesSettings, keywords: ["template", "daily note", "starter", "variables"] },
   // @anchor:settings:templates
   // @anchor:settings:study
   // @anchor:settings:planner

@@ -4,12 +4,12 @@ import {
   Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, Link as LinkIcon,
   List, ListOrdered, Quote, Code, Minus, FileText, Underline as UnderlineIcon,
   Palette, Plus, X, Save, Edit3, FilePlus, Link2, ArrowLeft,
-  Grid3x3, CheckSquare, ListPlus,
+  Grid3x3, CheckSquare, ListPlus, Sparkles,
 } from "lucide-react";
 import { useAetherStore } from "../lib/store";
 import { useVaultTasksStore } from "../lib/vaultTasksStore";
 import { Button, EmptyState, Input, Modal } from "../ui";
-import { writeNote, createNote, getBacklinks, getVaultNotes, getNoteContent } from "../lib/ipc";
+import { writeNote, getBacklinks, getVaultNotes, getNoteContent } from "../lib/ipc";
 import { createAutosaveScheduler } from "../lib/autosave";
 import { subscribeNoteReload } from "../lib/noteEditorBus";
 import { noteEditorExtensions } from "../lib/editor/extensions";
@@ -22,6 +22,11 @@ import { BacklinksPanel } from "./BacklinksPanel";
 import { NoteProperties } from "./NoteProperties";
 import { findUnlinkedMentions, linkMentions } from "../lib/mentions";
 import type { Backlink, VaultNote } from "../types";
+import { useShellStore } from "../shell/shellStore";
+import { setActiveNoteEditor, takePendingCursor } from "../lib/writing/editorBridge";
+import { placeCaretInBody } from "../lib/writing/editorOps";
+import { useWritingStore } from "../lib/writing/store";
+import { WritingTools } from "./writing/WritingTools";
 
 /**
  * Scroll the canvas to the block showing 0-based `line` of the note file and
@@ -78,8 +83,6 @@ export function NoteEditor() {
   const [showBacklinks, setShowBacklinks] = useState(false);
   const [showUnlinked, setShowUnlinked] = useState(false);
   const [unlinkedMentions, setUnlinkedMentions] = useState<UnlinkedHit[]>([]);
-  const [newNoteName, setNewNoteName] = useState("");
-  const [showNewNote, setShowNewNote] = useState(false);
   const [showColor, setShowColor] = useState(false);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkUrl, setLinkUrl] = useState("https://");
@@ -260,6 +263,15 @@ export function NoteEditor() {
         canvasPathRef.current = selectedNotePath;
         setLoadedPath(selectedNotePath);
 
+        // A note just created from a template asks for the caret at {{cursor}}.
+        const cursor = takePendingCursor(selectedNotePath);
+        if (cursor !== null && editor && !editor.isDestroyed) {
+          const offset = cursor - ((rawContent || "").length - body.length);
+          requestAnimationFrame(() => {
+            if (!editor.isDestroyed && canvasPathRef.current === selectedNotePath) placeCaretInBody(editor, body, offset);
+          });
+        }
+
         const noteName = selectedNotePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
         void getBacklinks(noteName)
           .then((bls) => {
@@ -357,22 +369,19 @@ export function NoteEditor() {
     void saveCurrentNote(joinFrontmatter(frontmatterRef.current, bodyRef.current), target);
   }, [editor, autosave, saveCurrentNote]);
 
-  const handleCreateNote = useCallback(async () => {
-    const name = newNoteName.trim();
-    if (!name) return;
-    setError(null);
-    try {
-      const path = await createNote(name, `# ${name}\n\n`);
-      const notes = await getVaultNotes();
-      setVaultNotes(notes);
-      setShowNewNote(false);
-      setNewNoteName("");
-      selectNote(path);
-      setView("editor");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [newNoteName, setVaultNotes, selectNote, setView]);
+  const openNewNote = () => useShellStore.getState().setNewNoteOpen(true);
+
+  // Commands, template dialogs and the AI tools act on the loaded note.
+  useEffect(() => {
+    if (!editor || !loadedPath) return;
+    return setActiveNoteEditor({
+      editor,
+      path: loadedPath,
+      markdown: () => joinFrontmatter(frontmatterRef.current, bodyRef.current),
+      frontmatter: () => frontmatterRef.current,
+      setFrontmatter: handleFrontmatterChange,
+    });
+  }, [editor, loadedPath, handleFrontmatterChange]);
 
   if (!selectedNotePath) {
     return (
@@ -383,34 +392,11 @@ export function NoteEditor() {
             title="No note selected"
             description="Pick a note from the sidebar or create a new one to start writing."
             action={
-              !showNewNote && (
-                <Button variant="primary" iconLeft={<FilePlus size={14} />} onClick={() => setShowNewNote(true)}>
-                  New note
-                </Button>
-              )
+              <Button variant="primary" iconLeft={<FilePlus size={14} />} onClick={openNewNote}>
+                New note
+              </Button>
             }
           />
-          {showNewNote && (
-            <form
-              className="note-new-note-inline"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleCreateNote();
-              }}
-            >
-              <Input
-                type="text"
-                placeholder="Note name…"
-                value={newNoteName}
-                onChange={(e) => setNewNoteName(e.target.value)}
-                autoFocus
-                className="note-new-note-input"
-                aria-label="Note name"
-              />
-              <Button type="submit" variant="primary">Create</Button>
-              <Button variant="ghost" onClick={() => setShowNewNote(false)}>Cancel</Button>
-            </form>
-          )}
         </div>
       </div>
     );
@@ -446,7 +432,7 @@ export function NoteEditor() {
         })}
         <button
           className="tab-new-btn"
-          onClick={() => setShowNewNote(true)}
+          onClick={openNewNote}
           title="New note"
         >
           <Plus size={14} />
@@ -501,6 +487,20 @@ export function NoteEditor() {
       {/* ── Rich Formatting Toolbar (matching NoPes V3 Toolbar) ── */}
       {editor && (
         <div className="editor-toolbar">
+          <button
+            className="toolbar-btn toolbar-btn-ai"
+            title="AI writing tools"
+            aria-label="AI writing tools"
+            // Keep the canvas selection.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => useWritingStore.getState().openMenu()}
+          >
+            <Sparkles size={14} />
+            <span>AI</span>
+          </button>
+
+          <div className="toolbar-divider" />
+
           <button
             className={`toolbar-btn ${editor.isActive("heading", { level: 1 }) ? "is-active" : ""}`}
             title="Heading 1"
@@ -766,6 +766,8 @@ export function NoteEditor() {
         </div>
       </div>
 
+      {editor && loadedPath && <WritingTools editor={editor} notePath={loadedPath} />}
+
       {/* ── Link Modal ─────────────────────────────────────────── */}
       <Modal
         open={showLinkModal}
@@ -813,36 +815,6 @@ export function NoteEditor() {
         </div>
       </Modal>
 
-      {/* ── Inline New Note Modal ───────────────────────────────── */}
-      <Modal
-        open={showNewNote}
-        onClose={() => setShowNewNote(false)}
-        title="New note"
-        icon={FilePlus}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setShowNewNote(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void handleCreateNote()} disabled={!newNoteName.trim()}>
-              Create
-            </Button>
-          </>
-        }
-      >
-        <div className="ui-field">
-          <label className="ui-field-label" htmlFor="note-new-name">Note name</label>
-          <Input
-            id="note-new-name"
-            autoFocus
-            value={newNoteName}
-            onChange={(e) => setNewNoteName(e.target.value)}
-            placeholder="e.g. Weekly review"
-            onKeyDown={(e) => e.key === "Enter" && handleCreateNote()}
-          />
-        </div>
-      </Modal>
     </div>
   );
 }
