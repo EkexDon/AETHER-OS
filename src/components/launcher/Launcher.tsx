@@ -8,6 +8,7 @@ import { isMacPlatform } from "../../lib/shortcuts";
 import { useSearchStore } from "../../lib/searchStore";
 import { parseQuery, placeholderFor, QUERY_PREFIXES } from "../../lib/search/prefix";
 import {
+  answerItems,
   bookmarkItems,
   clipItems,
   commandItems,
@@ -23,7 +24,7 @@ import {
 } from "../../lib/search/launcherItems";
 import { loadBookmarks, matchBookmarks } from "../../lib/search/sources";
 import { editorLabel, openBookmark, openClip, openCommand, openHit } from "../../lib/search/actions";
-import { Kbd, Modal, Spinner, cx } from "../../ui";
+import { Kbd, Modal, Spinner, cx, toast } from "../../ui";
 import { HighlightedSnippet, HighlightedText } from "../search/Highlighted";
 import { LAUNCHER_PER_KIND, useLauncherSearch } from "./useLauncherSearch";
 
@@ -46,6 +47,8 @@ export function primaryLabel(item: LauncherItem): string {
     case "bookmark":
       return "Open in browser";
     case "clip":
+      return "Copy";
+    case "answer":
       return "Copy";
     case "prefix":
       return "Use prefix";
@@ -170,7 +173,7 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
         commands: 200,
       });
     }
-    const items: LauncherItem[] = [];
+    const items: LauncherItem[] = parsed.mode === "all" ? answerItems(text) : [];
     const matching = parsed.includeCommands ? commandItems(enabled, text, frecencyById) : [];
     items.push(...matching);
     items.push(...hitItems(hits, text));
@@ -216,6 +219,9 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
           break;
         case "bookmark":
           void openBookmark(action.url, action.title);
+          break;
+        case "answer":
+          void navigator.clipboard.writeText(action.text).then(() => toast.success(`${item.title} copied`), () => toast.error("Could not copy"));
           break;
         case "clip":
           void openClip(action.id, action.preview, { alternate });

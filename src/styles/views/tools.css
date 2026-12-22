@@ -1,0 +1,501 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   Control center, apps and tools.
+   ───────────────────────────────────────────────────────────────────────── */
+.ui-range {
+  height: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--color-accent) var(--done, 0%), var(--color-fill-strong) var(--done, 0%));
+}
+
+.ui-range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  -webkit-appearance: none;
+  border-radius: var(--radius-full);
+  background: var(--color-knob);
+  box-shadow: var(--shadow-knob);
+}
+
+.ui-range:focus-visible {
+  outline: 2px solid var(--color-accent-border);
+  outline-offset: 6px;
+}
+
+/* ── Control center ───────────────────────────────────────────── */
+.control-center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.control-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.control-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: 14px;
+  background: var(--color-fill-subtle);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+}
+
+.control-tile:hover {
+  background: var(--color-fill-hover);
+}
+
+.control-tile:active {
+  transform: scale(0.97);
+}
+
+.control-tile.is-on {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.control-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-4) 0 var(--space-2);
+  border-radius: 14px;
+  background: var(--color-fill-subtle);
+}
+
+.control-volume button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+}
+
+.control-volume button:hover {
+  background: var(--color-fill-hover);
+}
+
+.control-volume input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Apps ─────────────────────────────────────────────────────── */
+.apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--space-2);
+}
+
+.apps-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  border-radius: 18px;
+}
+
+.apps-grid button:hover {
+  background: var(--color-fill-hover);
+}
+
+.apps-grid button:hover .app-icon {
+  transform: translateY(-3px) scale(1.04);
+}
+
+.apps-grid button:active .app-icon {
+  transform: scale(0.94);
+}
+
+.apps-grid button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-icon {
+  width: 64px;
+  height: 64px;
+  transition: transform var(--motion-slow) var(--ease-spring);
+}
+
+.app-icon.is-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin: 4px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, hsl(var(--hue) 62% 58%), hsl(calc(var(--hue) + 24) 64% 42%));
+  box-shadow: var(--shadow-sm);
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+/* ── Calculator ───────────────────────────────────────────────── */
+.calculator {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.calculator-screen {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  text-align: right;
+}
+
+.calculator-screen input {
+  width: 100%;
+  border: none;
+  background: none;
+  font-size: 34px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  text-align: right;
+}
+
+.calculator-screen input:focus {
+  outline: none;
+}
+
+.calculator-screen output {
+  min-height: 26px;
+  color: var(--color-fg-tertiary);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.calculator-keys button {
+  aspect-ratio: 1.18;
+  border-radius: 22px;
+  background: var(--color-fill-subtle);
+  font-size: 22px;
+  font-weight: 500;
+  transition: background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+}
+
+.calculator-keys button:hover {
+  background: var(--color-fill-active);
+}
+
+.calculator-keys button:active {
+  transform: scale(0.94);
+}
+
+.calculator-keys .is-mod {
+  background: var(--color-fill-strong);
+}
+
+.calculator-keys .is-op {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.calculator-keys button:last-child {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.calculator aside > p {
+  max-width: 36ch;
+  padding-top: var(--space-5);
+  color: var(--color-fg-tertiary);
+  line-height: 1.7;
+}
+
+.calculator aside ul {
+  list-style: none;
+}
+
+.calculator aside li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.calculator aside li button:first-child {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-1);
+  color: var(--color-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator aside strong {
+  color: var(--color-fg-primary);
+}
+
+/* ── Timer and stopwatch ──────────────────────────────────────── */
+.clock-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.clock-tools section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border-subtle);
+}
+
+.clock-tools h2 {
+  align-self: flex-start;
+  font-size: 16px;
+  font-weight: var(--weight-semibold);
+}
+
+.clock-face {
+  font-size: 64px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.clock-bar {
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-active);
+}
+
+.clock-bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  transform-origin: left;
+  transition: transform 500ms linear;
+}
+
+.clock-actions,
+.clock-own {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.clock-own {
+  width: 100%;
+}
+
+.clock-own > :first-child {
+  flex: 1;
+}
+
+.clock-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.clock-presets button {
+  padding: var(--space-3) 0;
+  border-radius: 16px;
+  background: var(--color-fill-subtle);
+  color: var(--color-fg-tertiary);
+}
+
+.clock-presets button:hover {
+  background: var(--color-fill-active);
+}
+
+.clock-presets strong {
+  color: var(--color-fg-primary);
+  font-size: 22px;
+}
+
+.clock-laps {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.clock-laps li {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: var(--space-1-5) var(--space-1);
+  border-top: 1px solid var(--color-border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-laps span:first-child {
+  color: var(--color-fg-tertiary);
+}
+
+.clock-laps span:not(:first-child) {
+  text-align: right;
+}
+
+/* ── Units ────────────────────────────────────────────────────── */
+.converter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 640px;
+}
+
+.converter-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.converter-groups button {
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-fill-subtle);
+}
+
+.converter-groups button:hover {
+  background: var(--color-fill-hover);
+}
+
+.converter-groups .is-active {
+  background: var(--color-fg-primary);
+  color: var(--color-fg-inverse);
+}
+
+.converter-input {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.converter dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2-5) var(--space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.converter dt {
+  color: var(--color-fg-secondary);
+}
+
+.converter dd {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Developer tools ──────────────────────────────────────────── */
+.dev-tools {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.dev-tools nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dev-tools nav button {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.dev-tools nav button:hover {
+  background: var(--color-fill-hover);
+}
+
+.dev-tools nav .is-active {
+  background: var(--color-fill-active);
+  font-weight: var(--weight-medium);
+}
+
+.dev-tools .mono,
+.dev-output pre {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dev-output {
+  margin-top: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border-subtle);
+}
+
+.dev-output header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 36px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  color: var(--color-fg-tertiary);
+  font-size: var(--text-sm);
+}
+
+.dev-output header span {
+  flex: 1;
+}
+
+.dev-output pre {
+  min-height: 160px;
+  max-height: 46vh;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dev-output .is-error {
+  color: var(--color-danger-text, var(--color-danger));
+}
+
+@container (max-width: 700px) {
+  .calculator,
+  .clock-tools,
+  .dev-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .calculator > div {
+    max-width: 320px;
+  }
+  .dev-tools nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

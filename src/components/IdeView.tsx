@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useIdeStore, isDirty } from "../lib/ideStore";
+import { isViewShown } from "../shell/split";
 import { useAetherStore } from "../lib/store";
 import {
   getProjectDirs,
@@ -193,7 +194,7 @@ export function IdeView() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The editor stays mounted behind other views.
-      if (useAetherStore.getState().view !== "ide") return;
+      if (!isViewShown("ide") || document.activeElement?.closest('.view-frame:not([data-view="ide"])')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void handleSave();

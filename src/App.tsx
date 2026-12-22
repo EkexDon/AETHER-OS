@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useAetherStore } from "./lib/store";
 import { initTheme } from "./lib/theme";
 import { initAppearance, useAppearanceStore } from "./lib/appearance";
-import { getVaultPath, getVaultNotes, getVaultStats, getVaultGraph, getHealth } from "./lib/ipc";
+import { getVaultPath, getVaultNotes, getVaultStats, getVaultGraph, getHealth, isTauriRuntime } from "./lib/ipc";
 import { getView } from "./views/registry";
 import { useAreaStore } from "./views/areas";
+import type { ViewMode } from "./views/modes";
 import { VaultSidebar } from "./components/VaultSidebar";
 import { AgentChat } from "./components/AgentChat";
 import { Launcher } from "./components/launcher/Launcher";
@@ -15,6 +16,7 @@ import { Toolbar } from "./shell/Toolbar";
 import { Dock } from "./shell/Dock";
 import { useSky } from "./shell/sky";
 import { ViewHost } from "./shell/ViewHost";
+import { NAVIGATE_EVENT } from "./shell/windows";
 import { ShortcutsOverlay } from "./shell/ShortcutsOverlay";
 import { NewNoteDialog } from "./shell/NewNoteDialog";
 import { FeatureHosts } from "./shell/FeatureHosts";
@@ -58,6 +60,27 @@ export function App() {
   useSky();
 
   useEffect(() => useAreaStore.getState().remember(view), [view]);
+
+  // Windows with a single view send everything else here.
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void (async () => {
+      const [{ listen }, { getCurrentWindow }] = await Promise.all([import("@tauri-apps/api/event"), import("@tauri-apps/api/window")]);
+      const off = await listen<ViewMode>(NAVIGATE_EVENT, ({ payload }) => {
+        if (!getView(payload)) return;
+        useAetherStore.getState().setView(payload);
+        void getCurrentWindow().setFocus();
+      });
+      if (gone) off();
+      else stop = off;
+    })().catch((e: unknown) => console.error("Window messages are off:", e));
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, []);
 
   // Drag updates are coalesced into animation frames: one layout pass per
   // frame instead of one React render per mousemove event.

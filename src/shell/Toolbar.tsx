@@ -12,6 +12,7 @@ import { AgentOrb } from "./AgentOrb";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 import { StatusMenu } from "./StatusMenu";
 import { useShellStore } from "./shellStore";
+import { useViewMenu } from "./ViewMenu";
 import { useStatusItems } from "./statusbar/registry";
 
 /** What the "+" menu creates, by command id; `null` draws a line. */
@@ -39,7 +40,7 @@ export function Toolbar() {
         {definition?.vaultSidebar && (
           <IconButton
             label={sidebarHidden ? "Show sidebar" : "Hide sidebar"}
-            shortcut="mod+\\"
+            shortcut="mod+shift+s"
             icon={<PanelLeft size={16} />}
             tooltipPlacement="bottom"
             onClick={toggleSidebar}
@@ -88,6 +89,7 @@ function hasTabs(view: ViewMode): boolean {
 function AreaTabs() {
   const view = useAetherStore((s) => s.view);
   const setView = useAetherStore((s) => s.setView);
+  const { menu, openMenu } = useViewMenu();
   const area = areaOf(view);
   const more = area?.more ?? [];
   if (!area || !hasTabs(view)) return <div className="toolbar-tabs is-empty" data-tauri-drag-region />;
@@ -103,6 +105,7 @@ function AreaTabs() {
           className={cx("toolbar-tab", view === mode && "is-active")}
           aria-current={view === mode ? "page" : undefined}
           onClick={() => setView(mode)}
+          onContextMenu={(e) => openMenu(e, mode)}
         >
           {label(mode)}
         </button>
@@ -142,6 +145,7 @@ function AreaTabs() {
           )}
         </Popover>
       )}
+      {menu}
     </nav>
   );
 }

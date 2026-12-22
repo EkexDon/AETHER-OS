@@ -648,20 +648,6 @@ pre.quick-look-page {
 
 .now-playing input {
   flex: 1;
-  height: 5px;
-  appearance: none;
-  -webkit-appearance: none;
-  border-radius: var(--radius-full);
-  background: linear-gradient(90deg, var(--color-accent) var(--done, 0%), var(--color-fill-strong) var(--done, 0%));
-}
-
-.now-playing input::-webkit-slider-thumb {
-  width: 14px;
-  height: 14px;
-  -webkit-appearance: none;
-  border-radius: var(--radius-full);
-  background: var(--color-knob);
-  box-shadow: var(--shadow-knob);
 }
 
 .now-playing-disc {

@@ -16,6 +16,8 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 import { Dock } from "./Dock";
 import { Toolbar } from "./Toolbar";
 import { ViewHost, enterFrom } from "./ViewHost";
+import { useSplitStore } from "./split";
+import { windowView } from "./windows";
 import { skyPhase } from "./sky";
 import { useShellStore } from "./shellStore";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
@@ -171,6 +173,61 @@ describe("global shortcuts", () => {
     fireEvent.keyDown(window, { key: "k" });
     await act(async () => undefined);
     expect(useShellStore.getState().launcherOpen).toBe(false);
+  });
+});
+
+describe("split view", () => {
+  beforeEach(() => {
+    useSplitStore.setState({ beside: null });
+    useAetherStore.setState({ view: "tools" });
+  });
+  const Host = () => <ViewHost view={useAetherStore((s) => s.view)} />;
+  const frame = (mode: string) => document.querySelector(`.view-frame[data-view="${mode}"]`);
+
+  it("asks what goes beside, changes sides and closes", async () => {
+    render(<Host />);
+    act(() => useSplitStore.getState().toggle());
+    fireEvent.click(screen.getByRole("button", { name: "Media" }));
+    expect(frame("media")).toHaveClass("is-beside");
+    expect(frame("tools")).not.toHaveClass("is-beside");
+    const tools = frame("tools");
+    fireEvent.click(screen.getByRole("button", { name: "Change sides" }));
+    expect(useAetherStore.getState().view).toBe("media");
+    expect(frame("tools")).toBe(tools);
+    expect(tools).toHaveClass("is-beside");
+    // Going to what is already there keeps both halves as they are.
+    act(() => useAetherStore.getState().setView("tools"));
+    expect(useAetherStore.getState().view).toBe("media");
+    expect(useSplitStore.getState().beside).toBe("tools");
+    expect(document.querySelector(".split-pulse")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change sides" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the right half" }));
+    expect(frame("media")).toBeNull();
+    await screen.findByLabelText("Calculation");
+  });
+
+  it("opens beside from the dock's right-click menu and moves the line", () => {
+    render(
+      <>
+        <Dock />
+        <Host />
+      </>
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Files" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open beside" }));
+    expect(useSplitStore.getState().beside).toBe("files");
+    const line = screen.getByRole("separator", { name: "Resize both halves" });
+    act(() => useSplitStore.getState().setRatio(0.5));
+    fireEvent.keyDown(line, { key: "ArrowRight" });
+    expect(line).toHaveAttribute("aria-valuenow", "55");
+    act(() => useSplitStore.getState().setRatio(0.01));
+    expect(line).toHaveAttribute("aria-valuenow", "25");
+  });
+
+  it("only gives safe views a window of their own", () => {
+    expect(windowView("?window=files")).toBe("files");
+    expect(windowView("?window=editor")).toBeNull();
+    expect(windowView("")).toBeNull();
   });
 });
 

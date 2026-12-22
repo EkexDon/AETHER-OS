@@ -75,9 +75,10 @@ export const AREAS: Area[] = [
     id: "system",
     label: "System",
     icon: Gauge,
-    description: "This computer, clipboard, sync and plugins",
+    description: "Apps, tools and this computer",
     shortcut: "mod+7",
-    tabs: ["monitor", "clipboard", "sync", "plugins"],
+    tabs: ["apps", "tools", "monitor", "clipboard"],
+    more: ["sync", "plugins"],
   },
 ];
 

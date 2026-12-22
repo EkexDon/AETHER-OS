@@ -6,7 +6,8 @@ import {
   Palette, Plus, X, Save, Edit3, FilePlus, Link2, ArrowLeft,
   Grid3x3, CheckSquare, ListPlus, Sparkles,
 } from "lucide-react";
-import { relativeFolder } from "../lib/home/format";
+import { relativeFolder, relativeTime } from "../lib/home/format";
+import { recentNotes } from "../lib/home/recent";
 import { useAetherStore } from "../lib/store";
 import { useVaultTasksStore } from "../lib/vaultTasksStore";
 import { Button, EmptyState, Input, Modal } from "../ui";
@@ -387,19 +388,33 @@ export function NoteEditor() {
   }, [editor, loadedPath, handleFrontmatterChange]);
 
   if (!selectedNotePath) {
+    const recent = recentNotes(vaultNotes, 6);
     return (
       <div className="editor-shell">
         <div className="note-editor-empty">
           <EmptyState
             icon={Edit3}
-            title="No note selected"
-            description="Pick a note from the sidebar or create a new one to start writing."
+            title="Which note?"
+            description={recent.length > 0 ? "These were changed last." : "Create your first one and start writing."}
             action={
               <Button variant="primary" iconLeft={<FilePlus size={14} />} onClick={openNewNote}>
                 New note
               </Button>
             }
           />
+          {recent.length > 0 && (
+            <ul className="note-recent" aria-label="Recent notes">
+              {recent.map((note) => (
+                <li key={note.path}>
+                  <button type="button" onClick={() => useAetherStore.getState().selectNote(note.path)}>
+                    <FileText size={14} aria-hidden="true" />
+                    <span>{note.name.replace(/\.md$/i, "")}</span>
+                    <small>{relativeTime(note.mtime * 1000, Date.now())}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     );

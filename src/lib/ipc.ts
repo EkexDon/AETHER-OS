@@ -54,4 +54,5 @@ export * from "./ipc/study";
 // @anchor:ipc:study
 export * from "./ipc/remote";
 export * from "./ipc/finder";
+export * from "./ipc/controls";
 // @anchor:ipc:planner

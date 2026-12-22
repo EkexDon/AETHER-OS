@@ -1272,3 +1272,38 @@
   font-weight: var(--weight-medium);
   color: var(--color-accent);
 }
+
+/* Without a note: the last few, one click away. */
+.note-recent {
+  width: min(360px, 100%);
+  margin-top: var(--space-3);
+  list-style: none;
+}
+
+.note-recent button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  height: 38px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+
+.note-recent button:hover {
+  background: var(--color-fill-hover);
+}
+
+.note-recent svg,
+.note-recent small {
+  color: var(--color-fg-tertiary);
+}
+
+.note-recent span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -32,6 +32,8 @@ pub struct AppState {
     pub lsp: Arc<LspManager>,
     /// The file manager; off until the person agrees.
     pub files: Arc<engine::file_manager::FileManager>,
+    /// Volume, Wi-Fi, staying awake.
+    pub controls: Arc<engine::system_controls::SystemControls>,
     /// Running clone / fetch / pull / push operations.
     pub git_jobs: Arc<engine::git_remote::GitJobs>,
     /// Handle for emitting LSP messages to the webview.
@@ -180,6 +182,7 @@ pub fn run() {
                     &data_dir,
                     &app.path().home_dir()?,
                 )?),
+                controls: Arc::default(),
                 git_jobs: Arc::default(),
                 lsp_app: app.handle().clone(),
                 calendar,
@@ -260,6 +263,13 @@ pub fn run() {
             commands::file_manager_commands::cmd_fm_allow_media,
             commands::file_manager_commands::cmd_fm_open,
             commands::file_manager_commands::cmd_fm_reveal,
+            commands::system_controls_commands::cmd_controls_state,
+            commands::system_controls_commands::cmd_controls_set_volume,
+            commands::system_controls_commands::cmd_controls_set_wifi,
+            commands::system_controls_commands::cmd_controls_set_awake,
+            commands::system_controls_commands::cmd_controls_screenshot,
+            commands::system_controls_commands::cmd_quit_process,
+            commands::system_controls_commands::cmd_app_icon,
             commands::remote_commands::cmd_git_clone,
             commands::remote_commands::cmd_git_cancel,
             commands::remote_commands::cmd_git_fetch,
@@ -540,6 +550,12 @@ pub fn run() {
             } if label == "main" && commands::app_commands::intercept_quit(app_handle) => {
                 api.prevent_close();
             }
+            // Windows with a single view do not outlive the main window.
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => app_handle.exit(0),
             // ⌘Q (custom menu item) and other `AppHandle::exit` calls.
             tauri::RunEvent::ExitRequested { code, api, .. }
                 if commands::app_commands::exit_request_can_prompt(code)

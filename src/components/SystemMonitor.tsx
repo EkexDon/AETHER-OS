@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Cpu, MemoryStick, HardDrive, Wifi, Battery, Activity, Clock, Pause, Play, ArrowDown, ArrowUp } from "lucide-react";
-import { Badge, Button, EmptyState, Spinner, ViewHeader } from "../ui";
+import { Cpu, MemoryStick, HardDrive, Wifi, Battery, Activity, Clock, Pause, Play, ArrowDown, ArrowUp, X } from "lucide-react";
+import { Badge, Button, EmptyState, IconButton, Spinner, ViewHeader, confirmAction, toast } from "../ui";
 import { useTokens } from "../lib/tokens";
 
 const SPARK_TOKENS = ["--color-accent", "--color-info"] as const;
-import { getSystemMetrics, isDesktopRuntime } from "../lib/ipc";
+import { getSystemMetrics, isDesktopRuntime, quitProcess } from "../lib/ipc";
 import type { SystemMetrics } from "../types";
 
 const POLL_INTERVAL_MS = 2000;
@@ -30,6 +30,18 @@ function formatUptime(seconds: number): string {
   if (h > 0) return `${h}h ${m}m`;
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
+}
+
+/** Ask first, then ask the process to end. */
+async function endProcess(pid: number, name: string) {
+  const sure = await confirmAction({ title: `End “${name}”?`, description: "Work that is not saved there is lost.", action: "End it", danger: true });
+  if (!sure) return;
+  try {
+    await quitProcess(pid);
+    toast.success(`“${name}” was asked to end`);
+  } catch (e) {
+    toast.error(`Could not end “${name}”`, { description: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 function MiniSparkline({ data, max, color }: { data: number[]; max: number; color: string }) {
@@ -275,6 +287,7 @@ export function SystemMonitor() {
                   <th>Name</th>
                   <th className="is-num">CPU %</th>
                   <th className="is-num">Memory</th>
+                  <th aria-label="End" />
                 </tr>
               </thead>
               <tbody>
@@ -284,6 +297,9 @@ export function SystemMonitor() {
                     <td className="monitor-proc-name">{proc.name}</td>
                     <td className="monitor-proc-cpu is-num">{proc.cpu_usage.toFixed(1)}</td>
                     <td className="monitor-proc-mem is-num">{formatBytes(proc.memory)}</td>
+                    <td className="monitor-proc-end">
+                      <IconButton size="sm" label={`End ${proc.name}`} icon={<X size={14} />} onClick={() => void endProcess(proc.pid, proc.name)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

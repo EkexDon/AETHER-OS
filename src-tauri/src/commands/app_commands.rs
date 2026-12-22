@@ -125,6 +125,7 @@ pub fn intercept_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
 /// note-history watcher.
 pub fn shutdown_engines(state: &AppState) {
     state.lsp.stop_all();
+    let _ = state.controls.set_awake(false);
     state.sync.shutdown();
     state.history.shutdown();
 }

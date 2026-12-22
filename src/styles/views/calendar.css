@@ -635,7 +635,7 @@
   font-size: var(--text-sm);
 }
 
-@container (max-width: 640px) {
+@container (max-width: 760px) {
   .calendar-event-list {
     display: none;
   }

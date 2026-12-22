@@ -534,7 +534,7 @@ impl FileManager {
             .filter_map(|p| describe(&p))
             .take(MAX_FOUND)
             .collect();
-        found.sort_by(|a, b| b.modified.cmp(&a.modified));
+        found.sort_by_key(|e| std::cmp::Reverse(e.modified));
         Ok(found)
     }
 
@@ -559,7 +559,7 @@ impl FileManager {
             .filter_map(|p| describe(&p))
             .filter(|e| e.kind == kind)
             .collect();
-        found.sort_by(|a, b| b.modified.cmp(&a.modified));
+        found.sort_by_key(|e| std::cmp::Reverse(e.modified));
         found.truncate(MAX_MEDIA);
         Ok(found)
     }
@@ -929,7 +929,7 @@ mod tests {
         );
         assert_eq!(d.files.move_into(&both[..1], &uni).expect("move").len(), 1);
         assert!(d.home.join("Documents/Uni/song.mp3").exists());
-        assert!(d.files.move_into(&[uni.clone()], &uni).is_err());
+        assert!(d.files.move_into(std::slice::from_ref(&uni), &uni).is_err());
         assert!(d.files.move_into(&[d.at("Documents")], &uni).is_err());
     }
 
@@ -1006,7 +1006,7 @@ mod tests {
         assert!(d.files.list(&path, false).is_err());
         d.files.add_place(&path).expect("add");
         assert_eq!(d.files.list(&path, false).expect("list").entries.len(), 1);
-        assert!(d.files.trashable(&[path.clone()]).is_err());
+        assert!(d.files.trashable(std::slice::from_ref(&path)).is_err());
         d.files.remove_place(&path).expect("remove");
         assert!(d.files.list(&path, false).is_err());
         assert!(d.files.add_place("/usr").is_err());

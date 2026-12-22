@@ -629,14 +629,167 @@
   flex-direction: column;
   overflow: hidden;
   background: var(--color-bg);
-  container-type: inline-size;
 }
 
-.view-frame {
+.view-host {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.view-frame {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+/* ── Two views side by side ───────────────────────────────────── */
+.view-host.is-split {
+  display: grid;
+  grid-template-columns: minmax(0, var(--split)) 1px minmax(0, 1fr);
+  grid-template-rows: 34px minmax(0, 1fr);
+}
+
+.is-split > .view-frame {
+  grid-row: 1 / 3;
+  grid-column: 1;
+}
+
+.is-split > .view-frame.is-beside {
+  grid-row: 2;
+  grid-column: 3;
+}
+
+.split-line {
+  position: relative;
+  z-index: 2;
+  grid-row: 1 / 3;
+  grid-column: 2;
+  background: var(--color-border);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.split-line::after {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.split-line:hover,
+.split-line:focus-visible {
+  outline: none;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.split-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  grid-row: 1;
+  grid-column: 3;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+}
+
+.split-bar > :first-child {
+  margin-right: auto;
+}
+
+.split-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.split-title:hover {
+  background: var(--color-fill-hover);
+}
+
+.split-pulse {
+  z-index: 3;
+  grid-row: 1 / 3;
+  grid-column: 3;
+  box-shadow: inset 0 0 0 3px var(--color-accent);
+  pointer-events: none;
+  animation: split-pulse 700ms var(--ease-out) both;
+}
+
+@keyframes split-pulse {
+  to { opacity: 0; }
+}
+
+.split-choose {
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+
+.split-choose h2 {
+  font-size: 20px;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.split-views {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 420px;
+}
+
+.split-views section {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-left: 36px;
+}
+
+.split-area {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--area);
+  color: #ffffff;
+}
+
+.split-views button {
+  height: 28px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-full);
+  background: var(--color-fill-subtle);
+  font-size: var(--text-base);
+}
+
+.split-views button:hover {
+  background: var(--color-fill-active);
+}
+
+.app-root.is-pane > .main-content {
+  background: var(--color-bg);
 }
 
 /* A view arrives from where its place is: along the dock or its tabs. */

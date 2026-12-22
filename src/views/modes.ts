@@ -41,6 +41,8 @@ export type ViewMode =
   | "planner"
   | "files"
   | "media"
+  | "apps"
+  | "tools"
   // @anchor:mode:planner
   ;
 

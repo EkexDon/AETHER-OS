@@ -26,6 +26,7 @@ import { exportHandlers } from "./export";
 import { gitHandlers } from "./git";
 import { remoteHandlers } from "./remote";
 import { finderHandlers } from "./finder";
+import { controlsHandlers } from "./controls";
 import { historyHandlers } from "./history";
 import { homeHandlers } from "./home";
 import { ideHandlers } from "./ide";
@@ -73,6 +74,7 @@ export const mockHandlers: MockHandlerMap = {
   ...gitHandlers,
   ...remoteHandlers,
   ...finderHandlers,
+  ...controlsHandlers,
   ...calendarHandlers,
   ...lspHandlers,
   ...tasksHandlers,

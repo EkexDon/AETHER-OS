@@ -4,12 +4,13 @@
  * sections. Kept free of React so it is unit-testable.
  */
 import type { LucideIcon } from "lucide-react";
-import { CornerDownLeft } from "lucide-react";
+import { Calculator, CornerDownLeft } from "lucide-react";
 import type { ClipItem, RecentHit, SearchHit } from "../../types";
 import type { CommandContribution } from "../commands/registry";
 import { COMMAND_GROUPS } from "../commands/registry";
 import { launcherScore, matchPositions } from "./fuzzy";
 import { frecencyBoost } from "./frecency";
+import { calculate, formatNumber, looksLikeSum } from "../tools/calc";
 import { SECTION_META, SECTION_ORDER, type LauncherSection } from "./kinds";
 import { QUERY_PREFIXES } from "./prefix";
 import { hostOf, type BookmarkEntry } from "./sources";
@@ -20,6 +21,7 @@ export type LauncherAction =
   | { type: "hit"; hit: SearchHit }
   | { type: "bookmark"; url: string; title: string }
   | { type: "clip"; id: string; preview: string }
+  | { type: "answer"; text: string }
   | { type: "prefix"; prefix: string };
 
 /** One row of the launcher. */
@@ -277,6 +279,25 @@ export function sectionJump(groups: LauncherGroup[], index: number, direction: 1
   if (direction === -1 && current >= 0 && index > groups[at].start) return groups[at].start;
   const next = (at + direction + groups.length) % groups.length;
   return groups[next].start;
+}
+
+/** The result of a sum typed into the search field. */
+export function answerItems(query: string): LauncherItem[] {
+  if (!looksLikeSum(query)) return [];
+  const value = calculate(query);
+  if (value === null) return [];
+  return [
+    {
+      key: "answer",
+      section: "answer",
+      title: formatNumber(value),
+      subtitle: `${query.trim()} =`,
+      titlePositions: [],
+      icon: Calculator,
+      score: 1,
+      action: { type: "answer", text: String(Number(value.toPrecision(12))) },
+    },
+  ];
 }
 
 /** Section order when no command matches by name, only by one of its search words. */

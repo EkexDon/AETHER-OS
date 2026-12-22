@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Settings, SlidersHorizontal } from "lucide-react";
 import { useThemeStore, type ThemePreference } from "../lib/theme";
+import { ControlCenter } from "../components/tools/ControlCenter";
 import { IconButton, Kbd, SegmentedControl } from "../ui";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 import { useShellStore } from "./shellStore";
@@ -56,6 +57,7 @@ export function StatusMenu() {
         onClick={() => setOpen(!open)}
       />
       <div className="status-panel" role="dialog" aria-label="Status" hidden={!open}>
+        <ControlCenter open={open} onLeave={() => setOpen(false)} />
         <SegmentedControl<ThemePreference>
           aria-label="Appearance"
           fullWidth

@@ -189,6 +189,7 @@ function NowPlaying({ track }: { track: FileEntry }) {
           <span>{clock(time)}</span>
           <input
             type="range"
+            className="ui-range"
             aria-label="Position"
             min={0}
             max={Math.max(1, duration)}

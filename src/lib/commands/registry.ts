@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
+  AppWindow,
+  Columns2,
   Command as CommandIcon,
   Settings,
   Keyboard,
@@ -23,6 +25,8 @@ import { createCommandContext, type CommandContext } from "./context";
 import { matchesShortcut, type KeyLike } from "../shortcuts";
 import type { ViewMode } from "../../views/modes";
 import { AREAS, neighbourTab } from "../../views/areas";
+import { useSplitStore } from "../../shell/split";
+import { canOpenWindow, openInWindow } from "../../shell/windows";
 // Feature command imports go directly above your anchor:
 import { clipboardCommands } from "../clipboard/commands";
 // @anchor:command-import:clipboard
@@ -53,6 +57,7 @@ import { studyCommands } from "../study/commands";
 // @anchor:command-import:study
 import { plannerCommands } from "../planner/commands";
 import { projectCommands } from "../projects/commands";
+import { toolCommands } from "../tools/commands";
 // @anchor:command-import:planner
 
 export type { CommandContext } from "./context";
@@ -357,9 +362,27 @@ export const CORE_COMMANDS: CommandContribution[] = [
     title: "Show or hide the notes sidebar",
     group: COMMAND_GROUPS.appearance,
     icon: PanelLeft,
-    shortcut: "mod+\\",
+    shortcut: "mod+shift+s",
     keywords: ["sidebar", "tree", "folders", "collapse"],
     run: (ctx) => ctx.toggleSidebar(),
+  },
+  {
+    id: "appearance.split",
+    title: "Split view on or off",
+    group: COMMAND_GROUPS.appearance,
+    icon: Columns2,
+    shortcut: "mod+shift+b",
+    keywords: ["beside", "two", "half", "side by side", "tile"],
+    run: () => useSplitStore.getState().toggle(),
+  },
+  {
+    id: "appearance.window",
+    title: "Open this view in its own window",
+    group: COMMAND_GROUPS.appearance,
+    icon: AppWindow,
+    keywords: ["second", "screen", "monitor", "detach"],
+    when: (ctx) => canOpenWindow(ctx.view),
+    run: (ctx) => openInWindow(ctx.view),
   },
   {
     id: "appearance.toggleDensity",
@@ -398,6 +421,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
   // @anchor:command:study
   ...plannerCommands,
   ...projectCommands,
+  ...toolCommands,
   // @anchor:command:planner
 ];
 

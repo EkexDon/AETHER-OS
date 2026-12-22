@@ -8,6 +8,7 @@ export * from "./ai";
 export * from "./projects";
 export * from "./remote";
 export * from "./finder";
+export * from "./controls";
 export * from "./memory";
 export * from "./terminal";
 export * from "./system";

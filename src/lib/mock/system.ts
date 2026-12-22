@@ -3,6 +3,7 @@
  * memory, disk, network, process and battery readings (mean-reverting
  * random walks, so charts look alive without jumping around).
  */
+import { endedProcesses } from "./controls";
 import type { ProcessInfo, SystemMetrics } from "../../types";
 import { nowSeconds, registerReset, type MockHandlerMap } from "./runtime";
 
@@ -81,6 +82,7 @@ export function sampleMetrics(): SystemMetrics {
   state.charging = state.battery <= 20 ? true : state.battery >= 99 ? false : state.charging;
   state.battery = Math.min(100, Math.max(5, state.battery + (state.charging ? 0.08 : -0.03)));
   const processes: ProcessInfo[] = state.processes
+    .filter((p) => !endedProcesses.has(p.pid))
     .map((p) => ({ pid: p.pid, name: p.name, cpu_usage: round(p.cpu.next(), 1), memory: Math.round(p.memory.next()) }))
     .sort((a, b) => b.cpu_usage - a.cpu_usage);
   return {

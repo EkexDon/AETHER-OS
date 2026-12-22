@@ -1,9 +1,10 @@
 import { Settings } from "lucide-react";
 import { useAetherStore } from "../lib/store";
-import { AREAS, areaOf } from "../views/areas";
+import { AREAS, areaOf, areaTarget } from "../views/areas";
 import { Tooltip, cx } from "../ui";
 import { openArea } from "./navigate";
 import { useShellStore } from "./shellStore";
+import { useViewMenu } from "./ViewMenu";
 
 /**
  * The dock: the few places of the app, each with its own color and always
@@ -14,11 +15,14 @@ export function Dock() {
   const openSettings = useShellStore((s) => s.openSettings);
   const settingsOpen = useShellStore((s) => s.settingsOpen);
   const current = areaOf(view)?.id;
+  const { menu, openMenu } = useViewMenu();
 
   return (
     <nav className="dock" aria-label="Areas">
       <div className="dock-items">
-        {AREAS.map(({ id, label, icon: Icon, description, shortcut }) => (
+        {AREAS.map((area) => {
+          const { id, label, icon: Icon, description, shortcut } = area;
+          return (
           <Tooltip key={id} content={description} shortcut={shortcut} placement="right" delay={500}>
             <button
               type="button"
@@ -26,6 +30,7 @@ export function Dock() {
               data-area={id}
               aria-current={current === id ? "page" : undefined}
               onClick={() => openArea(id)}
+              onContextMenu={(e) => openMenu(e, areaTarget(area, view))}
             >
               <span className="dock-tile" aria-hidden="true">
                 <Icon size={20} strokeWidth={2} />
@@ -33,7 +38,8 @@ export function Dock() {
               <span className="dock-label">{label}</span>
             </button>
           </Tooltip>
-        ))}
+          );
+        })}
       </div>
       <Tooltip content="Settings" shortcut="mod+," placement="right" delay={500} describeChild={false}>
         <button
@@ -45,6 +51,7 @@ export function Dock() {
           <Settings size={18} strokeWidth={1.8} />
         </button>
       </Tooltip>
+      {menu}
     </nav>
   );
 }

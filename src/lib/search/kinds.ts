@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   AppWindow,
+  Calculator,
   Bookmark,
   Brain,
   CalendarDays,
@@ -22,10 +23,11 @@ export const SEARCH_KINDS: SearchKind[] = ["note", "project", "file", "memory", 
  * Launcher sections. Backend kinds plus the client-side sources
  * (recents, commands, browser bookmarks, clipboard history).
  */
-export type LauncherSection = "recents" | "commands" | SearchKind | "bookmark" | "clipboard";
+export type LauncherSection = "answer" | "recents" | "commands" | SearchKind | "bookmark" | "clipboard";
 
 /** Section order in the launcher (and tab order in the Search view). */
 export const SECTION_ORDER: LauncherSection[] = [
+  "answer",
   "recents",
   "commands",
   "note",
@@ -50,6 +52,7 @@ interface SectionMeta {
 
 /** Display metadata of every section. */
 export const SECTION_META: Record<LauncherSection, SectionMeta> = {
+  answer: { label: "Result", singular: "Result", icon: Calculator },
   recents: { label: "Recent", singular: "Recent", icon: Clock3 },
   commands: { label: "Commands", singular: "Command", icon: TerminalSquare },
   note: { label: "Notes", singular: "Note", icon: FileText },

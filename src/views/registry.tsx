@@ -57,7 +57,9 @@ const StudyView = lazy(() => import("../components/study/StudyView").then((m) =>
 // @anchor:view-import:study
 import { CalendarClock as PlannerViewIcon } from "lucide-react";
 const PlannerView = lazy(() => import("../components/planner/PlannerView").then((m) => ({ default: m.PlannerView })));
-import { Folder as FilesViewIcon, Images as MediaViewIcon } from "lucide-react";
+import { Folder as FilesViewIcon, Images as MediaViewIcon, LayoutGrid as AppsViewIcon, Calculator as ToolsViewIcon } from "lucide-react";
+const AppsView = lazy(() => import("../components/tools/AppsView").then((m) => ({ default: m.AppsView })));
+const ToolsView = lazy(() => import("../components/tools/ToolsView").then((m) => ({ default: m.ToolsView })));
 const FilesView = lazy(() => import("../components/finder/FilesView").then((m) => ({ default: m.FilesView })));
 const MediaView = lazy(() => import("../components/finder/MediaView").then((m) => ({ default: m.MediaView })));
 // @anchor:view-import:planner
@@ -204,6 +206,8 @@ export const VIEWS: ViewDefinition[] = [
   { mode: "study", label: "Study", icon: StudyViewIcon, component: StudyView, description: "Flashcards from your notes with spaced repetition" },
   // @anchor:view:study
   { mode: "files", label: "Files", icon: FilesViewIcon, component: FilesView, description: "Your folders and drives" },
+  { mode: "apps", label: "Apps", icon: AppsViewIcon, component: AppsView, description: "Everything installed on this computer" },
+  { mode: "tools", label: "Tools", icon: ToolsViewIcon, component: ToolsView, description: "Calculator, timer, units and developer tools" },
   { mode: "media", label: "Media", icon: MediaViewIcon, component: MediaView, description: "Photos, films, music and PDFs" },
   // @anchor:view:planner
 ];
