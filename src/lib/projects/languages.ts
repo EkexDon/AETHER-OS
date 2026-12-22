@@ -21,7 +21,7 @@ const LANGUAGES: Record<string, { label: string; short: string; color: string }>
   html: { label: "HTML", short: "Ht", color: "#cf4a28" },
 };
 
-/** Sign, color and name of a language; a neutral one for the unknown. */
-export function languageSign(language: string): { label: string; short: string; color: string } {
-  return LANGUAGES[language] ?? { label: "Project", short: "··", color: "#76767e" };
+/** Sign, color and name of a language; for the unknown the first letters of the project. */
+export function languageSign(language: string, project = "Project"): { label: string; short: string; color: string } {
+  return LANGUAGES[language] ?? { label: "Project", short: project.slice(0, 1).toUpperCase() + project.slice(1, 2), color: "#76767e" };
 }

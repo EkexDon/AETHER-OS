@@ -111,7 +111,7 @@ describe("embeds", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("shows ![[image]] from the vault at the requested width and keeps the source", async () => {
+  it("shows ![[image]] from the notes folder at the requested width and keeps the source", async () => {
     const root = mount("![[aether-architecture.png|480]]");
     const wrapper = root.querySelector<HTMLElement>(".editor-image")!;
     expect(wrapper).not.toBeNull();

@@ -126,7 +126,7 @@ export function PluginsView() {
       <EmptyState
         icon={Blocks}
         title="No plugins installed"
-        description="Plugins add commands, panels and status bar items. Install one from a folder or a .zip archive."
+        description="Plugins add commands, panels and entries in the status menu. Install one from a folder or a .zip archive."
         action={
           <Button variant="primary" iconLeft={<Plus size={14} />} onClick={() => setInstallOpen(true)}>
             Install plugin

@@ -127,7 +127,7 @@ export function ruleMatches(rule: AllowRule, action: AgentAction): boolean {
 export function describeRule(rule: Pick<AllowRule, "kind" | "scope">): string {
   if (rule.kind === "run_command") {
     const scope = rule.scope ?? "";
-    return scope ? `Shell commands in ${scope}` : "Shell commands in the vault";
+    return scope ? `Shell commands in ${scope}` : "Shell commands in the notes folder";
   }
   if (rule.kind === "open_url") return `Opening links on ${rule.scope ?? "any site"}`;
   if (rule.kind === "clip_url") return `Clipping pages from ${rule.scope ?? "any site"}`;

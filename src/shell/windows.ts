@@ -30,6 +30,7 @@ export async function openInWindow(view: ViewMode): Promise<void> {
     height: 680,
     minWidth: 420,
     minHeight: 320,
+    center: true,
   });
   await new Promise<void>((resolve, reject) => {
     void created.once("tauri://created", () => resolve());

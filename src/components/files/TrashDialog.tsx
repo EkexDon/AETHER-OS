@@ -50,7 +50,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
       size="md"
       icon={Trash2}
       title="Trash"
-      description="Deleted notes and folders stay in the vault's .trash folder."
+      description="Deleted notes and folders stay in the .trash folder of your notes."
       footerStart={
         confirming ? (
           <span className="files-confirm" role="alert">

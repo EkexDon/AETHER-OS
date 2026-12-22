@@ -6,6 +6,8 @@ pub mod calendar_ics;
 pub mod calendar_notifier;
 pub mod error;
 pub mod git_repo;
+#[cfg(target_os = "linux")]
+pub mod linux_webview;
 pub mod local_ai;
 pub mod lsp;
 pub mod memory_store;

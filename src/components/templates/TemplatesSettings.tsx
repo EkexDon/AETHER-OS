@@ -42,10 +42,10 @@ export function TemplatesSettings() {
   if (daily && !options.some((o) => o.value === daily)) options.push({ value: daily, label: `${daily} (not in the folder)` });
 
   return (
-    <SettingsPage title="Templates" description="Markdown files in your vault that new notes start from.">
+    <SettingsPage title="Templates" description="Markdown files in your notes folder that new notes start from.">
       {(failure ?? error) && <p className="ui-field-error" role="alert">{failure ?? error}</p>}
       <SettingsGroup title="Folder">
-        <SettingsRow label="Templates folder" hint="Relative to the vault."
+        <SettingsRow label="Templates folder" hint="Relative to the notes folder."
           control={
             <form className="templates-folder" onSubmit={(e) => {
               e.preventDefault();

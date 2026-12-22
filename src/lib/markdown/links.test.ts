@@ -28,7 +28,7 @@ describe("classifyLink", () => {
 });
 
 describe("note resolution", () => {
-  it("finds relative note links from the note's folder, then the vault root", () => {
+  it("finds relative note links from the note's folder, then the notes folder", () => {
     expect(findLinkedNote("AETHER-OS Roadmap.md", "/vault/Projects/AETHER-OS.md", ROOT, notes)?.path).toBe("/vault/Projects/AETHER-OS Roadmap.md");
     expect(findLinkedNote("Inbox", "/vault/Projects/AETHER-OS.md", ROOT, notes)?.path).toBe("/vault/Inbox.md");
     expect(findLinkedNote("../../etc/passwd", "/vault/Projects/AETHER-OS.md", ROOT, notes)).toBeNull();

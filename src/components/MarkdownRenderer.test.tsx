@@ -143,7 +143,7 @@ describe("MarkdownRenderer safety", () => {
 });
 
 describe("MarkdownRenderer vault media", () => {
-  it("loads a relative image through cmd_read_vault_asset, falling back to the vault root", async () => {
+  it("loads a relative image through cmd_read_vault_asset, falling back to the notes folder", async () => {
     const read = vi.fn(originals.cmd_read_vault_asset);
     mockHandlers.cmd_read_vault_asset = read;
     render(

@@ -112,7 +112,7 @@ function ActionFields({ action, preview }: { action: AgentAction; preview: Actio
             <Code text={action.command} />
           </Field>
           <Field label="Directory">
-            <PathText text={target ?? (action.cwd || "the vault")} />
+            <PathText text={target ?? (action.cwd || "the notes folder")} />
           </Field>
         </dl>
       );

@@ -33,6 +33,22 @@ export const openFile = (path: string) => call<void>("cmd_fm_open", { path });
 /** Show in Finder / Explorer. */
 export const revealFile = (path: string) => call<void>("cmd_fm_reveal", { path });
 
+/** Films larger than this are not read into memory. */
+const MAX_IN_MEMORY = 800_000_000;
+
+/**
+ * A song or film ready to play, and how to let go of it. WebKit on Linux
+ * plays nothing from the app's own file protocol, so it gets the file from
+ * memory there; everywhere else it streams.
+ */
+export async function playableUrl(path: string, size: number): Promise<{ url: string; release: () => void }> {
+  const url = await mediaUrl(path);
+  if (!isTauriRuntime() || !/Linux/.test(navigator.userAgent)) return { url, release: () => undefined };
+  if (size > MAX_IN_MEMORY) throw new Error("This file is too large to play here. Open it with its app.");
+  const memory = URL.createObjectURL(await (await fetch(url)).blob());
+  return { url: memory, release: () => URL.revokeObjectURL(memory) };
+}
+
 /** A URL the window may load for a picture, film, song or PDF. */
 export async function mediaUrl(path: string): Promise<string> {
   const allowed = await call<string>("cmd_fm_allow_media", { path });

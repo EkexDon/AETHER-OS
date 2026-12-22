@@ -192,7 +192,7 @@ export function describeAction(action: AgentAction): string {
     case "import_calendar_ics":
       return `Import ICS from ${action.path}`;
     case "run_command":
-      return action.cwd ? `Run \`${clip(action.command, 80)}\` in ${action.cwd}` : `Run \`${clip(action.command, 80)}\` in the vault`;
+      return action.cwd ? `Run \`${clip(action.command, 80)}\` in ${action.cwd}` : `Run \`${clip(action.command, 80)}\` in the notes folder`;
     case "delete_note":
       return `Move ${baseName(action.path)} to the trash`;
     case "move_note":

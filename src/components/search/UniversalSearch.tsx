@@ -198,7 +198,7 @@ export function UniversalSearch() {
     setVaultIndexing(true);
     try {
       const result = await indexVault();
-      toast.success("Vault indexed", {
+      toast.success("Notes indexed", {
         description: `${result.indexed} of ${result.total} notes embedded${result.skipped ? `, ${result.skipped} skipped` : ""}.`,
       });
       setSemanticMissing(false);
@@ -302,9 +302,9 @@ export function UniversalSearch() {
         {semantic && semanticMissing && (
           <div className="ui-notice ui-notice-warning usearch-notice" role="status">
             <Sparkles size={14} />
-            <span>Semantic search needs the vault index. Showing keyword results until the vault is embedded.</span>
+            <span>Semantic search needs the notes index. Showing keyword results until your notes are indexed.</span>
             <Button size="sm" iconLeft={<Database size={14} />} loading={vaultIndexing} onClick={() => void runVaultIndex()}>
-              Index vault
+              Index notes
             </Button>
           </div>
         )}

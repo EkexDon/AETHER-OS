@@ -727,7 +727,7 @@ fn natural(name: &str) -> Vec<(u64, String)> {
         .collect()
 }
 
-fn valid_name(name: &str) -> Result<&str, AetherError> {
+pub(crate) fn valid_name(name: &str) -> Result<&str, AetherError> {
     let name = name.trim();
     let bad = name.is_empty()
         || name.len() > 255

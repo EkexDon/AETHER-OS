@@ -3,7 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, FolderOpen, X } from "lucide-r
 import type { FileEntry } from "../../types";
 import { fileSize } from "../../lib/finder/format";
 import { useQuickLook } from "../../lib/finder/store";
-import { mediaUrl, openFile, readTextFile, revealFile } from "../../lib/ipc";
+import { mediaUrl, openFile, playableUrl, readTextFile, revealFile } from "../../lib/ipc";
 import { EmptyState, IconButton, Portal, Spinner, toast } from "../../ui";
 import { MarkdownRenderer } from "../MarkdownRenderer";
 import { FileIcon } from "./FileIcon";
@@ -74,17 +74,28 @@ function Preview({ entry }: { entry: FileEntry }) {
   const [content, setContent] = useState<{ url?: string; text?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isText = entry.kind === "text";
+  const plays = entry.kind === "video" || entry.kind === "audio";
   const media = entry.kind === "image" || entry.kind === "video" || entry.kind === "audio" || entry.kind === "pdf";
   useEffect(() => {
     if (!isText && !media) return;
     let alive = true;
-    (isText ? readTextFile(entry.path).then((text) => ({ text })) : mediaUrl(entry.path).then((url) => ({ url })))
+    let release: (() => void) | undefined;
+    const load = async () => {
+      if (isText) return { text: await readTextFile(entry.path) };
+      if (!plays) return { url: await mediaUrl(entry.path) };
+      const ready = await playableUrl(entry.path, entry.size);
+      if (!alive) ready.release();
+      else release = ready.release;
+      return { url: ready.url };
+    };
+    load()
       .then((c) => alive && setContent(c))
       .catch((e) => alive && setError(errorText(e)));
     return () => {
       alive = false;
+      release?.();
     };
-  }, [entry.path, isText, media]);
+  }, [entry.path, entry.size, isText, media, plays]);
 
   if (error || (!isText && !media) || content?.text === null) {
     return (

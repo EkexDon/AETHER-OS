@@ -155,6 +155,21 @@ export class MockVault {
     this.dirs.add(normalizePath(path));
   }
 
+  /** Rename a folder with everything in it; `null` removes it. */
+  moveDir(from: string, to: string | null): void {
+    for (const [path, file] of [...this.files]) {
+      if (!path.startsWith(`${from}/`)) continue;
+      this.files.delete(path);
+      if (to !== null) this.files.set(to + path.slice(from.length), file);
+    }
+    for (const dir of [...this.dirs]) {
+      if (dir !== from && !dir.startsWith(`${from}/`)) continue;
+      this.dirs.delete(dir);
+      if (to !== null) this.dirs.add(to + dir.slice(from.length));
+    }
+    if (to !== null) this.dirs.add(to);
+  }
+
   /** Raw content of a note (`read_note`). */
   read(path: string): string {
     const file = this.files.get(normalizePath(path));

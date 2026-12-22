@@ -62,7 +62,7 @@ describe("Shortcuts section", () => {
   it("saves the cheat sheet as a vault note", async () => {
     render(<ShortcutsSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Save as note" }));
-    await waitFor(() => expect(useToastStore.getState().toasts.some((t) => t.title === "Cheat sheet saved to your vault")).toBe(true));
+    await waitFor(() => expect(useToastStore.getState().toasts.some((t) => t.title === "Cheat sheet saved to your notes folder")).toBe(true));
     const content = await mockInvoke<string>("cmd_get_note_content", { path: "/Users/demo/Documents/Second-Brain/AETHER-OS shortcuts.md" });
     expect(content).toContain("## General");
   });
@@ -188,13 +188,13 @@ describe("General, Editor, Vault, AI and About sections", () => {
     expect(useOnboardingStore.getState().prefs.editorFontSize).toBe(15);
   });
 
-  it("creates a starter vault and saves daily note prefs", async () => {
+  it("creates a starter folder and saves daily note prefs", async () => {
     render(<VaultSettings />);
     fireEvent.click(screen.getByRole("button", { name: "Create new vault" }));
-    const input = await screen.findByRole("textbox", { name: "New vault folder" });
-    await waitFor(() => expect(input).toHaveValue("/Users/demo/Documents/AETHER Vault"));
+    const input = await screen.findByRole("textbox", { name: "New notes folder" });
+    await waitFor(() => expect(input).toHaveValue("/Users/demo/Documents/AETHER Notes"));
     fireEvent.click(screen.getByRole("button", { name: "Create & connect" }));
-    await waitFor(() => expect(useAetherStore.getState().vaultPath).toBe("/Users/demo/Documents/AETHER Vault"));
+    await waitFor(() => expect(useAetherStore.getState().vaultPath).toBe("/Users/demo/Documents/AETHER Notes"));
 
     const pattern = await screen.findByLabelText("File name pattern");
     await waitFor(() => expect(pattern).toHaveValue("YYYY-MM-DD"));
@@ -232,7 +232,7 @@ describe("General, Editor, Vault, AI and About sections", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(async () => expect(await mockInvoke("cmd_get_embedding_model")).toBe("mxbai-embed-large"));
     const toast = await waitFor(() => {
-      const t = useToastStore.getState().toasts.find((x) => x.title === "Vault must be re-indexed");
+      const t = useToastStore.getState().toasts.find((x) => x.title === "Your notes must be indexed again");
       expect(t).toBeDefined();
       return t!;
     });

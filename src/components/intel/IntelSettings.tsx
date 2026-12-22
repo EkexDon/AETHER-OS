@@ -203,7 +203,7 @@ export function IntelSettings() {
           label="Related notes while writing"
           hint={
             <>
-              Shows “N related” in the editor’s status bar and the Related drawer (<Kbd shortcut="mod+shift+r" />).
+              Shows “N related” in the editor’s footer and the Related drawer (<Kbd shortcut="mod+shift+r" />).
             </>
           }
           control={
@@ -216,7 +216,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Let the model rank tags"
-          hint="Asks the current chat model to order the tag suggestions. It can only pick existing vault tags."
+          hint="Asks the current chat model to order the tag suggestions. It can only pick existing tags."
           control={
             <Switch
               aria-label="Let the model rank tags"
@@ -229,7 +229,7 @@ export function IntelSettings() {
 
       <SettingsGroup
         title="Agent approvals"
-        description="Commands, deletions, moves and commits always ask first. Deleted notes go to .trash in your vault."
+        description="Commands, deletions, moves and commits always ask first. Deleted notes go to .trash in your notes folder."
       >
         <SettingsRow
           label="Command timeout"

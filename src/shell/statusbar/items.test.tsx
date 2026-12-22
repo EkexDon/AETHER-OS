@@ -27,7 +27,7 @@ describe("IndexingStatusItem", () => {
     await waitFor(() => expect(useHomeStore.getState().lastIndex?.result).toEqual({ total: 5, indexed: 4, skipped: 1 }));
     expect(ipc.indexVault).toHaveBeenCalledTimes(1);
     expect(JSON.parse(window.localStorage.getItem(LAST_INDEX_KEY) ?? "{}")).toMatchObject({ result: { indexed: 4 } });
-    expect(useToastStore.getState().toasts.some((t) => t.title === "Vault indexed")).toBe(true);
+    expect(useToastStore.getState().toasts.some((t) => t.title === "Notes indexed")).toBe(true);
     expect(useAetherStore.getState().indexing).toBe(false);
   });
 

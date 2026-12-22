@@ -155,13 +155,14 @@ pub async fn cmd_browser_webview_open(
             );
         });
 
-    main_window
+    let page = main_window
         .add_child(
             builder,
             LogicalPosition::new(x, y),
             LogicalSize::new(width.max(1.0), height.max(1.0)),
         )
         .map_err(|e| format!("Failed to create embedded webview: {e}"))?;
+    set_place(&page, x, y, width, height)?;
 
     state.browser_webviews.insert(label.clone(), url);
     Ok(label)
@@ -177,14 +178,30 @@ pub async fn cmd_browser_webview_set_bounds(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    let webview = browser_webview(&app, &label)?;
-    webview
-        .set_bounds(tauri::Rect {
-            position: LogicalPosition::new(x, y).into(),
-            size: LogicalSize::new(width.max(1.0), height.max(1.0)).into(),
-        })
-        .map_err(|e| format!("Failed to set bounds: {e}"))?;
-    Ok(())
+    set_place(&browser_webview(&app, &label)?, x, y, width, height)
+}
+
+/// Move a page to its place in the window.
+fn set_place(page: &tauri::Webview, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    let done = {
+        use crate::engine::linux_webview::{place, Place};
+        place(
+            page,
+            Place {
+                x,
+                y,
+                width,
+                height,
+            },
+        )
+    };
+    #[cfg(not(target_os = "linux"))]
+    let done = page.set_bounds(tauri::Rect {
+        position: LogicalPosition::new(x, y).into(),
+        size: LogicalSize::new(width.max(1.0), height.max(1.0)).into(),
+    });
+    done.map_err(|e| format!("Failed to set bounds: {e}"))
 }
 
 #[tauri::command]

@@ -25,7 +25,7 @@ export const setOnboardingState = (onboarding: OnboardingState) =>
 export const createStarterVault = (path: string) => call<VaultInfo>("cmd_onboarding_create_vault", { path });
 /** Existing Obsidian / NoPes / plain Markdown vaults under `~/Documents` and `~`. */
 export const detectVaults = () => call<VaultInfo[]>("cmd_onboarding_detect_vaults");
-/** A free default location for a new vault (`~/Documents/AETHER Vault`). */
+/** A free default location for a new vault (`~/Documents/AETHER Notes`). */
 export const suggestVaultPath = () => call<string>("cmd_onboarding_suggest_vault_path");
 /** RAM, cores and architecture of this machine. */
 export const getSystemProfile = () => call<SystemProfile>("cmd_onboarding_system_profile");

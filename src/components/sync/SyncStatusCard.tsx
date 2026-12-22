@@ -149,7 +149,7 @@ export function SyncStatusCard() {
       {configured && (
         <p className="sync-status-footer ui-field-hint">
           This device: <strong>{status?.device_name}</strong>
-          {settings ? ` · syncs ${settings.include_app_data ? "vault + app data" : "the vault"}` : ""}
+          {settings ? ` · syncs ${settings.include_app_data ? "notes + app data" : "the notes folder"}` : ""}
         </p>
       )}
     </section>

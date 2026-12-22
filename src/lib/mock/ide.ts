@@ -53,6 +53,13 @@ function resolveNew(path: string): string {
   return p;
 }
 
+/** Something inside a root, never a root itself (`Workspace::changeable`). */
+function changeable(path: string): string {
+  const p = resolveExisting(path);
+  if (ideRoots().some((root) => isWithin(root, p))) throw new Error("This is the project folder itself.");
+  return p;
+}
+
 function toEntries(children: MockFsChild[]): FsEntry[] {
   return children
     .filter((c) => !(c.isDir && IGNORED_DIRS.has(c.name)))
@@ -93,5 +100,28 @@ export const ideHandlers: MockHandlerMap = {
     if (inVault(dir)) mockVault.addDir(dir);
     else mockFs.mkdir(dir);
     return dir;
+  },
+  cmd_ide_rename: (args) => {
+    const from = changeable(argString(args, "path"));
+    const name = argString(args, "name").trim();
+    if (!name || /[\\/:]/.test(name)) throw new Error("A name cannot be empty or contain / \\ or :");
+    const to = `${dirname(from)}/${name}`;
+    if (to !== from && (exists(to).file || exists(to).dir)) throw new Error(`“${name}” is already there.`);
+    const store = inVault(from) ? mockVault : mockFs;
+    if (exists(from).dir) store.moveDir(from, to);
+    else {
+      const content = store.read(from);
+      if (inVault(from)) mockVault.delete(from);
+      else mockFs.remove(from);
+      store.write(to, content);
+    }
+    return to;
+  },
+  cmd_ide_trash: (args) => {
+    const path = changeable(argString(args, "path"));
+    const store = inVault(path) ? mockVault : mockFs;
+    if (exists(path).dir) store.moveDir(path, null);
+    else if (inVault(path)) mockVault.delete(path);
+    else mockFs.remove(path);
   },
 };

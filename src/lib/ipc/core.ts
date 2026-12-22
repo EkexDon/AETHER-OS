@@ -1,3 +1,4 @@
+import { humanizeError } from "../errors";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -49,14 +50,15 @@ function loadMockBackend(): Promise<MockBackendModule> {
 
 /** Normalise a backend rejection into an `Error` with a readable message. */
 function toError(reason: unknown): Error {
-  return new Error(typeof reason === "string" ? reason : String(reason));
+  return new Error(humanizeError(reason instanceof Error ? reason.message : String(reason)));
 }
 
 /**
  * Invoke a backend command. Routes to Tauri's `invoke` in the desktop
  * runtime and to the mock backend in `dev:mock`; throws
  * {@link IpcUnavailableError} otherwise. Backend errors (Rust
- * `Result::Err(String)`) are rethrown as `Error` with the same message.
+ * `Result::Err(String)`) are rethrown as `Error`, without the technical
+ * prefix that names their kind.
  */
 export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (isTauriRuntime()) {

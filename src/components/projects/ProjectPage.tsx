@@ -55,7 +55,7 @@ const README = /^readme(\.(md|markdown|txt))?$/i;
  */
 export function ProjectPage({ path, project }: { path: string; project: Project | undefined }) {
   const name = project?.name ?? path.split(/[\\/]/).pop() ?? path;
-  const sign = languageSign(project?.language ?? "");
+  const sign = languageSign(project?.language ?? "", project?.name);
   const version = useProjectsStore((s) => s.version);
   const { setPage, openEditor, openTerminal } = useProjectsStore.getState();
   const preferredEditor = useAetherStore((s) => s.preferredEditor);

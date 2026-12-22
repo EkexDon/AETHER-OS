@@ -61,7 +61,7 @@ export const exportCommands: CommandContribution[] = [
   },
   {
     id: "export.site",
-    title: "Export: publish vault as site",
+    title: "Export: publish your notes as a site",
     group: EXPORT_COMMAND_GROUP,
     icon: Globe,
     shortcut: "mod+alt+w",
@@ -70,7 +70,7 @@ export const exportCommands: CommandContribution[] = [
   },
   {
     id: "export.bundle",
-    title: "Export: bundle vault",
+    title: "Export: bundle your notes",
     group: EXPORT_COMMAND_GROUP,
     icon: PackageOpen,
     shortcut: "mod+alt+z",

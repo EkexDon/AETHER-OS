@@ -182,7 +182,7 @@ export function ConflictDiffModal({ conflictId, onClose }: { conflictId: string 
               size="sm"
               icon={GitCompareArrows}
               title="No text preview"
-              description="One of the versions is binary or larger than 2 MB. Both files are in your vault — compare them in Finder."
+              description="One of the versions is binary or larger than 2 MB. Both files are in your notes folder — compare them in Finder."
             />
           ) : rows.length === 0 ? (
             <EmptyState size="sm" icon={GitCompareArrows} title="Both versions are empty" />

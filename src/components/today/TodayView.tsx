@@ -20,7 +20,7 @@ import { EventEditorModal } from "../EventEditorModal";
 import { useNow } from "../home/hooks";
 import { TaskDetailModal } from "../TaskDetailModal";
 import { ContinueCards } from "./ContinueCards";
-import { GettingStarted } from "./GettingStarted";
+import { GettingStarted, isStarterNote } from "./GettingStarted";
 import { Schedule } from "./Schedule";
 import { SkyHero } from "./SkyHero";
 import { TodoList } from "./TodoList";
@@ -101,9 +101,9 @@ export function TodayView() {
           {home.loaded && (
             <GettingStarted
               progress={{
-                notes: vaultNotes.length > 0,
+                notes: vaultNotes.some((n) => !isStarterNote(n.name)),
                 code: projects.length > 0,
-                task: home.boardTasks.length + noteTasks.length > 0,
+                task: home.boardTasks.length + events.length > 0 || noteTasks.some((t) => !isStarterNote(t.note_name)),
                 agent: home.conversations.length > 0,
               }}
             />

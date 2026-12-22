@@ -21,7 +21,7 @@ export function MoveDialog({ path, isDir, onClose }: { path: string; isDir: bool
   const search = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
   const targets = moveTargets(folders, relPath(path, vaultPath), isDir).filter((f) =>
-    (f || "vault root").toLowerCase().includes(q)
+    (f || "notes folder").toLowerCase().includes(q)
   );
   const index = Math.min(active, targets.length - 1);
 
@@ -80,7 +80,7 @@ export function MoveDialog({ path, isDir, onClose }: { path: string; isDir: bool
               onMouseEnter={() => setActive(i)}
             >
               <Folder size={14} />
-              <span>{folder || "Vault root"}</span>
+              <span>{folder || "Notes folder"}</span>
             </button>
           ))}
         </div>

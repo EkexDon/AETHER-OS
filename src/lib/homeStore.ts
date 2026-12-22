@@ -206,7 +206,7 @@ export const useHomeStore = create<HomeState>((set, get) => {
         const run = { at: Date.now(), result };
         saveLastIndex(run);
         set({ lastIndex: run });
-        toast.success("Vault indexed", {
+        toast.success("Notes indexed", {
           description: `${result.indexed} of ${result.total} notes embedded${result.skipped ? `, ${result.skipped} unchanged` : ""}.`,
         });
       } catch (e) {

@@ -44,10 +44,10 @@ describe("onboarding mock", () => {
     expect(found).toEqual(MOCK_DETECTED_VAULTS);
 
     const suggested = await invoke<string>("cmd_onboarding_suggest_vault_path");
-    expect(suggested).toBe("/Users/demo/Documents/AETHER Vault");
+    expect(suggested).toBe("/Users/demo/Documents/AETHER Notes");
     const created = await invoke<VaultInfo>("cmd_onboarding_create_vault", { path: suggested });
-    expect(created).toMatchObject({ name: "AETHER Vault", note_count: 5, kind: "plain" });
-    expect(await invoke<string>("cmd_onboarding_suggest_vault_path")).toBe("/Users/demo/Documents/AETHER Vault 2");
+    expect(created).toMatchObject({ name: "AETHER Notes", note_count: 5, kind: "plain" });
+    expect(await invoke<string>("cmd_onboarding_suggest_vault_path")).toBe("/Users/demo/Documents/AETHER Notes 2");
 
     await expect(invoke("cmd_onboarding_create_vault", { path: suggested })).rejects.toMatch(/not empty/);
     await expect(invoke("cmd_onboarding_create_vault", { path: "/etc/vault" })).rejects.toMatch(/inside your home/);

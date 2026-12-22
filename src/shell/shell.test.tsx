@@ -245,7 +245,7 @@ describe("ViewHost", () => {
 });
 
 describe("vault tree", () => {
-  it("is relative to the vault root, folders first, naturally sorted", () => {
+  it("is relative to the notes folder, folders first, naturally sorted", () => {
     const tree = buildTree(
       [
         { path: "/v/Welcome.md", name: "Welcome" },

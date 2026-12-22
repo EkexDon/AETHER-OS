@@ -200,7 +200,7 @@ export function RestoreWizard({ path, onClose }: { path: string | null; onClose:
                 value={target}
                 onChange={setTarget}
                 purpose="restore"
-                dialogTitle="Choose where to restore the vault"
+                dialogTitle="Choose where to restore the notes folder"
               />
               {intoVault && <span className="ui-field-hint">This is your current vault.</span>}
             </div>

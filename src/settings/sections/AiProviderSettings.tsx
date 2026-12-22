@@ -165,7 +165,7 @@ export function AiProviderSettings() {
       const stored = await setEmbeddingModel(wanted);
       setEmbeddingModelState(stored);
       setEmbeddingDraft(stored);
-      toast.info("Vault must be re-indexed", {
+      toast.info("Your notes must be indexed again", {
         description: `Semantic search now uses ${stored}; the previous index was cleared.`,
         duration: 12_000,
         action: vaultPath ? { label: "Index now", onClick: () => void runIndex() } : undefined,
@@ -299,7 +299,7 @@ export function AiProviderSettings() {
       <SettingsGroup title="Cloud — OpenRouter">
         <SettingsRow
           label="Connection"
-          hint="Your key is stored in the app's private data directory — never in the browser or your vault."
+          hint="Your key is stored in the app's private data directory — never in the browser or your notes folder."
           control={
             <div className="obs-inline">
               <Badge variant={openrouter ? "success" : "neutral"} dot icon={<Cloud size={14} />}>
@@ -403,7 +403,7 @@ export function AiProviderSettings() {
             ) : (
               <>
                 Turns notes into vectors on this machine. Pick an installed Ollama model or type any name — switching clears
-                the index, so the vault has to be indexed again.{" "}
+                the index, so the notes folder has to be indexed again.{" "}
                 {embeddingModel !== null &&
                   (embeddingInstalled ? (
                     <>
@@ -467,8 +467,8 @@ export function AiProviderSettings() {
           </div>
         </SettingsRow>
         <SettingsRow
-          label="Index vault"
-          hint={!vaultPath ? "Connect a vault first." : "Embeds every note on this machine. Run it again after larger changes."}
+          label="Index notes"
+          hint={!vaultPath ? "Choose a notes folder first." : "Embeds every note on this machine. Run it again after larger changes."}
           control={
             <Button
               size="sm"

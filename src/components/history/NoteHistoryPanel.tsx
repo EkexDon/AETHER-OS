@@ -394,7 +394,7 @@ export function NoteHistoryPanel({
                 {variant === "stacked" ? "Versions" : noteTitle(path)}
               </h2>
               <p className="history-pane-subtitle">
-                {folder || "Vault root"}
+                {folder || "Notes folder"}
                 {versions && versions.length > 0 && ` · ${versions.length} version${versions.length === 1 ? "" : "s"}`}
               </p>
             </div>

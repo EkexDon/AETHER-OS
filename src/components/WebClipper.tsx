@@ -58,7 +58,7 @@ export function WebClipper({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Web Clipper"
-      description="Save any page as a clean Markdown note in your vault's clips/ folder."
+      description="Save any page as a clean Markdown note in the clips/ folder of your notes."
       icon={Scissors}
       size="md"
       position="top"
@@ -72,7 +72,7 @@ export function WebClipper({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="web-clipper-saved">
             <Check size={14} />
-            <span>Saved to vault and opened in editor</span>
+            <span>Saved to your notes and opened in editor</span>
           </div>
         ))
       }

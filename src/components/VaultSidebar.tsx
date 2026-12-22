@@ -302,7 +302,7 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
     setMenu({
       x: e.clientX,
       y: e.clientY,
-      label: "Vault actions",
+      label: "More actions",
       opener: null,
       items: [
         { label: "New note", icon: <FilePlus2 size={14} />, onSelect: () => openNewNote(true) },
@@ -361,7 +361,7 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
             size="sm"
             icon={FileText}
             title="No notes found"
-            description={query.trim() ? "Try a different name." : "Create a note or connect a vault in Settings."}
+            description={query.trim() ? "Try a different name." : "Create a note or choose a notes folder in Settings."}
             className="sidebar-empty"
           />
         )}

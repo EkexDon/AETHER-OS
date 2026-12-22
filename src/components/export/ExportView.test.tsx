@@ -26,7 +26,7 @@ const RECENTS: RecentExport[] = [
     id: "1",
     kind: "site",
     title: "Garden",
-    scope_label: "Whole vault (3 notes)",
+    scope_label: "All notes (3 notes)",
     path: "/Users/demo/Sites/garden",
     created_at: new Date().toISOString(),
     items: 3,

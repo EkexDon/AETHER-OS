@@ -151,7 +151,7 @@ function ResetDialog({ open, onClose, keepVault }: { open: boolean; onClose: () 
             <li>
               <ShieldCheck size={14} />
               <span>
-                <strong>Your vault folder is never touched.</strong>{" "}
+                <strong>Your notes folder is never touched.</strong>{" "}
                 {keepVault ? "It stays connected after the restart." : "You will connect it again in the setup wizard."}
               </span>
             </li>
@@ -312,9 +312,9 @@ export function DataPrivacySettings() {
       <SettingsGroup title="Where your data lives">
         <SettingsRow
           label="Your notes"
-          hint={vaultPath ?? "No vault connected."}
+          hint={vaultPath ?? "No notes folder yet."}
           control={
-            <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void act("Could not reveal the vault", revealVault)}>
+            <Button size="sm" variant="ghost" iconLeft={<SquareArrowOutUpRight size={14} />} disabled={!vaultPath} onClick={() => void act("Could not reveal the notes folder", revealVault)}>
               Reveal
             </Button>
           }
@@ -461,15 +461,15 @@ export function DataPrivacySettings() {
 
       <SettingsGroup title="Danger zone" className="obs-danger">
         <SettingsRow
-          label="Keep the vault connection"
-          hint="After the reset, AETHER-OS still points at your vault folder."
-          control={<Switch checked={keepVault} onChange={setKeepVault} aria-label="Keep the vault connection" />}
+          label="Keep the notes folder"
+          hint="After the reset, AETHER-OS still points at your notes folder."
+          control={<Switch checked={keepVault} onChange={setKeepVault} aria-label="Keep the notes folder" />}
         />
         <SettingsRow
           label="Reset app data"
           hint={
             isTauriRuntime()
-              ? "Moves the data folder to a dated backup and restarts with a fresh setup. Your vault is never touched."
+              ? "Moves the data folder to a dated backup and restarts with a fresh setup. Your notes folder is never touched."
               : "Browser preview: resets the mock backend and reloads the page."
           }
           control={

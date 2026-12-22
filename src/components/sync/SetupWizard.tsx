@@ -125,7 +125,7 @@ export function SetupWizard() {
       open={open}
       onClose={close}
       title="Set up encrypted sync"
-      description="Sync your vault through a folder you already use — iCloud Drive, Dropbox, Syncthing, a USB stick or a NAS."
+      description="Sync your notes folder through a folder you already use — iCloud Drive, Dropbox, Syncthing, a USB stick or a NAS."
       icon={FolderSync}
       size="md"
       dismissible={!busy}

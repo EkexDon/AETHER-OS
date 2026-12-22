@@ -77,5 +77,10 @@ trash = "5"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Places web pages above the app (`engine/linux_webview.rs`); the version
+# Tauri itself uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
 [dev-dependencies]
 tempfile = "3.8"

@@ -64,7 +64,7 @@ describe("processAgentActions", () => {
     const [run] = await done;
     expect(run.status).toBe("done");
     expect(mockVault.hasFile(QUICK_CAPTURE)).toBe(false);
-    expect(mockVault.list().some((n) => n.path.includes("/.trash/"))).toBe(false); // hidden from the vault scan
+    expect(mockVault.list().some((n) => n.path.includes("/.trash/"))).toBe(false); // hidden from the notes folder scan
     const audit = await listAgentAudit(5);
     expect(audit[0]).toMatchObject({ action: "delete_note", status: "ok", risk: "dangerous" });
   });

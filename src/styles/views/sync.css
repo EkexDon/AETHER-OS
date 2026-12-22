@@ -26,7 +26,7 @@
   gap: var(--space-4);
 }
 
-@media (max-width: 1180px) {
+@container (max-width: 900px) {
   .sync-layout {
     grid-template-columns: minmax(0, 1fr);
   }

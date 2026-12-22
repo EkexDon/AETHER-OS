@@ -45,7 +45,7 @@ export function ShortcutsSettings() {
     setSaving(true);
     try {
       const path = await createNote(CHEAT_SHEET_NOTE, markdown());
-      toast.success("Cheat sheet saved to your vault", {
+      toast.success("Cheat sheet saved to your notes folder", {
         description: path,
         action: {
           label: "Open",
@@ -88,7 +88,7 @@ export function ShortcutsSettings() {
           iconLeft={<FilePlus2 size={14} />}
           loading={saving}
           disabled={!vaultPath}
-          title={vaultPath ? undefined : "Connect a vault first"}
+          title={vaultPath ? undefined : "Choose a notes folder first"}
           onClick={() => void saveNote()}
         >
           Save as note

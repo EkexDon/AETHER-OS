@@ -204,7 +204,7 @@ describe("VaultTasksView", () => {
   it("asks for a vault when none is connected", () => {
     useAetherStore.setState({ vaultPath: null });
     renderView();
-    expect(screen.getByText("No vault connected")).toBeInTheDocument();
+    expect(screen.getByText("No notes folder yet")).toBeInTheDocument();
     expect(mocked.listVaultTasks).not.toHaveBeenCalled();
   });
 });

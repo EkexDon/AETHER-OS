@@ -6,7 +6,7 @@ import { ExternalLink, FileWarning, ImageOff } from "lucide-react";
 import { useAetherStore } from "../lib/store";
 import { useThemeStore, type ResolvedTheme } from "../lib/theme";
 import { agentOpenUrl } from "../lib/ipc";
-import { humanizeError } from "../lib/sync/format";
+import { humanizeError } from "../lib/errors";
 import { classifyLink, findLinkedNote, findWikilinkNote } from "../lib/markdown/links";
 import {
   fileName,
@@ -268,7 +268,7 @@ function MediaEmbed({
   if (isInlineImageSrc(src)) return <img src={src} alt={alt} className="md-image" width={width} height={height} />;
   if (isRemoteSrc(src)) return <RemoteMedia src={src} alt={alt} width={width} height={height} allowed={remoteMedia} />;
   if (hasUrlScheme(src)) {
-    return <MediaState kind="image" name={name} state="error" detail="Only vault files and web images can be embedded." />;
+    return <MediaState kind="image" name={name} state="error" detail="Only files from your notes folder and web images can be embedded." />;
   }
   return <VaultMedia src={src} alt={alt} width={width} height={height} notePath={notePath} />;
 }
@@ -299,7 +299,7 @@ function MarkdownLink({
     const note = findWikilinkNote(wikilink, vaultPath, vaultNotes);
     if (!note) {
       return (
-        <span className="md-link is-inert is-missing" title={`No note named “${wikilink}” in this vault`}>
+        <span className="md-link is-inert is-missing" title={`No note named “${wikilink}” in your notes`}>
           {children}
         </span>
       );
@@ -370,7 +370,7 @@ function MarkdownLink({
       ? "Link removed: only web, mail and note links are allowed"
       : target.kind === "anchor"
         ? undefined
-        : "Not a note in this vault";
+        : "Not a note in your notes";
   return (
     <span className="md-link is-inert" title={why}>
       {children}

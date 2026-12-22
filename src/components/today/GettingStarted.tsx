@@ -5,6 +5,15 @@ import { IconButton, cx } from "../../ui";
 
 const DISMISSED_KEY = "aether-getting-started-dismissed";
 
+/** The notes a new folder starts with; they are not the person's own yet. */
+const STARTER_NOTES = new Set(["Welcome", "How notes work", "Getting started", "Markdown cheat sheet"]);
+
+/** Whether a note only came with the folder (day notes make themselves). */
+export const isStarterNote = (name: string): boolean => {
+  const title = name.replace(/\.md$/i, "");
+  return STARTER_NOTES.has(title) || /^\d{4}-\d{2}-\d{2}$/.test(title);
+};
+
 /** What has been done already, read from the app's own data. */
 export interface StartProgress {
   notes: boolean;

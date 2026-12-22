@@ -129,7 +129,7 @@ export function GeneralSettings() {
       <SettingsGroup title="Setup & help">
         <SettingsRow
           label="Setup wizard"
-          hint="Connect a vault, set up local AI and semantic search, and take the tour again."
+          hint="Choose a notes folder, set up local AI and semantic search, and go through the first steps again."
           control={
             <Button
               size="sm"

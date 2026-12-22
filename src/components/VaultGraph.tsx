@@ -217,12 +217,12 @@ export function VaultGraph() {
   if (graph.nodes.length === 0) {
     return (
       <div className="view graph-shell">
-        <ViewHeader title="Graph" subtitle="Every wikilink in your vault, as a map" />
+        <ViewHeader title="Graph" subtitle="Every wikilink in your notes folder, as a map" />
         <div className="view-body vault-graph-empty">
           <EmptyState
             icon={Waypoints}
             title="No graph data"
-            description="Open a vault to see how your notes connect through wikilinks."
+            description="Choose a notes folder to see how your notes connect through wikilinks."
           />
         </div>
       </div>

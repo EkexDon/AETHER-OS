@@ -242,7 +242,7 @@ export const onboardingHandlers: MockHandlerMap = {
     return MOCK_DETECTED_VAULTS;
   },
   cmd_onboarding_suggest_vault_path: (): string => {
-    const base = `${MOCK_HOME}/Documents/AETHER Vault`;
+    const base = `${MOCK_HOME}/Documents/AETHER Notes`;
     if (!folderExists(base)) return base;
     for (let n = 2; n < 1000; n++) {
       const candidate = `${base} ${n}`;

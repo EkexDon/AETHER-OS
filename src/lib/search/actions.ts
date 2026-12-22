@@ -74,7 +74,7 @@ export async function openHit(hit: SearchHit, options: OpenOptions = {}): Promis
       case "note": {
         if (alternate) {
           const vault = aether.vaultPath;
-          if (!vault) throw new Error("No vault is configured.");
+          if (!vault) throw new Error("No notes folder is connected.");
           await openInIde(vault, hit.path);
         } else {
           aether.selectNote(hit.path);

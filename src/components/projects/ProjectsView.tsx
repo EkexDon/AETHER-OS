@@ -152,7 +152,7 @@ export function ProjectCards({ projects, onOpen }: { projects: Project[]; onOpen
   return (
     <div className="projects-grid">
       {projects.map((p) => {
-        const sign = languageSign(p.language);
+        const sign = languageSign(p.language, p.name);
         const clean = p.git_status === null || p.git_status === "clean";
         return (
           <button key={p.path} type="button" className="project-card" title={p.path} onClick={() => onOpen(p.path)}>

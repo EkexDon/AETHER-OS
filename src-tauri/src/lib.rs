@@ -330,6 +330,8 @@ pub fn run() {
             commands::ide_commands::cmd_ide_write_file,
             commands::ide_commands::cmd_ide_create_file,
             commands::ide_commands::cmd_ide_create_dir,
+            commands::ide_commands::cmd_ide_rename,
+            commands::ide_commands::cmd_ide_trash,
             commands::git_commands::cmd_git_status,
             commands::git_commands::cmd_git_stage,
             commands::git_commands::cmd_git_unstage,

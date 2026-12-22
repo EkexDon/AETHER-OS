@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, FolderPlus, FolderSearch, NotebookText } from "lucide-react";
+import { FolderOpen, FolderPlus, NotebookText } from "lucide-react";
 import type { VaultInfo, VaultKind } from "../../../types";
 import { createStarterVault, detectVaults, suggestVaultPath } from "../../../lib/ipc";
 import { useAetherStore } from "../../../lib/store";
 import { canPickFolder, connectVault, folderName, pickFolder } from "../../../lib/onboarding/vaultActions";
-import { Badge, Button, EmptyState, Input, Spinner, cx, useToast } from "../../../ui";
+import { Badge, Button, Input, Spinner, cx, useToast } from "../../../ui";
 
 /** Badge label per vault kind. */
 export const VAULT_KIND_LABEL: Record<VaultKind, string> = {
@@ -33,7 +33,12 @@ export function VaultStep() {
   useEffect(() => {
     let alive = true;
     detectVaults()
-      .then((list) => alive && setDetected(list))
+      .then((list) => {
+        if (!alive) return;
+        setDetected(list);
+        // Nobody has notes yet: a fresh folder is the way on.
+        if (list.length === 0 && !useAetherStore.getState().vaultPath) void openCreate();
+      })
       .catch((e) => {
         if (!alive) return;
         setDetected([]);
@@ -120,8 +125,10 @@ export function VaultStep() {
           <Spinner size={14} /> Looking for your notes…
         </p>
       ) : detected.length === 0 ? (
-        !vaultPath && (
-          <EmptyState size="sm" icon={FolderSearch} title="No notes found yet" description={detectError ?? "Choose a folder, or start with a fresh one."} />
+        !vaultPath && detectError && (
+          <p className="ui-notice ui-notice-danger" role="alert">
+            {detectError}
+          </p>
         )
       ) : (
         <ul className="ob-rows">

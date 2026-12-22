@@ -59,7 +59,7 @@ export function AboutSettings() {
         <SettingsRow label="Version" control={<span className="settings-value mono">v{APP_VERSION}</span>} />
         <SettingsRow
           label="Data"
-          hint="Notes stay in your vault folder; app data lives in ~/Library/Application Support/com.ekin.aetheros. Details in Data & Privacy."
+          hint="Notes stay in your notes folder; app data lives in ~/Library/Application Support/com.ekin.aetheros. Details in Data & Privacy."
         />
         <SettingsRow
           label="Keyboard shortcuts"

@@ -14,7 +14,7 @@ export function ProjectSwitcher() {
   if (!root) return null;
   const current = projects.find((p) => p.path === root);
   const name = current?.name ?? root.split(/[\\/]/).pop();
-  const sign = languageSign(current?.language ?? "");
+  const sign = languageSign(current?.language ?? "", current?.name);
 
   const pick = (path: string) => {
     if (view === "projects") openPage(path);

@@ -22,7 +22,7 @@ import {
 import type { BrowserInfo } from "../types";
 import { EmptyState, IconButton, Spinner } from "../ui";
 import { resolveBrowserInput } from "../lib/browserUrl";
-import { humanizeError } from "../lib/sync/format";
+import { humanizeError } from "../lib/errors";
 import { useOverlayOpen } from "../shell/overlays";
 import { useShellStore } from "../shell/shellStore";
 

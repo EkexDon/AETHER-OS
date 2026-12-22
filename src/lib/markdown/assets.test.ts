@@ -62,7 +62,7 @@ describe("path helpers", () => {
     expect(fileName("a/b/c.png#x")).toBe("c.png");
   });
 
-  it("finds the note's folder inside the vault", () => {
+  it("finds the note's folder inside the notes folder", () => {
     expect(noteFolder(NOTE, ROOT)).toBe("03-Resources/Recipes");
     expect(noteFolder(`${ROOT}/Inbox.md`, `${ROOT}/`)).toBe("");
     expect(noteFolder("/elsewhere/x.md", ROOT)).toBeNull();
@@ -72,7 +72,7 @@ describe("path helpers", () => {
 });
 
 describe("assetCandidates", () => {
-  it("tries the note folder, the vault root, then attachment folders up the tree", () => {
+  it("tries the note folder, the notes folder, then attachment folders up the tree", () => {
     expect(assetCandidates("img/bread.jpg", NOTE, ROOT)).toEqual([
       "03-Resources/Recipes/img/bread.jpg",
       "img/bread.jpg",
@@ -91,7 +91,7 @@ describe("assetCandidates", () => {
     ]);
   });
 
-  it("does not repeat candidates for notes in the vault root", () => {
+  it("does not repeat candidates for notes in the notes folder", () => {
     expect(assetCandidates("attachments/x.png", `${ROOT}/Inbox.md`, ROOT)).toEqual([
       "attachments/x.png",
       "assets/x.png",
@@ -100,7 +100,7 @@ describe("assetCandidates", () => {
     ]);
   });
 
-  it("resolves ../ against the note folder but never above the vault", () => {
+  it("resolves ../ against the note folder but never above the notes folder", () => {
     expect(assetCandidates("../shared/logo.svg", NOTE, ROOT).slice(0, 2)).toEqual([
       "03-Resources/shared/logo.svg",
       "03-Resources/Recipes/attachments/logo.svg",
@@ -108,7 +108,7 @@ describe("assetCandidates", () => {
     expect(assetCandidates("../../../../etc/passwd.png", NOTE, ROOT)[0]).toBe("03-Resources/Recipes/attachments/passwd.png");
   });
 
-  it("maps absolute references into the vault", () => {
+  it("maps absolute references into the notes folder", () => {
     expect(assetCandidates(`${ROOT}/media/clip.mp4`, NOTE, ROOT)[0]).toBe("media/clip.mp4");
     // Obsidian-style vault-absolute path.
     expect(assetCandidates("/media/clip.mp4", NOTE, ROOT)[0]).toBe("media/clip.mp4");
@@ -123,7 +123,7 @@ describe("assetCandidates", () => {
     ]);
   });
 
-  it("uses the vault root for content that is not a note", () => {
+  it("uses the notes folder for content that is not a note", () => {
     expect(assetCandidates("diagram.png", null, ROOT).slice(0, 2)).toEqual(["diagram.png", "attachments/diagram.png"]);
   });
 

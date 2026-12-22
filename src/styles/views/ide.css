@@ -106,6 +106,8 @@
 }
 
 .ide-tree-header {
+  display: flex;
+  align-items: center;
   padding: var(--space-2-5) var(--space-2) var(--space-1-5);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -113,6 +115,32 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   color: var(--color-fg-tertiary);
+}
+
+.ide-tree-header span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ide-tree-rows {
+  min-height: 60%;
+  outline: none;
+}
+
+.ide-tree-rows:focus-visible .is-cursor {
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
+}
+
+.ide-tree-field {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1.5px solid var(--color-accent);
+  border-radius: 4px;
+  background: var(--color-bg);
+  font-size: var(--text-sm);
 }
 
 .ide-tree-row {

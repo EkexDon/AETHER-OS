@@ -38,7 +38,14 @@ export interface IdeState {
   updateContent: (path: string, content: string) => void;
   markSaved: (path: string) => void;
   closeAll: () => void;
+  /** Open files follow a file or folder that was renamed. */
+  moved: (from: string, to: string) => void;
+  /** Close what was in a file or folder that is gone. */
+  gone: (path: string) => void;
 }
+
+/** Whether `path` is `folder` or below it. */
+const isIn = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`);
 
 function fileName(path: string): string {
   return path.split("/").filter(Boolean).pop() ?? path;
@@ -47,7 +54,7 @@ function fileName(path: string): string {
 /** Open files of the folders left behind, unsaved edits included. */
 const parked = new Map<string, Pick<IdeState, "tabs" | "activePath">>();
 
-export const useIdeStore = create<IdeState>((set) => ({
+export const useIdeStore = create<IdeState>((set, get) => ({
   rootPath: null,
   tabs: [],
   activePath: null,
@@ -112,4 +119,20 @@ export const useIdeStore = create<IdeState>((set) => ({
     })),
 
   closeAll: () => set({ tabs: [], activePath: null }),
+
+  moved: (from, to) =>
+    set((state) => {
+      const follow = (path: string) => (isIn(path, from) ? to + path.slice(from.length) : path);
+      return {
+        tabs: state.tabs.map((t) => {
+          const path = follow(t.path);
+          return path === t.path ? t : { ...t, path, name: fileName(path), language: languageForPath(path) };
+        }),
+        activePath: state.activePath && follow(state.activePath),
+      };
+    }),
+
+  gone: (path) => {
+    for (const tab of get().tabs) if (isIn(tab.path, path)) get().closeFile(tab.path);
+  },
 }));

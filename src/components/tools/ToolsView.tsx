@@ -7,7 +7,7 @@ import { DEV_TOOLS } from "../../lib/tools/dev";
 import { UNITS, convert } from "../../lib/tools/units";
 import { playChime, sendDesktopNotification } from "../../lib/home/notify";
 import { useAetherStore } from "../../lib/store";
-import { Button, IconButton, Input, SegmentedControl, Select, Textarea, Tooltip, ViewHeader, cx, toast } from "../../ui";
+import { Button, IconButton, Input, Kbd, SegmentedControl, Select, Textarea, Tooltip, ViewHeader, cx, toast } from "../../ui";
 import { useNow } from "../home/hooks";
 
 type ToolId = "calculator" | "clock" | "convert" | "developer";
@@ -92,7 +92,7 @@ function CalculatorTool() {
       <aside aria-label="Earlier results">
         {tape.length === 0 ? (
           <p>
-            Write it like on paper: <code>200 + 19%</code>, <code>sqrt(2)</code>, <code>2pi</code>, <code>0xff * 2</code>. It works in search (⌘K) as well.
+            Write it like on paper: <code>200 + 19%</code>, <code>sqrt(2)</code>, <code>2pi</code>, <code>0xff * 2</code>. It works in search (<Kbd shortcut="mod+k" />) as well.
           </p>
         ) : (
           <ul>

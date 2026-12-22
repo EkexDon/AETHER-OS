@@ -702,7 +702,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@container (max-width: 820px) {
   .export-wizard {
     grid-template-columns: minmax(0, 1fr);
     height: auto;

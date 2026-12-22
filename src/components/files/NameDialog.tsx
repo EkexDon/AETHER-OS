@@ -39,7 +39,7 @@ export function NameDialog({ dialog, onClose }: { dialog: NameDialogKind; onClos
       size="sm"
       icon={renaming ? PencilLine : FolderPlus}
       title={renaming ? `Rename ${kind}` : "New folder"}
-      description={dialog.kind === "newFolder" ? `In ${dialog.parent || "the vault root"}` : "Links to it are updated."}
+      description={dialog.kind === "newFolder" ? `In ${dialog.parent || "the notes folder"}` : "Links to it are updated."}
       initialFocusRef={input}
       footer={
         <>

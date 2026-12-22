@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, SkipForward, X } from "lucide-react";
 import { stem } from "../../lib/finder/format";
 import { currentTrack, usePlayerStore } from "../../lib/finder/player";
-import { mediaUrl } from "../../lib/ipc";
+import { playableUrl } from "../../lib/ipc";
 import { useAetherStore } from "../../lib/store";
 import { Tooltip, toast } from "../../ui";
 import { useMediaShelf } from "./MediaView";
@@ -15,13 +15,19 @@ export function PlayerHost() {
   const audio = useRef<HTMLAudioElement>(null);
   const [url, setUrl] = useState<string | null>(null);
   const path = track?.path ?? null;
+  const size = track?.size ?? 0;
 
   useEffect(() => {
     setUrl(null);
     if (!path) return;
     let alive = true;
-    mediaUrl(path)
-      .then((u) => alive && setUrl(u))
+    let release: (() => void) | undefined;
+    playableUrl(path, size)
+      .then((ready) => {
+        if (!alive) return ready.release();
+        release = ready.release;
+        setUrl(ready.url);
+      })
       .catch((e) => {
         if (!alive) return;
         usePlayerStore.getState().setPlaying(false);
@@ -29,8 +35,9 @@ export function PlayerHost() {
       });
     return () => {
       alive = false;
+      release?.();
     };
-  }, [path]);
+  }, [path, size]);
 
   useEffect(() => {
     const el = audio.current;

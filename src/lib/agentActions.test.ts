@@ -164,7 +164,7 @@ describe("agentActions", () => {
       expect(describeAction({ action: "run_command", command: "npm test", cwd: "/work/app" })).toBe(
         "Run `npm test` in /work/app"
       );
-      expect(describeAction({ action: "run_command", command: "ls" })).toBe("Run `ls` in the vault");
+      expect(describeAction({ action: "run_command", command: "ls" })).toBe("Run `ls` in the notes folder");
       expect(describeAction({ action: "delete_note", path: "/v/inbox/Old.md" })).toBe("Move Old.md to the trash");
       expect(describeAction({ action: "move_note", from: "/v/a.md", to: "archive/a.md" })).toBe("Move a.md → archive/a.md");
       expect(describeAction({ action: "git_commit", project_path: "/work/app/", message: "feat: x\n\nbody" })).toBe(
