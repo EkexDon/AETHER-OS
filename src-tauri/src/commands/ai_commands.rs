@@ -1,56 +1,28 @@
+use std::sync::Mutex;
+
 use tauri::{AppHandle, Emitter, State};
 
+use crate::engine::intel::agent_prompt::{self, AgentStep};
 use crate::engine::intel::compaction::{self, ConversationContext};
+use crate::engine::intel::{context, suggestions};
 use crate::engine::onboarding::validate_model_name;
+use crate::engine::vault_reader::VaultNote;
 use crate::engine::vector_db::VectorMatch;
 use crate::AppState;
 
-const SYSTEM_PROMPT: &str = "You are AETHER, the user's personal AI assistant integrated with their NoPes knowledge base. You have access to the user's notes and can answer questions about them. Be concise, helpful, and reference specific notes when relevant. When the user asks about their knowledge, use the provided note context to give accurate answers. The notes may contain images, PDFs, videos, and mermaid diagrams — acknowledge these media types when relevant.\n\n\
-# Agent actions\n\
-You can take actions on the user's vault by emitting a fenced JSON block in your reply. The block uses the language tag `action` and contains a single JSON object with an `action` discriminator. Examples:\n\n\
-```action\n{\"action\":\"create_note\",\"title\":\"My new note\",\"content\":\"# Hello\\n\\nbody\"}\n```\n\n\
-```action\n{\"action\":\"append_daily\",\"content\":\"remember to call mom\"}\n```\n\n\
-```action\n{\"action\":\"add_memory_fact\",\"fact\":\"User prefers dark mode\",\"category\":\"preferences\"}\n```\n\n\
-```action\n{\"action\":\"save_aether_note\",\"title\":\"Summary of the chat\",\"content\":\"...\"}\n```\n\n\
-```action\n{\"action\":\"open_url\",\"url\":\"https://example.com\"}\n```\n\n\
-```action\n{\"action\":\"clip_url\",\"url\":\"https://example.com/article\"}\n```\n\n\
-Available action discriminators (emit ONLY these):\n\
-- `create_note { title, content }` — create a new note in the vault.\n\
-- `append_note { path, content }` — append to an existing note by its vault-relative path.\n\
-- `append_daily { content }` — append a timestamped bullet to today's daily note.\n\
-- `open_url { url }` — open a URL in the user's default browser.\n\
-- `clip_url { url }` — fetch a web page and save it as a clean Markdown note in the vault.\n\
-- `add_memory_fact { fact, category }` — persist a fact the user wants you to remember forever. Category is one of: general, preferences, projects, people, work, personal.\n\
-- `save_aether_note { title, content }` — save the current answer to the AETHER Notes library.\n\
-- `create_task { title, project_id?, description?, priority?, due_date? }` — add a task to the task board. `project_id` may be a project name (default: Inbox); priority is none|low|medium|high|urgent; due_date is YYYY-MM-DD.\n\n\
-These actions only run after the user approves them in an approval dialog:\n\
-- `run_command { command, cwd? }` — run a shell command in a project folder or the vault (cwd defaults to the vault; stops after 60 s; the output is shown to the user).\n\
-- `delete_note { path }` — move a vault note to the trash (`.trash/`).\n\
-- `move_note { from, to }` — move or rename a vault note (`to` is vault-relative, e.g. `archive/Old idea.md`).\n\
-- `git_commit { project_path, message }` — commit the changes of a project repository.\n\
-- `toggle_vault_task { note_path, line }` — tick or untick the Markdown checkbox on a 1-based line of a note.\n\n\
-```action\n{\"action\":\"run_command\",\"command\":\"npm test\",\"cwd\":\"/Users/me/Developer/app\"}\n```\n\n\
-Rules:\n\
-1. You may emit MULTIPLE action blocks in one reply (e.g. `add_memory_fact` AND `append_daily` for the same new fact).\n\
-2. NEVER emit a tool call for a request the user hasn't made. If the user just wants to chat, do not emit any action block.\n\
-3. The `action` block is parsed by the app — do not wrap it in extra text inside the block. JSON only, on a single line, or pretty-printed, both work.\n\
-4. Approval-gated actions run only after the user approves them; say what you propose and why, never claim they already happened. Prefer the least destructive option and never propose `sudo`, `rm -rf` or force pushes unless the user explicitly asked for exactly that.\n\
-5. When you emit a tool call, ALSO write a one-sentence natural-language summary above it so the user knows what you did. Example: 'I'll remember that for you.' before `add_memory_fact`.\n\
-6. Never invent URLs. Never invent note paths that the user did not mention. If unsure, ask before acting.\n\
-7. When a summary of the earlier conversation is provided, treat it as what was said before and stay consistent with it.";
+/// Matches considered per ranking before the prompt budget decides.
+const RANKED_NOTES: usize = 24;
+/// Semantic matches below this cosine score are noise.
+const MIN_CONTEXT_SCORE: f32 = 0.4;
 
-/// The system prompt plus the memory block: remembered facts and recent
-/// conversation topics (without the current conversation, whose summary
-/// travels in the user prompt).
+/// The system prompt: instructions, the current date and the memory block
+/// (remembered facts and recent conversation topics, without the current
+/// conversation, whose summary travels in the user prompt).
 fn build_system_prompt(state: &AppState, conversation_id: Option<&str>) -> String {
     let facts = state.memory.load_facts().unwrap_or_default();
     let recent = state.memory.load_recent(6).unwrap_or_default();
     let memory = compaction::build_memory_section(&facts, &recent, conversation_id);
-    if memory.is_empty() {
-        SYSTEM_PROMPT.to_string()
-    } else {
-        format!("{SYSTEM_PROMPT}\n\n{memory}")
-    }
+    agent_prompt::system_prompt(chrono::Local::now(), &memory)
 }
 
 /// Extract media references from markdown content and append a description
@@ -177,6 +149,131 @@ pub async fn cmd_semantic_search(
         .map_err(|e| e.to_string())
 }
 
+/// What one agent request produced.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AgentReply {
+    /// The complete answer (also streamed over `llm-stream-chunk`).
+    pub text: String,
+    /// Notes whose text was part of the prompt, most relevant first.
+    pub context_notes: Vec<String>,
+    /// The user stopped the answer; `text` is what had arrived by then.
+    pub cancelled: bool,
+}
+
+/// Note paths related to `question`, best first: semantic neighbours when
+/// the vault is indexed and Ollama answers, fused with keyword matches.
+async fn rank_notes(state: &AppState, notes: &[VaultNote], question: &str) -> Vec<String> {
+    let mut rankings = Vec::new();
+    if state.vectors.dimension().is_some() {
+        let model = state.ai_config.embedding_model();
+        if let Ok(embedding) = state.ai.generate_embedding(question, &model).await {
+            if let Ok(matches) = state.vectors.search_similar(embedding, RANKED_NOTES).await {
+                rankings.push(
+                    matches
+                        .into_iter()
+                        .filter(|m| m.score >= MIN_CONTEXT_SCORE)
+                        .map(|m| m.id)
+                        .collect(),
+                );
+            }
+        }
+    }
+    let mut cache = state.intel.doc_cache();
+    cache.refresh(notes, |path| state.vault.read_note(path).ok());
+    rankings.push(
+        suggestions::rank_by_keywords(question, &cache.docs(), None, RANKED_NOTES)
+            .into_iter()
+            .map(|s| s.path)
+            .collect(),
+    );
+    context::fuse_rankings(&rankings)
+}
+
+/// Load the notes that fit `question` as one prompt block. Returns the block
+/// and the paths used. `selected` limits the choice; empty = whole vault.
+async fn note_context(
+    state: &AppState,
+    selected: &[String],
+    question: &str,
+    budget_chars: usize,
+) -> (String, Vec<String>) {
+    let root = state.vault.detect_vault_path().unwrap_or_default();
+    let mut notes = state.vault.scan_vault(&root).unwrap_or_default();
+    let ranked = rank_notes(state, &notes, question).await;
+    notes.sort_by_key(|n| std::cmp::Reverse(n.mtime));
+    let recent: Vec<String> = notes.into_iter().map(|n| n.path).collect();
+    let selected = if selected.is_empty() {
+        &recent
+    } else {
+        selected
+    };
+    let chosen = context::choose_notes(selected, &ranked, &recent);
+
+    let share = context::share_per_note(budget_chars, chosen.len());
+    let mut left = budget_chars;
+    let mut parts = Vec::new();
+    let mut used = Vec::new();
+    for path in chosen {
+        if left == 0 {
+            break;
+        }
+        match state.vault.read_note(&path) {
+            Ok(content) => {
+                let text = context::excerpt(
+                    &enrich_with_media(&content),
+                    question,
+                    share.min(left.max(200)),
+                );
+                left = left.saturating_sub(text.chars().count());
+                let shown = path
+                    .strip_prefix(&root)
+                    .unwrap_or(&path)
+                    .trim_start_matches(['/', '\\']);
+                parts.push(format!("--- Note: {shown} ---\n{text}"));
+                used.push(path);
+            }
+            Err(e) => eprintln!("[AETHER] Failed to read note {path}: {e}"),
+        }
+    }
+    (parts.join("\n\n"), used)
+}
+
+/// Stream an answer from the selected provider, collecting it in `collected`.
+async fn stream_answer(
+    app: &AppHandle,
+    state: &AppState,
+    system: &str,
+    user: &str,
+    model: &str,
+    provider: Option<&str>,
+    collected: &Mutex<String>,
+) -> Result<(), String> {
+    let on_chunk = |chunk: String| {
+        if let Ok(mut text) = collected.lock() {
+            text.push_str(&chunk);
+        }
+        let _ = app.emit("llm-stream-chunk", chunk);
+    };
+    if provider == Some("openrouter") {
+        let api_key = state
+            .ai_config
+            .openrouter_key()
+            .ok_or("OpenRouter API key is missing. Set it in Settings → AI Providers.")?;
+        state
+            .cloud_ai
+            .stream_chat_response(system, user, model, &api_key, on_chunk)
+            .await
+            .map_err(|e| e.to_string())
+    } else {
+        state
+            .ai
+            .stream_chat_response(system, user, model, on_chunk)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Ask the agent with automatic note retrieval; resolves to the notes used.
 #[tauri::command]
 pub async fn cmd_agent_query(
     app_handle: AppHandle,
@@ -184,71 +281,27 @@ pub async fn cmd_agent_query(
     prompt: String,
     model: String,
 ) -> Result<Vec<String>, String> {
-    let embedding = state
-        .ai
-        .generate_embedding(&prompt, &state.ai_config.embedding_model())
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let matches = state
-        .vectors
-        .search_similar(embedding, 5)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let mut context_parts = Vec::new();
-    let mut context_paths = Vec::new();
-
-    for m in &matches {
-        if let Ok(content) = state.vault.read_note(&m.id) {
-            let name =
-                m.id.rsplit('/')
-                    .next()
-                    .unwrap_or(&m.id)
-                    .trim_end_matches(".md");
-            let enriched = enrich_with_media(&content);
-            let truncated = if enriched.len() > 2000 {
-                &enriched[..2000]
-            } else {
-                &enriched
-            };
-            context_parts.push(format!("--- Note: {name} ---\n{truncated}"));
-            context_paths.push(m.id.clone());
-        }
-    }
-
-    let context_str = if context_parts.is_empty() {
-        String::from("(No relevant notes found in the vault. Answer from general knowledge.)")
-    } else {
-        context_parts.join("\n\n")
-    };
-
-    let user_prompt = compaction::build_chat_user_prompt(
-        "Context from the user's knowledge base:",
-        &context_str,
+    let reply = cmd_agent_query_with_notes(
+        app_handle,
+        state,
+        prompt,
+        Vec::new(),
+        model,
         None,
-        &compaction::prompt_budget(None, false),
-        &prompt,
-    );
-    let system_prompt = build_system_prompt(&state, None);
-
-    let paths_for_return = context_paths.clone();
-
-    state
-        .ai
-        .stream_chat_response(&system_prompt, &user_prompt, &model, move |chunk| {
-            let _ = app_handle.emit("llm-stream-chunk", chunk);
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-
-    Ok(paths_for_return)
+        None,
+        None,
+    )
+    .await?;
+    Ok(reply.context_notes)
 }
 
-/// Ask the agent with explicitly selected notes as context. `conversation`
-/// (optional) carries the chat window — its compaction summary and the
-/// messages after it — so the model can follow up on earlier turns.
+/// Ask the agent. `note_paths` is the scope to pick context notes from (a
+/// small selection is used completely, a large one or an empty list by
+/// relevance). `conversation` carries the chat window — its compaction
+/// summary and the messages after it. `steps` are the tool rounds already
+/// taken for this question; the model continues from their results.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_agent_query_with_notes(
     app_handle: AppHandle,
     state: State<'_, AppState>,
@@ -257,83 +310,74 @@ pub async fn cmd_agent_query_with_notes(
     model: String,
     provider: Option<String>,
     conversation: Option<ConversationContext>,
-) -> Result<(), String> {
-    let mut context_parts = Vec::new();
-    let mut total_chars = 0usize;
+    steps: Option<Vec<AgentStep>>,
+) -> Result<AgentReply, String> {
+    let steps = steps.unwrap_or_default();
     let has_conversation = conversation.as_ref().is_some_and(|c| !c.is_empty());
-    let budget = compaction::prompt_budget(provider.as_deref(), has_conversation);
-    let max_context_chars = budget.notes_chars;
-
-    for path in &note_paths {
-        match state.vault.read_note(path) {
-            Ok(content) => {
-                let name = path
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(path)
-                    .trim_end_matches(".md");
-                let enriched = enrich_with_media(&content);
-                let truncated = if enriched.len() > 1500 {
-                    &enriched[..1500]
-                } else {
-                    &enriched
-                };
-                let part = format!("--- Note: {name} ---\n{truncated}");
-                total_chars += part.len();
-                context_parts.push(part);
-                if total_chars >= max_context_chars {
-                    break;
-                }
-            }
-            Err(e) => {
-                eprintln!("[AETHER] Failed to read note {path}: {e}");
-            }
-        }
-    }
-
-    let context_str = if context_parts.is_empty() {
-        String::from("(No notes were loaded.)")
-    } else {
-        context_parts.join("\n\n")
-    };
-
-    let user_prompt = compaction::build_chat_user_prompt(
-        "The user has selected these notes as context:",
-        &context_str,
-        conversation.as_ref(),
-        &budget,
-        &prompt,
+    let budget = compaction::prompt_budget(
+        provider.as_deref(),
+        has_conversation,
+        !steps.is_empty(),
+        state.ai.context_tokens(),
     );
-    let system_prompt =
-        build_system_prompt(&state, conversation.as_ref().and_then(|c| c.id.as_deref()));
+    let collected = Mutex::new(String::new());
+    let used = Mutex::new(Vec::new());
 
-    if provider.as_deref() == Some("openrouter") {
-        let api_key = state
-            .ai_config
-            .openrouter_key()
-            .ok_or("OpenRouter API key is missing. Set it in Settings → AI Providers.")?;
-        return state
-            .cloud_ai
-            .stream_chat_response(
-                &system_prompt,
-                &user_prompt,
-                &model,
-                &api_key,
-                move |chunk| {
-                    let _ = app_handle.emit("llm-stream-chunk", chunk);
-                },
-            )
-            .await
-            .map_err(|e| e.to_string());
-    }
-
-    state
-        .ai
-        .stream_chat_response(&system_prompt, &user_prompt, &model, move |chunk| {
-            let _ = app_handle.emit("llm-stream-chunk", chunk);
-        })
+    let answer = async {
+        let (notes, paths) = note_context(&state, &note_paths, &prompt, budget.notes_chars).await;
+        if let Ok(mut used) = used.lock() {
+            *used = paths;
+        }
+        let notes = if notes.is_empty() {
+            "(No matching notes. Use search_notes to look for something specific.)".to_owned()
+        } else {
+            notes
+        };
+        let mut user_prompt = compaction::build_chat_user_prompt(
+            "Notes that may be relevant (excerpts, paths relative to the vault):",
+            &notes,
+            conversation.as_ref(),
+            &budget,
+            &prompt,
+        );
+        let work = agent_prompt::render_steps(&steps, budget.steps_chars);
+        if !work.is_empty() {
+            user_prompt.push_str("\n\n---\n\n");
+            user_prompt.push_str(&work);
+        }
+        let system_prompt =
+            build_system_prompt(&state, conversation.as_ref().and_then(|c| c.id.as_deref()));
+        stream_answer(
+            &app_handle,
+            &state,
+            &system_prompt,
+            &user_prompt,
+            &model,
+            provider.as_deref(),
+            &collected,
+        )
         .await
-        .map_err(|e| e.to_string())
+    };
+    let cancelled = tokio::select! {
+        result = answer => {
+            result?;
+            false
+        }
+        () = state.intel.cancelled() => true,
+    };
+    Ok(AgentReply {
+        text: collected.into_inner().unwrap_or_default(),
+        context_notes: used.into_inner().unwrap_or_default(),
+        cancelled,
+    })
+}
+
+/// Stop the answer that is being generated; its command resolves with the
+/// text received so far.
+#[tauri::command]
+pub async fn cmd_agent_cancel(state: State<'_, AppState>) -> Result<(), String> {
+    state.intel.cancel_answer();
+    Ok(())
 }
 
 #[tauri::command]

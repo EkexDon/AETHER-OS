@@ -134,7 +134,9 @@ pub async fn cmd_intel_set_settings(
     state: State<'_, AppState>,
     settings: IntelSettings,
 ) -> Result<IntelSettings, String> {
-    to_string_err(state.intel.set_settings(settings))
+    let stored = to_string_err(state.intel.set_settings(settings))?;
+    state.ai.set_context_tokens(stored.local_context_tokens);
+    Ok(stored)
 }
 
 // ── One-shot completion ───────────────────────────────────────────────
@@ -163,11 +165,12 @@ pub async fn cmd_intel_complete(
     if system.chars().count() + user.chars().count() > MAX_COMPLETE_CHARS {
         return Err("The text is too long for one AI request. Select a shorter part.".to_owned());
     }
-    let answer =
-        to_string_err(complete(&state, &system, &user, model, provider.as_deref()).await)?;
+    let answer = to_string_err(complete(&state, &system, &user, model, provider.as_deref()).await)?;
     let answer = answer.trim();
     if answer.is_empty() {
-        return Err("The model returned an empty answer. Try again or pick another model.".to_owned());
+        return Err(
+            "The model returned an empty answer. Try again or pick another model.".to_owned(),
+        );
     }
     Ok(answer.to_owned())
 }
@@ -802,6 +805,32 @@ fn fill_preview(
         }
         AgentAction::ImportCalendarIcs { path, .. } => {
             preview.target = Some(path.clone());
+        }
+        AgentAction::UpdateCalendarEvent { id, .. } | AgentAction::DeleteCalendarEvent { id } => {
+            let event = state.calendar.get(id)?;
+            preview.target = Some(event.title.clone());
+            preview
+                .details
+                .push(format!("{} → {}", event.start, event.end));
+        }
+        AgentAction::UpdateTask {
+            task_id,
+            title,
+            status,
+            priority,
+            due_date,
+        } => {
+            let task = state.task_board.get_task(task_id)?;
+            preview.target = Some(task.title.clone());
+            let mut change = |label: &str, from: &str, to: &Option<String>| {
+                if let Some(to) = to {
+                    preview.details.push(format!("{label}: {from} → {to}"));
+                }
+            };
+            change("Title", &task.title, title);
+            change("Status", &task.status, status);
+            change("Priority", &task.priority, priority);
+            change("Due", task.due_date.as_deref().unwrap_or("none"), due_date);
         }
         _ => {}
     }

@@ -6,7 +6,9 @@ use walkdir::WalkDir;
 
 use crate::engine::error::AetherError;
 use crate::engine::fs_guard;
+use crate::engine::link_index::{self, LinkResolver, NoteFacts};
 use crate::engine::onboarding::{read_vault_prefs, VaultPrefs};
+use crate::engine::vault_tasks::parse_tasks;
 
 const INDEX_FILE: &str = ".nopes/index.json";
 const CONFIG_FILE: &str = "config.json";
@@ -478,96 +480,71 @@ impl VaultReader {
         Ok(Some(index))
     }
 
+    /// Tags and links of every note, read from the Markdown.
+    fn note_facts(&self, notes: &[VaultNote]) -> Vec<(String, String, NoteFacts)> {
+        notes
+            .iter()
+            .map(|note| {
+                // An unreadable note still shows up, just without links.
+                let content = std::fs::read(&note.path)
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .unwrap_or_default();
+                let facts = NoteFacts::read(&content);
+                (note.path.clone(), content, facts)
+            })
+            .collect()
+    }
+
+    /// Wikilink graph: one node per note, one edge per linked pair.
     pub fn build_graph(&self, vault_path: &str) -> Result<GraphData, AetherError> {
         let notes = self.scan_vault(vault_path)?;
-        let index = self.load_vault_index(vault_path)?;
-
+        let facts: Vec<(String, NoteFacts)> = self
+            .note_facts(&notes)
+            .into_iter()
+            .map(|(path, _, facts)| (path, facts))
+            .collect();
+        let edges = link_index::edges(&facts, &LinkResolver::new(&notes))
+            .into_iter()
+            .map(|(source, target)| GraphEdge { source, target })
+            .collect();
         let mut nodes: Vec<GraphNode> = notes
             .iter()
-            .map(|n| {
-                let tags = index
-                    .as_ref()
-                    .and_then(|idx| {
-                        idx.notes
-                            .iter()
-                            .find(|e| e.path == n.path)
-                            .map(|e| e.tags.clone())
-                    })
-                    .unwrap_or_default();
-                GraphNode {
-                    id: n.path.clone(),
-                    label: n.name.clone(),
-                    tags,
-                }
+            .zip(facts)
+            .map(|(note, (_, facts))| GraphNode {
+                id: note.path.clone(),
+                label: note.name.clone(),
+                tags: facts.tags,
             })
             .collect();
-
-        let mut edges = Vec::new();
-        if let Some(idx) = &index {
-            for entry in &idx.notes {
-                for link in &entry.wikilinks {
-                    let target = resolve_wikilink(link, &notes);
-                    if let Some(target_path) = target {
-                        edges.push(GraphEdge {
-                            source: entry.path.clone(),
-                            target: target_path,
-                        });
-                    }
-                }
-            }
-        }
-
         nodes.sort_by_cached_key(|n| n.label.to_lowercase());
-        edges.dedup_by(|a, b| a.source == b.source && a.target == b.target);
-
         Ok(GraphData { nodes, edges })
     }
 
+    /// Counters for Home, computed from the notes themselves.
     pub fn get_vault_stats(&self, vault_path: &str) -> Result<VaultStats, AetherError> {
         let notes = self.scan_vault(vault_path)?;
-        let index = self.load_vault_index(vault_path)?;
-
-        let total_tasks = index
-            .as_ref()
-            .map(|idx| idx.notes.iter().map(|e| e.tasks.len()).sum())
-            .unwrap_or(0);
-        let open_tasks = index
-            .as_ref()
-            .map(|idx| {
-                idx.notes
-                    .iter()
-                    .flat_map(|e| e.tasks.iter())
-                    .filter(|t| !t.checked)
-                    .count()
-            })
-            .unwrap_or(0);
-        let total_cards = index
-            .as_ref()
-            .map(|idx| idx.notes.iter().map(|e| e.cards.len()).sum())
-            .unwrap_or(0);
-        let total_tags = index
-            .as_ref()
-            .map(|idx| {
-                idx.notes
-                    .iter()
-                    .flat_map(|e| e.tags.iter())
-                    .collect::<std::collections::HashSet<_>>()
-                    .len()
-            })
-            .unwrap_or(0);
-        let total_links = index
-            .as_ref()
-            .map(|idx| idx.notes.iter().map(|e| e.wikilinks.len()).sum())
-            .unwrap_or(0);
-
-        Ok(VaultStats {
+        let mut stats = VaultStats {
             note_count: notes.len(),
-            total_tasks,
-            open_tasks,
-            total_cards,
-            total_tags,
-            total_links,
-        })
+            total_tasks: 0,
+            open_tasks: 0,
+            total_cards: 0,
+            total_tags: 0,
+            total_links: 0,
+        };
+        let mut tags = std::collections::HashSet::new();
+        for (path, content, facts) in self.note_facts(&notes) {
+            let tasks = parse_tasks(&path, &content);
+            stats.total_tasks += tasks.len();
+            stats.open_tasks += tasks.iter().filter(|t| t.status.is_open()).count();
+            stats.total_links += facts.links.len();
+            tags.extend(facts.tags.into_iter().map(|t| t.to_lowercase()));
+        }
+        stats.total_tags = tags.len();
+        // Flashcards of vaults that are also used with NoPes.
+        if let Some(index) = self.load_vault_index(vault_path).unwrap_or_default() {
+            stats.total_cards = index.notes.iter().map(|e| e.cards.len()).sum();
+        }
+        Ok(stats)
     }
 }
 
@@ -668,33 +645,22 @@ fn unique_path(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-/// Check whether a line contains a [[wikilink]] pointing at `target`
-/// (case-insensitive, alias-aware: [[Target|alias]] also matches).
+/// Check whether a line contains a [[wikilink]] pointing at the note named
+/// `target` (lower case). Aliases, headings, block references and folder
+/// prefixes are ignored: `[[projects/Target#Goals|alias]]` matches.
 fn line_matches_wikilink(line: &str, target: &str) -> bool {
     let mut rest = line;
     while let Some(start) = rest.find("[[") {
         let after = &rest[start + 2..];
         let Some(end) = after.find("]]") else { break };
-        let inner = &after[..end];
-        let name = inner
-            .split('|')
-            .next()
-            .unwrap_or(inner)
-            .trim()
-            .to_lowercase();
-        if name == target {
+        let link = link_index::link_target(&after[..end]);
+        let name = link.rsplit(['/', '\\']).next().unwrap_or(link);
+        if !name.is_empty() && name.to_lowercase() == target {
             return true;
         }
         rest = &after[end + 2..];
     }
     false
-}
-fn resolve_wikilink(link: &str, notes: &[VaultNote]) -> Option<String> {
-    let lower = link.to_lowercase();
-    notes
-        .iter()
-        .find(|n| n.name.to_lowercase() == lower)
-        .map(|n| n.path.clone())
 }
 
 #[cfg(test)]
@@ -923,6 +889,39 @@ mod tests {
         let idx = index.unwrap();
         assert_eq!(idx.notes.len(), 1);
         assert_eq!(idx.notes[0].tags, vec!["foo"]);
+    }
+
+    #[test]
+    fn a_plain_markdown_vault_has_a_graph_and_statistics() {
+        let dir = tempdir().expect("temp dir");
+        fs::create_dir(dir.path().join("Projekte")).expect("mkdir");
+        fs::write(
+            dir.path().join("Übersicht.md"),
+            "---\ntags: [start]\n---\n[[Projekte/Umzug#Kosten|Umzug]] #start\n- [ ] Packen\n- [x] Fertig",
+        )
+        .expect("write");
+        fs::write(
+            dir.path().join("Projekte/Umzug.md"),
+            "Zurück: [[übersicht]] #umzug",
+        )
+        .expect("write");
+
+        let config_dir = tempdir().expect("config dir");
+        let reader = VaultReader::new(config_dir.path()).expect("reader");
+        let vault_path = dir.path().to_string_lossy().to_string();
+
+        let graph = reader.build_graph(&vault_path).expect("graph");
+        assert_eq!((graph.nodes.len(), graph.edges.len()), (2, 2));
+        assert!(graph.nodes.iter().any(|n| n.tags == ["umzug"]));
+
+        let stats = reader.get_vault_stats(&vault_path).expect("stats");
+        assert_eq!((stats.total_tasks, stats.open_tasks), (2, 1));
+        assert_eq!((stats.total_tags, stats.total_links), (2, 2));
+
+        let backlinks = reader
+            .get_backlinks(&vault_path, "Umzug")
+            .expect("backlinks");
+        assert_eq!(backlinks.len(), 1, "links with folder and heading count");
     }
 
     #[test]

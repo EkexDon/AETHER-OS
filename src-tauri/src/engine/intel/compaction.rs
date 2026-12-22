@@ -705,32 +705,56 @@ pub struct PromptBudget {
     pub summary_chars: usize,
     pub history_chars: usize,
     pub message_chars: usize,
+    /// Tool results of earlier steps of the same answer.
+    pub steps_chars: usize,
 }
 
-/// Budgets per provider. Local models run with a 4k-token context, so the
-/// note context shrinks when conversation history is sent along; cloud
-/// models get a generous window.
-pub fn prompt_budget(provider: Option<&str>, has_conversation: bool) -> PromptBudget {
-    match (provider == Some("openrouter"), has_conversation) {
-        (true, _) => PromptBudget {
-            notes_chars: 6_000,
+/// Budgets per provider and prompt shape. Local budgets scale with the
+/// configured context window (about three characters per token, with room
+/// left for the system prompt and the answer); cloud models get a generous
+/// fixed window. Once the agent has tool results, they replace most of the
+/// up-front note context.
+pub fn prompt_budget(
+    provider: Option<&str>,
+    has_conversation: bool,
+    has_steps: bool,
+    local_context_tokens: u32,
+) -> PromptBudget {
+    let mut budget = if provider == Some("openrouter") {
+        PromptBudget {
+            notes_chars: 16_000,
             summary_chars: MAX_SUMMARY_CHARS,
             history_chars: 12_000,
             message_chars: 3_000,
-        },
-        (false, true) => PromptBudget {
-            notes_chars: 4_800,
-            summary_chars: 1_400,
-            history_chars: 2_400,
-            message_chars: 900,
-        },
-        (false, false) => PromptBudget {
-            notes_chars: 6_000,
-            summary_chars: 0,
-            history_chars: 0,
-            message_chars: 0,
-        },
+            steps_chars: 32_000,
+        }
+    } else {
+        // 1.0 at 4k tokens, capped so huge windows do not mean minutes of
+        // prompt processing on a laptop.
+        let scale = (local_context_tokens as f32 / 4_096.0).clamp(1.0, 8.0);
+        let scaled = |chars: f32| (chars * scale) as usize;
+        if has_conversation {
+            PromptBudget {
+                notes_chars: scaled(3_600.0),
+                summary_chars: 1_400,
+                history_chars: scaled(1_800.0),
+                message_chars: 900,
+                steps_chars: scaled(3_600.0),
+            }
+        } else {
+            PromptBudget {
+                notes_chars: scaled(4_800.0),
+                summary_chars: 0,
+                history_chars: 0,
+                message_chars: 0,
+                steps_chars: scaled(4_200.0),
+            }
+        }
+    };
+    if has_steps {
+        budget.notes_chars /= 4;
     }
+    budget
 }
 
 /// The conversation block of a chat prompt: summary first, then the newest
@@ -1054,7 +1078,7 @@ mod tests {
             summary: Some("Topic: T\nFacts:\n- f".into()),
             history: long_turns(20),
         };
-        let budget = prompt_budget(Some("ollama"), true);
+        let budget = prompt_budget(Some("ollama"), true, false, 4_096);
         let block = render_conversation_block(&ctx, &budget);
         assert!(block.starts_with("Summary of the earlier conversation:\nTopic: T"));
         assert!(block.contains("Recent messages (oldest first):"));
@@ -1070,7 +1094,7 @@ mod tests {
 
     #[test]
     fn chat_prompt_includes_the_conversation_only_when_present() {
-        let budget = prompt_budget(None, false);
+        let budget = prompt_budget(None, false, false, 4_096);
         let plain = build_chat_user_prompt("Notes:", "ctx", None, &budget, "Why?");
         assert_eq!(plain, "Notes:\n\nctx\n\n---\n\nUser question: Why?");
 
@@ -1079,17 +1103,32 @@ mod tests {
             summary: None,
             history: vec![msg("user", "Hi"), msg("assistant", "Hello")],
         };
-        let budget = prompt_budget(Some("openrouter"), true);
+        let budget = prompt_budget(Some("openrouter"), true, false, 4_096);
         let with = build_chat_user_prompt("Notes:", "ctx", Some(&ctx), &budget, "Why?");
         assert!(with.contains("Recent messages (oldest first):\nUser: Hi\nAssistant: Hello"));
         assert!(with.ends_with("User question: Why?"));
     }
 
     #[test]
-    fn budgets_shrink_notes_for_local_models_with_history() {
-        assert_eq!(prompt_budget(None, false).notes_chars, 6_000);
-        assert!(prompt_budget(Some("ollama"), true).notes_chars < 6_000);
-        assert_eq!(prompt_budget(Some("openrouter"), true).notes_chars, 6_000);
+    fn budgets_follow_the_context_window_and_leave_room_for_tool_results() {
+        let small = prompt_budget(None, false, false, 4_096);
+        let large = prompt_budget(None, false, false, 16_384);
+        assert_eq!(large.notes_chars, small.notes_chars * 4);
+        assert!(prompt_budget(Some("ollama"), true, false, 4_096).notes_chars < small.notes_chars);
+        // Everything together stays inside the window (≈3 chars per token,
+        // 2 000 tokens for the system prompt and 500 for the answer).
+        for tokens in [8_192u32, 16_384, 32_768] {
+            for has_steps in [false, true] {
+                let b = prompt_budget(None, true, has_steps, tokens);
+                let steps = if has_steps { b.steps_chars } else { 0 };
+                let chars = b.notes_chars + b.summary_chars + b.history_chars + steps;
+                assert!(chars / 3 + 2_500 <= tokens as usize, "{tokens} {has_steps}");
+            }
+        }
+        assert_eq!(
+            prompt_budget(Some("openrouter"), true, false, 4_096),
+            prompt_budget(Some("openrouter"), true, false, 32_768)
+        );
     }
 
     #[test]

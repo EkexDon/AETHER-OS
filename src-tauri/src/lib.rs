@@ -133,6 +133,7 @@ pub fn run() {
             let vaulttasks = Arc::new(engine::vault_tasks::VaultTasksEngine::new(&vaulttasks_dir)?);
             // @anchor:state-init:vaulttasks
             let intel = Arc::new(engine::intel::IntelEngine::new(&data_dir.join("intel"))?);
+            ai.set_context_tokens(intel.settings().local_context_tokens);
             // @anchor:state-init:intel
             let plugins = Arc::new(engine::plugins::PluginManager::new(
                 &data_dir.join("plugins"),
@@ -209,6 +210,7 @@ pub fn run() {
             commands::ai_commands::cmd_semantic_search,
             commands::ai_commands::cmd_agent_query,
             commands::ai_commands::cmd_agent_query_with_notes,
+            commands::ai_commands::cmd_agent_cancel,
             commands::ai_commands::cmd_set_openrouter_key,
             commands::ai_commands::cmd_get_embedding_model,
             commands::ai_commands::cmd_set_embedding_model,
