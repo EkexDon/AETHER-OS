@@ -50,6 +50,7 @@ pub mod sync;
 // @anchor:engine:sync
 pub mod onboarding;
 // @anchor:engine:onboarding
+pub mod note_files;
 // @anchor:engine:files
 // @anchor:engine:templates
 // @anchor:engine:study

@@ -39,6 +39,7 @@ export * from "./sync";
 // @anchor:types:sync
 export * from "./onboarding";
 // @anchor:types:onboarding
+export * from "./files";
 // @anchor:types:files
 // @anchor:types:templates
 // @anchor:types:study

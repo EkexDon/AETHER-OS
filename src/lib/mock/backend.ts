@@ -43,6 +43,7 @@ import { terminalHandlers } from "./terminal";
 import { updaterHandlers } from "./updater";
 import { vaultHandlers } from "./vault";
 import { vaulttasksHandlers } from "./vaulttasks";
+import { filesHandlers } from "./files";
 // @anchor:mock-import:files
 // @anchor:mock-import:templates
 // @anchor:mock-import:study
@@ -91,6 +92,7 @@ export const mockHandlers: MockHandlerMap = {
   // @anchor:mock:sync
   ...onboardingHandlers,
   // @anchor:mock:onboarding
+  ...filesHandlers,
   // @anchor:mock:files
   // @anchor:mock:templates
   // @anchor:mock:study

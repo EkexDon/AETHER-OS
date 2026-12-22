@@ -3,6 +3,7 @@ import { OnboardingHost } from "../components/onboarding/OnboardingHost";
 import { VaultTasksQuickAddHost } from "../components/vaulttasks/VaultTasksStatusItem";
 import { PluginHostBootstrap } from "../components/plugins/PluginHostBootstrap";
 import { QuitConfirmHost } from "./QuitConfirmHost";
+import { FilesHost } from "../components/files/FilesHost";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 
 /** A feature component that must live for the whole session but has no place in the layout. */
@@ -23,6 +24,7 @@ export const FEATURE_HOSTS: FeatureHost[] = [
   { id: "vaulttasks.quickAdd", component: VaultTasksQuickAddHost },
   { id: "plugins.bootstrap", component: PluginHostBootstrap },
   { id: "shell.quitConfirm", component: QuitConfirmHost },
+  { id: "files.host", component: FilesHost },
 ];
 
 /** The slot `App` renders once; see {@link FEATURE_HOSTS}. */

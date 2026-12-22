@@ -182,7 +182,7 @@ fn outside(path: &Path) -> AetherError {
 
 /// True when any component of `path` below `root` starts with a dot
 /// (`.trash`, `.git`, `.obsidian`, `.nopes`).
-fn has_hidden_component(root: &Path, path: &Path) -> bool {
+pub(crate) fn has_hidden_component(root: &Path, path: &Path) -> bool {
     path.strip_prefix(root).map_or(true, |rel| {
         rel.components().any(|c| match c {
             Component::Normal(part) => part.to_string_lossy().starts_with('.'),
@@ -191,7 +191,7 @@ fn has_hidden_component(root: &Path, path: &Path) -> bool {
     })
 }
 
-fn ensure_note_inside(root: &Path, canonical: &Path) -> Result<(), AetherError> {
+pub(crate) fn ensure_note_inside(root: &Path, canonical: &Path) -> Result<(), AetherError> {
     if !canonical.starts_with(root) || canonical == root {
         return Err(outside(canonical));
     }
@@ -380,7 +380,7 @@ pub struct MovedNote {
     pub to: String,
 }
 
-fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> {
+pub(crate) fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> {
     match std::fs::rename(from, to) {
         Ok(()) => Ok(()),
         Err(_) => {
