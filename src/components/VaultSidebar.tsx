@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  ChevronsDownUp,
   Copy,
   ExternalLink,
   FilePlus2,
@@ -97,6 +98,28 @@ export function SidebarPins() {
       )}
     </section>
   );
+}
+
+/** Arrow keys, Home and End move between the visible rows. */
+function moveInTree(e: React.KeyboardEvent<HTMLDivElement>) {
+  const row = e.target as HTMLElement;
+  if (row.getAttribute("role") !== "treeitem" || e.altKey || e.metaKey || e.ctrlKey) return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=treeitem]")];
+  const at = rows.indexOf(row);
+  const parent = row.closest("[role=group]")?.previousElementSibling as HTMLElement | null | undefined;
+  const open = row.getAttribute("aria-expanded");
+  const target =
+    e.key === "ArrowDown" ? rows[at + 1]
+    : e.key === "ArrowUp" ? rows[at - 1]
+    : e.key === "Home" ? rows[0]
+    : e.key === "End" ? rows[rows.length - 1]
+    : e.key === "ArrowRight" && open === "true" ? rows[at + 1]
+    : e.key === "ArrowLeft" && open !== "true" ? parent
+    : undefined;
+  // A row that just opened or closed already handled the key.
+  if (!target || e.defaultPrevented) return;
+  e.preventDefault();
+  target.focus();
 }
 
 /** Drag data type of a tree row. */
@@ -206,8 +229,9 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
   const filtered = useMemo(() => {
     if (!query.trim()) return vaultNotes;
     const q = query.toLowerCase();
-    return vaultNotes.filter((n) => n.name.toLowerCase().includes(q));
-  }, [vaultNotes, query]);
+    // The folder counts too: "daily" lists what is in that folder.
+    return vaultNotes.filter((n) => relPath(n.path, vaultPath).toLowerCase().replace(/\.md$/, "").includes(q));
+  }, [vaultNotes, query, vaultPath]);
 
   // While filtering, every folder with a match is open (matches must not hide
   // in collapsed folders); folders closed during the search stay closed until
@@ -320,6 +344,14 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
           <span className="sidebar-count">{vaultNotes.length}</span>
         </span>
         <span className="sidebar-header-actions">
+          {expanded.size > 0 && !filtering && (
+            <IconButton
+              label="Collapse all folders"
+              size="sm"
+              icon={<ChevronsDownUp size={14} />}
+              onClick={() => setExpanded(() => new Set())}
+            />
+          )}
           <IconButton
             label="New folder"
             size="sm"
@@ -350,6 +382,7 @@ export function VaultSidebar({ width = 240 }: { width?: number }) {
         role="tree"
         aria-label="Notes"
         onContextMenu={openRootMenu}
+        onKeyDown={moveInTree}
         onDragOver={(e) => dnd.over("", e)}
         onDragLeave={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);

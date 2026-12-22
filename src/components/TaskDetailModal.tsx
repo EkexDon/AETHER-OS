@@ -3,13 +3,14 @@ import {
   X, CheckSquare, Trash2, Calendar as CalendarIcon, Tag, AlertCircle,
   Circle, ArrowUpCircle, Flame, Plus, } from "lucide-react";
 import { useAetherStore } from "../lib/store";
-import { createTask, updateTask, deleteTask } from "../lib/ipc";
+import { createTask, updateTask } from "../lib/ipc";
+import { deleteBoardTaskWithUndo } from "../lib/planner/boardTasks";
 import type { TaskItem, TaskPriority, TaskStatus } from "../types";
 import { Button, Modal } from "../ui";
 
 export const TASK_STATUSES: { id: TaskStatus; label: string; color: string }[] = [
   { id: "backlog", label: "Backlog", color: "var(--color-fg-tertiary)" },
-  { id: "todo", label: "Todo", color: "var(--color-info)" },
+  { id: "todo", label: "To do", color: "var(--color-info)" },
   { id: "in_progress", label: "In Progress", color: "var(--color-warning)" },
   { id: "done", label: "Done", color: "var(--color-success)" },
 ];
@@ -35,7 +36,6 @@ export function TaskDetailModal({
     taskProjects,
     selectedProjectId,
     upsertTaskItem,
-    removeTaskItem,
   } = useAetherStore();
 
   const projectId = task?.project_id ?? selectedProjectId ?? taskProjects[0]?.id ?? "";
@@ -50,7 +50,6 @@ export function TaskDetailModal({
   const [newLabelText, setNewLabelText] = useState("");
   const [newChecklistText, setNewChecklistText] = useState("");
   const [saving, setSaving] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const titleRef = useRef<HTMLInputElement>(null);
@@ -58,12 +57,6 @@ export function TaskDetailModal({
   useEffect(() => {
     setTimeout(() => titleRef.current?.focus(), 50);
   }, []);
-
-  useEffect(() => {
-    if (!confirmingDelete) return;
-    const t = setTimeout(() => setConfirmingDelete(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmingDelete]);
 
   // Parse checklist items from description: "- [ ] Item" or "- [x] Item"
   const checklistItems = useMemo(() => {
@@ -155,15 +148,10 @@ export function TaskDetailModal({
 
   const handleDelete = async () => {
     if (!task) return;
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
-      return;
-    }
     setSaving(true);
     setError(null);
     try {
-      await deleteTask(task.id);
-      removeTaskItem(task.id);
+      await deleteBoardTaskWithUndo(task);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -194,11 +182,11 @@ export function TaskDetailModal({
         task && (
           <button
             type="button"
-            className={`event-editor-delete${confirmingDelete ? " confirming" : ""}`}
+            className="event-editor-delete"
             onClick={() => void handleDelete()}
             disabled={saving}
           >
-            <Trash2 size={14} /> {confirmingDelete ? "Confirm delete" : "Delete task"}
+            <Trash2 size={14} /> Delete
           </button>
         )
       }

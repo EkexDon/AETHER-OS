@@ -47,6 +47,8 @@
     "@xyflow/react": "^12.3.1",
     "codemirror": "^6.0.2",
     "date-fns": "^3.6.0",
+    "katex": "^0.16.47",
+    "lowlight": "^3.3.0",
     "lucide-react": "^0.468.0",
     "markdown-it": "^14.3.0",
     "mermaid": "^11.16.0",

@@ -37,6 +37,8 @@ export interface IdeState {
   setActive: (path: string) => void;
   updateContent: (path: string, content: string) => void;
   markSaved: (path: string) => void;
+  /** Take over what another program wrote; unsaved edits stay. */
+  reload: (path: string, content: string) => void;
   closeAll: () => void;
   /** Open files follow a file or folder that was renamed. */
   moved: (from: string, to: string) => void;
@@ -117,6 +119,13 @@ export const useIdeStore = create<IdeState>((set, get) => ({
         t.path === path ? { ...t, savedContent: t.content } : t
       ),
     })),
+
+  reload: (path, content) =>
+    set((state) => {
+      const file = state.tabs.find((t) => t.path === path);
+      if (!file || isDirty(file) || file.savedContent === content) return state;
+      return { tabs: state.tabs.map((t) => (t === file ? { ...t, content, savedContent: content } : t)) };
+    }),
 
   closeAll: () => set({ tabs: [], activePath: null }),
 

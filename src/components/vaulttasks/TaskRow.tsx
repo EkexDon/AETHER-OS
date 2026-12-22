@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { FileText } from "lucide-react";
 import type { VaultTaskItem } from "../../types";
 import { Badge, Button, Checkbox, cx } from "../../ui";
+import { noteLabel, todayIso } from "../../lib/vaulttasks/dates";
 import { useVaultTasksStore } from "../../lib/vaultTasksStore";
 import { taskKey } from "../../lib/vaulttasks/filters";
 import { DueBadge, PriorityBadge, ScheduledBadge } from "./TaskMeta";
@@ -75,7 +76,7 @@ export function TaskRow({ task, today, showNote = false, nested = false }: TaskR
             title={`${task.note_path} · line ${task.line + 1}`}
             onClick={() => actions.openNote(task)}
           >
-            <span className="vt-note-link-text">{task.note_name}</span>
+            <span className="vt-note-link-text">{noteLabel(task.note_name, todayIso())}</span>
           </Button>
         )}
         <TaskDetailPopover task={task} today={today} />

@@ -27,11 +27,10 @@ import { IntelSettings } from "../components/intel/IntelSettings";
 import { RefreshCw as SyncSettingsIcon } from "lucide-react";
 import { SyncSettingsSection } from "../components/sync/SyncSettingsSection";
 // @anchor:settings-import:sync
-import { CircleArrowUp, Keyboard as KeyboardIcon, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Keyboard as KeyboardIcon, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { GeneralSettings } from "./sections/GeneralSettings";
 import { ShortcutsSettings } from "./sections/ShortcutsSettings";
 import { DataPrivacySettings } from "./sections/DataPrivacySettings";
-import { UpdatesSettings } from "./sections/UpdatesSettings";
 // @anchor:settings-import:onboarding
 // @anchor:settings-import:files
 import { LayoutTemplate as TemplatesSettingsIcon } from "lucide-react";
@@ -59,23 +58,23 @@ export interface SettingsSection {
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-  { id: "vault", title: "Notes folder", icon: FolderOpen, order: 10, component: VaultSettings, keywords: ["folder", "path", "nopes"] },
+  { id: "vault", title: "Notes folder", icon: FolderOpen, order: 10, component: VaultSettings, keywords: ["folder", "path", "obsidian", "nopes", "daily note", "file name pattern", "reveal"] },
   {
     id: "ai",
     title: "Models",
     icon: Bot,
     order: 20,
     component: AiProviderSettings,
-    keywords: ["ollama", "openrouter", "api key", "model"],
+    keywords: ["ollama", "openrouter", "api key", "model", "provider", "download", "embedding", "search by meaning", "offline", "cloud"],
   },
-  { id: "editor", title: "Editor", icon: SquarePen, order: 30, component: EditorSettings, keywords: ["cursor", "vs code", "external"] },
+  { id: "editor", title: "Editor", icon: SquarePen, order: 30, component: EditorSettings, keywords: ["cursor", "vs code", "external", "font", "text size", "line width", "zed", "devin", "windsurf"] },
   {
     id: "appearance",
     title: "Appearance",
     icon: Palette,
     order: 40,
     component: AppearanceSettings,
-    keywords: ["theme", "dark", "light", "accent", "density", "labels"],
+    keywords: ["theme", "dark", "light", "accent", "color", "density", "compact", "spacing"],
   },
   { id: "clipboard", title: "Clipboard", icon: ClipboardSettingsIcon, order: 45, component: ClipboardSettingsSection, keywords: ["paste", "history", "privacy", "retention", "secrets"] },
   // @anchor:settings:clipboard
@@ -92,10 +91,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // @anchor:settings:export
   { id: "sync", title: "Sync & Backup", icon: SyncSettingsIcon, order: 60, component: SyncSettingsSection, keywords: ["backup", "restore", "encryption", "passphrase", "icloud", "dropbox", "syncthing", "devices"] },
   // @anchor:settings:sync
-  { id: "general", title: "General", icon: SlidersHorizontal, order: 5, component: GeneralSettings, keywords: ["start", "startup", "language", "setup", "wizard", "agent panel", "quit", "terminal"] },
+  { id: "general", title: "General", icon: SlidersHorizontal, order: 5, component: GeneralSettings, keywords: ["start", "startup", "open on start", "setup", "wizard", "agent panel", "quit", "terminal", "what's new"] },
   { id: "shortcuts", title: "Shortcuts", icon: KeyboardIcon, order: 70, component: ShortcutsSettings, keywords: ["keys", "keyboard", "hotkeys", "cheat sheet"] },
   { id: "privacy", title: "Data & Privacy", icon: ShieldCheck, order: 80, component: DataPrivacySettings, keywords: ["data", "crash", "log", "reset", "telemetry", "backup"] },
-  { id: "updates", title: "Updates", icon: CircleArrowUp, order: 90, component: UpdatesSettings, keywords: ["version", "release", "changelog", "what's new"] },
   // @anchor:settings:onboarding
   // @anchor:settings:files
   { id: "templates", title: "Templates", icon: TemplatesSettingsIcon, order: 35, component: TemplatesSettings, keywords: ["template", "daily note", "starter", "variables"] },
@@ -103,7 +101,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "study", title: "Flashcards", icon: StudySettingsIcon, order: 56, component: StudySettings, keywords: ["flashcards", "cards", "spaced repetition", "retention", "anki"] },
   // @anchor:settings:study
   // @anchor:settings:planner
-  { id: "about", title: "About", icon: Info, order: 1000, component: AboutSettings, keywords: ["version", "license", "github"] },
+  { id: "about", title: "About & Updates", icon: Info, order: 1000, component: AboutSettings, keywords: ["version", "license", "github", "release", "changelog", "what's new", "check for updates", "tutorial"] },
 ];
 
 /**
@@ -115,7 +113,7 @@ export const SETTINGS_GROUPS: { label: string; tint: string; ids: string[] }[] =
   { label: "Notes", tint: "notes", ids: ["vault", "editor", "templates", "history", "study"] },
   { label: "Agent", tint: "code", ids: ["ai", "intel"] },
   { label: "Work", tint: "today", ids: ["home", "clipboard"] },
-  { label: "Your data", tint: "web", ids: ["sync", "privacy", "updates", "about"] },
+  { label: "Your data", tint: "web", ids: ["sync", "privacy", "about"] },
 ];
 
 /** The sections in list order, group by group. */
@@ -143,5 +141,7 @@ export function resolveSettingsSection(
   id: string | null | undefined,
   sections: SettingsSection[] = getSettingsSections()
 ): SettingsSection | undefined {
-  return sections.find((s) => s.id === id) ?? sections[0];
+  // Updates live on the About page.
+  const wanted = id === "updates" ? "about" : id;
+  return sections.find((s) => s.id === wanted) ?? sections[0];
 }

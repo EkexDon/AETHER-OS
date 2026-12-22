@@ -10,8 +10,8 @@ import { Button, Modal, Select, Textarea, useToast } from "../../ui";
 export function AddCardModal({ initialNote }: { initialNote: string }) {
   const notes = useAetherStore((s) => s.vaultNotes);
   const [note, setNote] = useState(initialNote);
-  const [front, setFront] = useState("");
-  const [back, setBack] = useState("");
+  const [front, setFront] = useState(() => useStudyStore.getState().addDraft.front);
+  const [back, setBack] = useState(() => useStudyStore.getState().addDraft.back);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();

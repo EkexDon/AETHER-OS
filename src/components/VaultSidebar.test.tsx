@@ -84,4 +84,25 @@ describe("VaultSidebar tree", () => {
     render(<VaultSidebar />);
     expect(within(screen.getByRole("tree", { name: "Notes" })).getByText("Health")).toBeInTheDocument();
   });
+
+  it("finds notes by folder, moves with the arrow keys and collapses all folders", () => {
+    useAetherStore.setState({ vaultNotes: notes });
+    render(<VaultSidebar />);
+    const tree = screen.getByRole("tree", { name: "Notes" });
+    const item = (name: RegExp) => within(tree).getByRole("treeitem", { name });
+    item(/Areas/).focus();
+    fireEvent.keyDown(item(/Areas/), { key: "ArrowRight" });
+    fireEvent.keyDown(item(/Areas/), { key: "ArrowRight" });
+    expect(item(/Health/)).toHaveFocus();
+    fireEvent.keyDown(item(/Health/), { key: "ArrowLeft" });
+    expect(item(/Areas/)).toHaveFocus();
+    fireEvent.keyDown(item(/Areas/), { key: "ArrowDown" });
+    fireEvent.keyDown(item(/Health/), { key: "End" });
+    expect(item(/Projects/)).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse all folders" }));
+    expect(within(tree).queryByText("Health")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Search notes…"), { target: { value: "projects" } });
+    expect(within(tree).getByText("Beta")).toBeInTheDocument();
+    expect(within(tree).queryByText("Health")).toBeNull();
+  });
 });

@@ -4,7 +4,9 @@ import type { FileEntry, FileListing, FilePlace } from "../../types";
 import { toast } from "../../ui/Toast";
 import { useIdeStore } from "../ideStore";
 import {
+  compressFiles,
   copyFiles,
+  createFile,
   createFolder,
   enableFiles,
   filePlaces,
@@ -21,6 +23,7 @@ import { PREVIEWABLE } from "./format";
 
 export type FileSort = "name" | "modified" | "size" | "kind";
 const LAYOUT_KEY = "aether-files-layout";
+const SORT_KEY = "aether-files-sort";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const things = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
@@ -63,6 +66,10 @@ interface FinderState {
   select: (paths: string[], cursor?: string | null) => void;
   setRenaming: (path: string | null) => void;
   newFolder: () => Promise<void>;
+  /** An empty text file, ready to be named. */
+  newFile: () => Promise<void>;
+  /** ZIP the selection next to itself. */
+  compress: () => Promise<void>;
   rename: (path: string, name: string) => Promise<void>;
   copy: (cut: boolean) => void;
   paste: () => Promise<void>;
@@ -77,6 +84,15 @@ const loadLayout = (): FinderState["layout"] => {
     return window.localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "grid";
   } catch {
     return "grid";
+  }
+};
+
+const loadSort = (): FileSort => {
+  try {
+    const raw = window.localStorage.getItem(SORT_KEY);
+    return raw === "modified" || raw === "size" || raw === "kind" ? raw : "name";
+  } catch {
+    return "name";
   }
 };
 
@@ -129,6 +145,19 @@ export const useFinderStore = create<FinderState>((set, get) => {
     });
   };
 
+  /** Make something new in this folder and start naming it. */
+  const create = async (base: string, ending: string, what: string, make: (parent: string, name: string) => Promise<string>) => {
+    const { listing, found } = get();
+    if (!listing) return;
+    // Search results would not show the new item.
+    if (found) set({ query: "", found: null });
+    const taken = new Set(listing.entries.map((e) => e.name.toLowerCase()));
+    let name = `${base}${ending}`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}${ending}`;
+    let path = "";
+    if (await change(what, async () => [(path = await make(listing.path, name))])) set({ renaming: path });
+  };
+
   return {
     enabled: null,
     places: [],
@@ -140,7 +169,7 @@ export const useFinderStore = create<FinderState>((set, get) => {
     selection: [],
     cursor: null,
     layout: loadLayout(),
-    sort: "name",
+    sort: loadSort(),
     hidden: false,
     query: "",
     found: null,
@@ -211,7 +240,14 @@ export const useFinderStore = create<FinderState>((set, get) => {
         // storage unavailable — kept for this session
       }
     },
-    setSort: (sort) => set({ sort }),
+    setSort: (sort) => {
+      set({ sort });
+      try {
+        window.localStorage.setItem(SORT_KEY, sort);
+      } catch {
+        // storage unavailable — kept for this session
+      }
+    },
     toggleHidden: () => {
       set((s) => ({ hidden: !s.hidden }));
       void get().refresh();
@@ -234,14 +270,14 @@ export const useFinderStore = create<FinderState>((set, get) => {
     select: (selection, cursor = selection[selection.length - 1] ?? null) => set({ selection, cursor }),
     setRenaming: (renaming) => set({ renaming }),
 
-    newFolder: async () => {
-      const { listing } = get();
-      if (!listing) return;
-      const taken = new Set(listing.entries.map((e) => e.name.toLowerCase()));
-      let name = "New folder";
-      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `New folder ${n}`;
-      let path = "";
-      if (await change("Could not create the folder", async () => [(path = await createFolder(listing.path, name))])) set({ renaming: path });
+    newFolder: () => create("New folder", "", "Could not create the folder", createFolder),
+    newFile: () => create("Untitled", ".txt", "Could not create the file", createFile),
+    compress: async () => {
+      const { selection } = get();
+      if (selection.length === 0) return;
+      set({ loading: true });
+      await change("Could not compress it", async () => [await compressFiles(selection)]);
+      set({ loading: false });
     },
     rename: async (path, name) => {
       set({ renaming: null });
@@ -267,7 +303,14 @@ export const useFinderStore = create<FinderState>((set, get) => {
     duplicate: async () => {
       const { selection } = get();
       if (selection.length === 0) return;
-      await change("Could not duplicate it", () => copyFiles(selection, parentOf(selection[0])));
+      // Search results may come from several folders; each copy stays beside its original.
+      const folders = new Map<string, string[]>();
+      for (const path of selection) folders.set(parentOf(path), [...(folders.get(parentOf(path)) ?? []), path]);
+      await change("Could not duplicate it", async () => {
+        const copies: string[] = [];
+        for (const [folder, paths] of folders) copies.push(...(await copyFiles(paths, folder)));
+        return copies;
+      });
     },
     drop: async (paths, folder, copy) => {
       const items = paths.filter((p) => p !== folder && (copy || parentOf(p) !== folder));

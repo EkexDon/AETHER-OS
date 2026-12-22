@@ -816,3 +816,15 @@
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
 }
+
+.scm-stage-all {
+  float: right;
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  text-transform: none;
+}
+
+.ide-tab-close:focus-visible {
+  opacity: 1;
+}

@@ -114,6 +114,7 @@ export function Session() {
                   </div>
                 )}
               </Card>
+              {session.revealed && <p className="study-muted study-hint">How well did you know it? The time shows when the card comes back.</p>}
               {session.revealed ? (
                 <div className="study-ratings" role="group" aria-label="Rate your answer">
                   {RATINGS.map((r, i) => (

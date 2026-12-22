@@ -2,6 +2,7 @@ import { useMemo, useState, type DragEvent } from "react";
 import { FileText } from "lucide-react";
 import type { VaultTaskItem, VaultTaskStatus } from "../../types";
 import { cx } from "../../ui";
+import { noteLabel, todayIso } from "../../lib/vaulttasks/dates";
 import { useVaultTasksStore } from "../../lib/vaultTasksStore";
 import { BOARD_COLUMNS, boardColumns, taskKey } from "../../lib/vaulttasks/filters";
 import { DueBadge, PriorityBadge } from "./TaskMeta";
@@ -42,7 +43,7 @@ function BoardCard({ task, today }: { task: VaultTaskItem; today: string }) {
           onClick={() => actions.openNote(task)}
         >
           <FileText size={14} aria-hidden="true" />
-          <span>{task.note_name}</span>
+          <span>{noteLabel(task.note_name, todayIso())}</span>
         </button>
         <span className="vt-card-badges">
           <PriorityBadge priority={task.priority} />

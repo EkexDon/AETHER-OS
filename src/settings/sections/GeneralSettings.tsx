@@ -4,7 +4,7 @@ import { isDesktopRuntime } from "../../lib/ipc";
 import { DEFAULT_GENERAL_PREFS, useOnboardingStore, type AgentPanelOnStart } from "../../lib/onboardingStore";
 import { useShellStore } from "../../shell/shellStore";
 import type { ViewMode } from "../../views/modes";
-import { Badge, Button, SegmentedControl, Select, Switch, useToast } from "../../ui";
+import { Button, SegmentedControl, Select, Switch, useToast } from "../../ui";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
 interface ViewOption {
@@ -30,7 +30,7 @@ function useViewOptions(): ViewOption[] | null {
   return views;
 }
 
-/** Start view, agent panel on start, quitting, language and the setup wizard. */
+/** Start view, agent panel on start, quitting and the setup wizard. */
 export function GeneralSettings() {
   const toast = useToast();
   const prefs = useOnboardingStore((s) => s.prefs);
@@ -64,11 +64,11 @@ export function GeneralSettings() {
   }
 
   return (
-    <SettingsPage title="General" description="How AETHER-OS starts and speaks to you.">
+    <SettingsPage title="General" description="How AETHER-OS starts and quits.">
       <SettingsGroup title="Startup">
         <SettingsRow
           label="Start view"
-          hint="The workspace shown when the app opens."
+          hint="What you see when the app opens."
           htmlFor="settings-start-view"
           control={
             <Select
@@ -115,14 +115,6 @@ export function GeneralSettings() {
               aria-label="Confirm on quit with running terminals"
             />
           }
-        />
-      </SettingsGroup>
-
-      <SettingsGroup title="Language">
-        <SettingsRow
-          label="Interface language"
-          hint="AETHER-OS is English-only for now. The agent answers in whatever language you write to it."
-          control={<Badge>English</Badge>}
         />
       </SettingsGroup>
 

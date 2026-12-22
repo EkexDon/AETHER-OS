@@ -9,6 +9,8 @@ import {
   Copy,
   CopyPlus,
   Download,
+  FileArchive,
+  FilePlus,
   Eye,
   ExternalLink,
   Folder,
@@ -60,12 +62,23 @@ const SORTS: { id: FileSort; label: string }[] = [
   { id: "kind", label: "Kind" },
 ];
 
+const COLUMNS: { id: FileSort; label: string }[] = [
+  { id: "name", label: "Name" },
+  { id: "modified", label: "Changed" },
+  { id: "size", label: "Size" },
+  { id: "kind", label: "Kind" },
+];
+
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const report = (what: string) => (e: unknown) => toast.error(what, { description: errorText(e) });
 
-function sorted(entries: FileEntry[], sort: FileSort): FileEntry[] {
-  if (sort === "name") return entries;
-  const by: Record<Exclude<FileSort, "name">, (a: FileEntry, b: FileEntry) => number> = {
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** A listing arrives in name order; search results arrive newest first. */
+function sorted(entries: FileEntry[], sort: FileSort, searched: boolean): FileEntry[] {
+  if (sort === "name" && !searched) return entries;
+  const by: Record<FileSort, (a: FileEntry, b: FileEntry) => number> = {
+    name: (a, b) => byName.compare(a.name, b.name),
     modified: (a, b) => b.modified - a.modified,
     size: (a, b) => b.size - a.size,
     kind: (a, b) => kindLabel(a.kind, a.name).localeCompare(kindLabel(b.kind, b.name)),
@@ -191,7 +204,7 @@ function FolderPane() {
   const content = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const typed = useRef({ text: "", at: 0 });
-  const entries = useMemo(() => sorted(found ?? listing?.entries ?? [], sort), [found, listing, sort]);
+  const entries = useMemo(() => sorted(found ?? listing?.entries ?? [], sort, found !== null), [found, listing, sort]);
   const selected = useMemo(() => new Set(selection), [selection]);
   const chosen = entries.filter((e) => selected.has(e.path));
   const mac = isMacPlatform();
@@ -219,6 +232,7 @@ function FolderPane() {
     if (!entry) {
       return [
         { label: "New folder", icon: <FolderPlus size={14} />, onSelect: () => void act.newFolder() },
+        { label: "New text file", icon: <FilePlus size={14} />, onSelect: () => void act.newFile() },
         ...(state.clipboard ? [{ label: "Paste here", icon: <ClipboardIcon size={14} />, shortcut: "mod+v", onSelect: () => void act.paste() }] : []),
         {
           label: "Terminal here",
@@ -239,6 +253,7 @@ function FolderPane() {
     if (selection.length <= 1) items.push({ label: "Rename", icon: <PencilLine size={14} />, shortcut: "f2", separated: true, onSelect: () => act.setRenaming(entry.path) });
     items.push(
       { label: "Duplicate", icon: <CopyPlus size={14} />, shortcut: "mod+d", onSelect: () => void act.duplicate() },
+      { label: "Compress to ZIP", icon: <FileArchive size={14} />, onSelect: () => void act.compress() },
       { label: "Copy", icon: <Copy size={14} />, shortcut: "mod+c", onSelect: () => act.copy(false) },
       { label: "Cut", icon: <Scissors size={14} />, shortcut: "mod+x", onSelect: () => act.copy(true) },
       { label: "Move to trash", icon: <Trash2 size={14} />, shortcut: mac ? "mod+backspace" : "delete", separated: true, onSelect: () => void act.trash() }
@@ -318,7 +333,30 @@ function FolderPane() {
           ))}
         </nav>
         <SearchField size="sm" value={query} onChange={(q) => void act.search(q)} placeholder="Find here" className="finder-search" />
-        <IconButton label="New folder" icon={<FolderPlus size={16} />} onClick={() => void act.newFolder()} />
+        <Popover
+          placement="bottom-end"
+          aria-label="New"
+          trigger={<IconButton label="New folder or file" icon={<FolderPlus size={16} />} />}
+        >
+          {(close) => (
+            <Menu aria-label="New">
+              <MenuAction
+                label="New folder"
+                onSelect={() => {
+                  close();
+                  void act.newFolder();
+                }}
+              />
+              <MenuAction
+                label="New text file"
+                onSelect={() => {
+                  close();
+                  void act.newFile();
+                }}
+              />
+            </Menu>
+          )}
+        </Popover>
         <Popover placement="bottom-end" aria-label="View" trigger={<IconButton label="Sort and view" icon={<ArrowDownAZ size={16} />} />}>
           {(close) => (
             <Menu aria-label="Sort and view">
@@ -369,10 +407,12 @@ function FolderPane() {
       >
         {layout === "list" && entries.length > 0 && (
           <div className="finder-head" aria-hidden="true">
-            <span>Name</span>
-            <span>Changed</span>
-            <span>Size</span>
-            <span>Kind</span>
+            {COLUMNS.map((column) => (
+              // The mouse sorts here; the keyboard uses the sort menu.
+              <button key={column.id} type="button" tabIndex={-1} className={cx(sort === column.id && "is-sorted")} onClick={() => act.setSort(column.id)}>
+                {column.label}
+              </button>
+            ))}
           </div>
         )}
         {entries.map((entry) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInterval, heatLevel, heatOffset, plainLine } from "./format";
+import { formatInterval, heatLevel, heatOffset, plainLine, splitCardText } from "./format";
 
 describe("study formatting", () => {
   it("labels intervals", () => {
@@ -21,5 +21,14 @@ describe("study formatting", () => {
 
   it("flattens markdown", () => {
     expect(plainLine("**a** [[Note|b]]\n![[x.png]]")).toBe("a b [image]");
+  });
+});
+
+describe("splitCardText", () => {
+  it("splits a definition and leaves plain text as the question", () => {
+    expect(splitCardText("Heap sort - O(n log n)")).toEqual({ front: "Heap sort", back: "O(n log n)" });
+    expect(splitCardText("Stack: last in, first out")).toEqual({ front: "Stack", back: "last in, first out" });
+    expect(splitCardText("What is a heap?\nA tree")).toEqual({ front: "What is a heap?", back: "A tree" });
+    expect(splitCardText("quicksort")).toEqual({ front: "quicksort", back: "" });
   });
 });

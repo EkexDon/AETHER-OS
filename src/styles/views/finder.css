@@ -280,7 +280,18 @@
   font-size: var(--text-sm);
 }
 
-.finder-head span:first-child {
+.finder-head button {
+  padding: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.finder-head button:hover,
+.finder-head button.is-sorted {
+  color: var(--color-fg);
+}
+
+.finder-head button:first-child {
   grid-column: 1 / 3;
 }
 
@@ -352,7 +363,7 @@
     grid-template-columns: 26px minmax(0, 1fr) 90px;
   }
   .is-list .finder-cell:nth-child(n + 4),
-  .finder-head span:nth-child(n + 3) {
+  .finder-head button:nth-child(n + 3) {
     display: none;
   }
   .finder-search {

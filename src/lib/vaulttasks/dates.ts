@@ -83,3 +83,9 @@ export function relativeDueLabel(due: string, today: string): string {
   if (diff < 7) return weekdayFmt.format(toUtc(due));
   return formatShortDate(due, today);
 }
+
+/** A note's name for people: daily notes are not shown as a bare date. */
+export function noteLabel(name: string, today: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(name)) return name;
+  return name === today ? "Today’s note" : `Daily note, ${formatShortDate(name, today)}`;
+}

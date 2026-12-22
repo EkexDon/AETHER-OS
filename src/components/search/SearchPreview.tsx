@@ -83,10 +83,10 @@ function NotePreview({ content, notePath }: { content: string; notePath: string 
 function openLabels(hit: SearchHit, editor: string): { primary: string; alternate: string | null } {
   switch (hit.kind) {
     case "note":
-      return { primary: "Open note", alternate: "Open in IDE" };
+      return { primary: "Open note", alternate: "Open in Editor" };
     case "project":
     case "file":
-      return { primary: "Open in IDE", alternate: `Open in ${editorLabel(editor)}` };
+      return { primary: "Open in Editor", alternate: `Open in ${editorLabel(editor)}` };
     case "app":
       return { primary: "Launch", alternate: null };
     case "event":

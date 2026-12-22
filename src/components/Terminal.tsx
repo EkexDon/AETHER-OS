@@ -2,17 +2,20 @@ import { useEffect, useRef, useState, useCallback, memo } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { Plus, X, TerminalSquare, RotateCcw } from "lucide-react";
+import { Plus, X, TerminalSquare, Eraser } from "lucide-react";
 import {
   terminalSpawn,
   terminalWrite,
   terminalResize,
   terminalKill,
+  terminalList,
   onTerminalOutput,
   isDesktopRuntime,
 } from "../lib/ipc";
 import { useIdeStore } from "../lib/ideStore";
 import { useProjectsStore } from "../lib/projects/store";
+import { useShellStore } from "../shell/shellStore";
+import { confirmAction } from "../ui";
 import { base64ToBytes } from "../lib/bytes";
 import { onTokensChange, readTokens } from "../lib/tokens";
 import type { TerminalSession } from "../types";
@@ -92,6 +95,8 @@ interface Tab {
   shell: string;
   /** Folder the shell starts in. */
   startCwd?: string;
+  /** Typed into the new shell once, for "Run". */
+  command?: string;
 }
 
 function makeClientId(): string {
@@ -103,6 +108,8 @@ function makeClientId(): string {
 interface TerminalProps {
   /** Directory new shells start in. Defaults to the backend's choice. */
   defaultCwd?: string;
+  /** Each new id runs the command in a fresh "Run" tab. */
+  run?: { id: number; command: string } | null;
 }
 
 interface TabPaneProps {
@@ -155,7 +162,15 @@ const TerminalTabPane = memo(function TerminalTabPane({
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    term.loadAddon(new WebLinksAddon());
+    // Links open in the app's own browser.
+    term.loadAddon(new WebLinksAddon((_event, uri) => useShellStore.getState().openWeb(uri)));
+    // Ctrl+Shift+C copies, as Ctrl+C has to reach the program.
+    term.attachCustomKeyEventHandler?.((e) => {
+      if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey || e.code !== "KeyC") return true;
+      e.preventDefault();
+      void navigator.clipboard.writeText(term.getSelection()).catch(() => undefined);
+      return false;
+    });
 
     term.open(containerRef.current);
     xtermRef.current = term;
@@ -208,7 +223,7 @@ const TerminalTabPane = memo(function TerminalTabPane({
       sessionIdRef.current = sessionId;
       onRegisterTerm(tab.clientId, sessionId, term, fitAddon);
       term.onData((data: string) => {
-        void terminalWrite(sessionId, data);
+        void terminalWrite(sessionId, data)?.catch(() => undefined);
       });
     };
 
@@ -237,6 +252,9 @@ const TerminalTabPane = memo(function TerminalTabPane({
           }
           onSessionSpawned(tab.clientId, session);
           bindSession(session.id);
+          // Give the shell a moment to show its prompt before typing.
+          const command = tab.command;
+          if (command) window.setTimeout(() => void terminalWrite(session.id, `${command}\r`)?.catch(() => undefined), 400);
           lastSizeRef.current = { cols: term.cols, rows: term.rows };
         })
         .catch((err) => {
@@ -372,7 +390,7 @@ const TerminalTabPane = memo(function TerminalTabPane({
   );
 });
 
-export function Terminal({ defaultCwd }: TerminalProps = {}) {
+export function Terminal({ defaultCwd, run }: TerminalProps = {}) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeClientId, setActiveClientId] = useState<string | null>(null);
   const defaultCwdRef = useRef(defaultCwd);
@@ -408,7 +426,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
     setTabs((prev) =>
       prev.map((t) =>
         t.clientId === clientId
-          ? { ...t, sessionId: session.id, pending: false, title: session.cwd.split(/[\\/]/).filter(Boolean).pop() ?? shellName, cwd: session.cwd, shell: session.shell }
+          ? { ...t, sessionId: session.id, pending: false, title: t.command ? "Run" : (session.cwd.split(/[\\/]/).filter(Boolean).pop() ?? shellName), cwd: session.cwd, shell: session.shell }
           : t
       )
     );
@@ -420,7 +438,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
   }, []);
 
   /** New shells start in the open project unless a folder is given. */
-  const createTab = useCallback((cwd?: string) => {
+  const createTab = useCallback((cwd?: string, command?: string) => {
     const clientId = makeClientId();
     const startCwd = cwd ?? defaultCwdRef.current ?? useIdeStore.getState().rootPath ?? undefined;
 
@@ -442,7 +460,8 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
       clientId,
       sessionId: null,
       pending: true,
-      title: "shell",
+      title: command ? "Run" : "shell",
+      command,
       cwd: "",
       shell: "",
       startCwd,
@@ -451,21 +470,10 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
     setActiveClientId(clientId);
   }, []);
 
-  const resetTerminal = useCallback(() => {
-    if (!activeClientId) return;
-    const entry = termMapRef.current.get(activeClientId);
-    if (!entry) return;
-
-    entry.term.reset();
-    try {
-      entry.fitAddon.fit();
-    } catch {
-      // ignore
-    }
-
-    if (isDesktopRuntime() && entry.sessionId) {
-      void terminalResize(entry.sessionId, entry.term.cols, entry.term.rows);
-    }
+  const clearTerminal = useCallback(() => {
+    const entry = activeClientId ? termMapRef.current.get(activeClientId) : undefined;
+    entry?.term.clear();
+    entry?.term.focus();
   }, [activeClientId]);
 
   const closeTab = useCallback(
@@ -473,6 +481,17 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
       const tab = tabsRef.current.find((t) => t.clientId === clientId);
 
       if (isDesktopRuntime() && tab?.sessionId) {
+        // Closing stops what runs in the tab: ask when something does.
+        const sessions = (await terminalList()?.catch(() => undefined)) ?? [];
+        if (sessions.some((s) => s.id === tab.sessionId && s.busy)) {
+          const sure = await confirmAction({
+            title: "Close this tab?",
+            description: "A program is still running in it and will be stopped.",
+            action: "Close tab",
+            danger: true,
+          });
+          if (!sure) return;
+        }
         try {
           await terminalKill(tab.sessionId);
         } catch (err) {
@@ -507,6 +526,18 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
     createTab(request.cwd);
   }, [request, createTab]);
 
+  const handledRun = useRef(0);
+  useEffect(() => {
+    if (!run || handledRun.current === run.id) return;
+    handledRun.current = run.id;
+    autoCreatedRef.current = true;
+    for (const old of tabsRef.current.filter((t) => t.command)) {
+      if (old.sessionId) void terminalKill(old.sessionId)?.catch(() => undefined);
+    }
+    setTabs((prev) => prev.filter((t) => !t.command));
+    createTab(undefined, run.command);
+  }, [run, createTab]);
+
   useEffect(() => {
     if (tabs.length > 0) {
       autoCreatedRef.current = false;
@@ -529,7 +560,9 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
         const clientId = sessionToClientMapRef.current.get(id);
         const entry = clientId ? termMapRef.current.get(clientId) : undefined;
         if (entry?.term) {
-          entry.term.write(base64ToBytes(dataBase64));
+          // An empty chunk: the shell is gone.
+          if (dataBase64 === "") entry.term.write("\r\n\x1b[90mThe shell has ended. Open a new tab to go on.\x1b[0m\r\n");
+          else entry.term.write(base64ToBytes(dataBase64));
         }
       });
 
@@ -559,6 +592,7 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
             <span className="terminal-tab-title">{tab.title}</span>
             <button
               className="terminal-tab-close"
+              aria-label={`Close ${tab.title}`}
               onClick={(e) => {
                 e.stopPropagation();
                 void closeTab(tab.clientId);
@@ -568,17 +602,18 @@ export function Terminal({ defaultCwd }: TerminalProps = {}) {
             </button>
           </div>
         ))}
-        <button className="terminal-tab-new" onClick={() => createTab()} title="New tab">
+        <button className="terminal-tab-new" onClick={() => createTab()} title="New tab" aria-label="New tab">
           <Plus size={14} />
         </button>
         <div className="terminal-tab-bar-spacer" />
         <button
           className="terminal-tab-reset"
-          onClick={resetTerminal}
-          title="Reset terminal (clears screen if display gets corrupted)"
+          onClick={clearTerminal}
+          title="Clear"
+          aria-label="Clear"
           disabled={!activeClientId}
         >
-          <RotateCcw size={14} />
+          <Eraser size={14} />
         </button>
       </div>
       <div className="terminal-container">

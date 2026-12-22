@@ -7,7 +7,7 @@ import { APP_VERSION } from "../../lib/onboarding/appVersion";
 import { openExternalUrl } from "../../lib/onboarding/external";
 import { useShellStore } from "../../shell/shellStore";
 import { Badge, Button, Spinner, Switch, useToast } from "../../ui";
-import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
+import { SettingsGroup, SettingsRow } from "../layout";
 
 const ReleaseNotes = lazy(() => import("../../components/onboarding/ReleaseNotes"));
 
@@ -31,7 +31,7 @@ function formatPublished(iso: string | null): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 }
 
-/** Current version, the update check with release notes, and the automatic check. */
+/** Current version, the update check with release notes, and the automatic check; part of the About page. */
 export function UpdatesSettings() {
   const toast = useToast();
   const update = useOnboardingStore((s) => s.update);
@@ -68,8 +68,8 @@ export function UpdatesSettings() {
   const published = formatPublished(update?.published_at ?? null);
 
   return (
-    <SettingsPage title="Updates" description="AETHER-OS checks GitHub for new releases. It never downloads or installs anything by itself.">
-      <SettingsGroup>
+    <>
+      <SettingsGroup title="Updates" description="AETHER-OS asks GitHub for new releases. It never downloads or installs anything by itself.">
         <SettingsRow
           label="Installed version"
           hint={info ? `Tauri ${info.tauri_version} · ${info.os} ${info.arch}` : undefined}
@@ -170,6 +170,6 @@ export function UpdatesSettings() {
           }
         />
       </SettingsGroup>
-    </SettingsPage>
+    </>
   );
 }

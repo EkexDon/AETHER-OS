@@ -6,6 +6,7 @@ import { dueText, plannedAt, planSections, type PlannerTask } from "../../lib/pl
 import { usePlannerStore } from "../../lib/plannerStore";
 import { priorityLabel } from "../vaulttasks/TaskMeta";
 import { Badge, Button, Checkbox, EmptyState, IconButton, Tooltip, cx } from "../../ui";
+import { FocusButton } from "./FocusButton";
 import { MoveMenu } from "./MoveMenu";
 import { QuickAdd } from "./QuickAdd";
 import { startTaskDrag } from "./dnd";
@@ -135,6 +136,9 @@ function TaskRow({
           </Tooltip>
         </span>
       )}
+      <span className="planner-task-actions">
+        <FocusButton title={task.title} />
+      </span>
       <span className="planner-task-actions">
         <MoveMenu task={task} today={today} disabled={busy} onMove={(due) => void reschedule(task, due)} />
       </span>

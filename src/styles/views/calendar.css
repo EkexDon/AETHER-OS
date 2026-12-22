@@ -686,3 +686,64 @@
   color: var(--color-danger);
   font-size: var(--text-xs);
 }
+
+/* Dragging on the week and day grid */
+.calendar-week-grid,
+.calendar-day-grid {
+  user-select: none;
+  touch-action: pan-x;
+}
+
+.calendar-event-block {
+  cursor: grab;
+}
+
+.calendar-event-block.is-dragging {
+  z-index: 11;
+  cursor: grabbing;
+  box-shadow: inset 3px 0 0 var(--event-color), var(--shadow-md);
+}
+
+.calendar-event-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.calendar-draft-block {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 3;
+  overflow: hidden;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--color-accent-text);
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-active);
+  color: var(--color-fg-primary);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-title-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.calendar-jump {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.calendar-month-cell.is-drop-target {
+  background: var(--color-fill-active);
+}

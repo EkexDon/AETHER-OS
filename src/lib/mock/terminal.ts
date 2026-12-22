@@ -159,6 +159,13 @@ function runCommand(session: Session, line: string): string {
         return nl(["fatal: not a git repository (or any of the parent directories): .git"]);
       }
     }
+    case "python3":
+    case "node": {
+      // Enough to see "Run" work: the texts the file prints.
+      const content = readFile(resolve(session, rest.join(" ").replace(/^'|'$/g, "")));
+      if (content === null) return nl([`${cmd}: can't open file '${arg}': No such file or directory`]);
+      return nl([...content.matchAll(/(?:print|console\.log)\(\s*["']([^"'{}]*)["']\s*\)/g)].map((m) => m[1]));
+    }
     default:
       return nl([`zsh: command not found: ${cmd}`]);
   }

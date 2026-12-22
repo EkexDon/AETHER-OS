@@ -117,6 +117,21 @@ pub async fn cmd_fm_create_folder(
 }
 
 #[tauri::command]
+pub async fn cmd_fm_create_file(
+    state: State<'_, AppState>,
+    parent: String,
+    name: String,
+) -> Res<String> {
+    with_files(&state, move |f| f.create_file(&parent, &name)).await
+}
+
+/// Make a ZIP of the items next to them; resolves to the new file.
+#[tauri::command]
+pub async fn cmd_fm_compress(state: State<'_, AppState>, paths: Vec<String>) -> Res<String> {
+    with_files(&state, move |f| f.compress(&paths)).await
+}
+
+#[tauri::command]
 pub async fn cmd_fm_rename(state: State<'_, AppState>, path: String, name: String) -> Res<String> {
     with_files(&state, move |f| f.rename(&path, &name)).await
 }

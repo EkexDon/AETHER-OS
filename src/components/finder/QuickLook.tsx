@@ -32,9 +32,11 @@ export function QuickLook() {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       const inPlayer = e.target instanceof HTMLMediaElement;
+      // In a text the up and down arrows belong to the page, to scroll it.
+      const reading = e.target instanceof HTMLElement && e.target.classList.contains("quick-look-page");
       if (e.key === "Escape" || (e.key === " " && !inPlayer)) close();
-      else if (e.key === "ArrowRight" || e.key === "ArrowDown") step(1);
-      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") step(-1);
+      else if (e.key === "ArrowRight" || (e.key === "ArrowDown" && !reading)) step(1);
+      else if (e.key === "ArrowLeft" || (e.key === "ArrowUp" && !reading)) step(-1);
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -126,7 +128,7 @@ function Preview({ entry }: { entry: FileEntry }) {
       {entry.kind === "pdf" && <iframe src={content.url} title={entry.name} />}
       {typeof content.text === "string" &&
         (/\.(md|markdown)$/i.test(entry.name) ? (
-          <div className="quick-look-page">
+          <div className="quick-look-page" tabIndex={0}>
             <MarkdownRenderer content={content.text} allowMedia={false} />
           </div>
         ) : (

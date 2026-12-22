@@ -112,7 +112,6 @@ export function PermissionsModal() {
                     </Badge>
                   </div>
                   <p className="plugin-permission-description">{described.description}</p>
-                  <code className="plugin-permission-code">{permission}</code>
                 </div>
                 <Switch
                   checked={selected.has(permission)}

@@ -190,7 +190,7 @@ describe("General, Editor, Vault, AI and About sections", () => {
 
   it("creates a starter folder and saves daily note prefs", async () => {
     render(<VaultSettings />);
-    fireEvent.click(screen.getByRole("button", { name: "Create new vault" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create starter folder" }));
     const input = await screen.findByRole("textbox", { name: "New notes folder" });
     await waitFor(() => expect(input).toHaveValue("/Users/demo/Documents/AETHER Notes"));
     fireEvent.click(screen.getByRole("button", { name: "Create & connect" }));

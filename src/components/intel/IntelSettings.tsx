@@ -116,11 +116,11 @@ export function IntelSettings() {
         description="Long chats are summarised so the model keeps the thread without running out of context. The full transcript stays saved."
       >
         <SettingsRow
-          label="Compact automatically"
+          label="Shorten long chats automatically"
           hint="Summarise older messages once the chat grows past the threshold."
           control={
             <Switch
-              aria-label="Compact automatically"
+              aria-label="Shorten long chats automatically"
               checked={settings.auto_compact}
               onChange={(v) => void save({ auto_compact: v })}
             />
@@ -128,7 +128,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Threshold"
-          hint="Estimated tokens (≈ 4 characters each) in the chat window before compaction."
+          hint="How long a chat may get before older messages are summarised (a token is about 4 characters)."
           htmlFor="intel-threshold"
           control={
             <Select

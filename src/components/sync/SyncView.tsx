@@ -74,7 +74,7 @@ export function SyncView() {
     <div className="view is-column sync-view">
       <ViewHeader
         title="Sync & Backup"
-        subtitle={status ? `${summary.label} · end-to-end encrypted, no account` : "End-to-end encrypted, no account"}
+        subtitle={status ? `${summary.label} · locked with your passphrase, no account` : "Locked with your passphrase, no account"}
         actions={
           <>
             {status?.unlocked && (
@@ -114,9 +114,11 @@ export function SyncView() {
         ) : (
           <div className="sync-layout">
             <div className="sync-column-main">
-              <SyncStatusCard />
-              <ConflictsCard />
-              <BackupsCard />
+              {/* Without sync, a backup is what people came for: it goes first. */}
+              {!status.configured && <BackupsCard key="backups" />}
+              <SyncStatusCard key="status" />
+              <ConflictsCard key="conflicts" />
+              {status.configured && <BackupsCard key="backups" />}
             </div>
             <aside className="sync-column-side" aria-label="Sync details">
               <DevicesCard />

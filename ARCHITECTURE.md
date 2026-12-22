@@ -1,4 +1,4 @@
-# AETHER-OS Architecture (v0.3)
+# AETHER-OS Architecture (v0.4)
 
 AETHER-OS is a local-first desktop app: a React webview for the UI and a Rust core (Tauri 2) for everything privileged — files, processes, network, crypto. The webview has no direct filesystem, process or shell access; it talks to Rust only through typed IPC commands and events. The user's notes are a plain Markdown folder (the *vault*, Obsidian- and NoPes-compatible); everything else lives in the app data directory (`~/Library/Application Support/com.ekin.aetheros/` on macOS).
 
@@ -8,15 +8,16 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 
 ```text
 ┌──────────────────────────── React 18 webview (src/) ─────────────────────────────┐
-│ shell: Titlebar · NavRail · ViewHost · StatusBar · Launcher · SettingsModal       │
-│ views (21) ← src/views/registry.tsx      commands ← src/lib/commands/registry.ts  │
+│ shell: Dock · Toolbar · ViewHost (one or two views) · Launcher · StatusMenu       │
+│ areas (7) ← src/views/areas.ts           views (25) ← src/views/registry.tsx      │
+│ commands ← src/lib/commands/registry.ts                                           │
 │ settings sections ← src/settings/registry.tsx   status items ← shell/statusbar/   │
 │ stores: useAetherStore (global) + one zustand store per feature (src/lib/*Store)  │
 │ plugin host → one Web Worker per enabled plugin (typed RPC, permission checks)    │
 └───────────────┬───────────────────────────────────────────────▲──────────────────┘
                 │ call(cmd, args)  (src/lib/ipc/<domain>.ts)     │ listenSafe(event)
                 ▼                                                │
-┌──────────── Tauri 2 commands (src-tauri/src/commands/*, 31 modules) ─────────────┐
+┌──────────── Tauri 2 commands (src-tauri/src/commands/*, @@CM@@ modules) ─────────────┐
 │ Result<T, String> at the boundary; blocking work on Tauri's blocking pool         │
 └───────────────┬──────────────────────────────────────────────────────────────────┘
                 ▼  AppState (src-tauri/src/lib.rs) — one Arc per engine
@@ -32,11 +33,13 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 │ AI         local_ai (Ollama) · cloud_ai (OpenRouter) · ai_config                  │
 │            agent_actions (action enum + risk) · intel/ (compaction, suggestions,  │
 │            approvals + audit log, shell_exec)                                     │
-│ Build      workspace (sandboxed FS) · git_repo (git2) · lsp (sidecars)            │
-│            terminal (portable-pty)                                                │
+│ Code       workspace (sandboxed FS) · git_repo (git2) · git_remote · github (gh)  │
+│            projects (templates, detection) · project_search · lsp · terminal      │
+│ Files      file_manager (the person's folders, trash, media access)               │
 │ Life       calendar · recurrence · calendar_ics · calendar_notifier · task_board  │
 │            focus_log                                                              │
-│ System     system_monitor (sysinfo) · browser (native webviews) · web_clipper     │
+│ System     system_monitor (sysinfo) · system_controls (volume, Wi-Fi, awake)      │
+│            browser (native webviews, linux_webview) · web_clipper                 │
 │            clipboard (arboard poll → SQLite + FTS5) · plugins (manifests, grants) │
 │            sync/ (crypto, folder_sync, conflict, snapshot = backups)              │
 │            onboarding (setup state, vault detection, model pulls, reset)          │
@@ -52,7 +55,13 @@ Each engine owns a subfolder of the app data directory (`Engine::new(&data_dir.j
 
 ## Frontend
 
-- **Shell** (`src/shell/`): `Titlebar` (drag regions, command pill, capture / clip / agent buttons), `NavRail` (views grouped Knowledge · Build · Life · System; ⌘\ shows labels), `ViewHost` (lazy views with suspense, `keepAlive` views stay mounted, one error boundary per view), `StatusBar` (registry-driven items), `ShortcutsOverlay`, `useGlobalShortcuts` (one window-level key handler resolving registry shortcuts), `FeatureHosts` (`FEATURE_HOSTS`: always-mounted hosts rendered once outside the view host, each in its own error boundary — the onboarding overlays, the note-task quick-add dialog, the plugin host bootstrap and the quit confirmation; this is the sanctioned place for session-long overlays and subscriptions, not invisible status bar items).
+- **Shell** (`src/shell/`):
+  - `Dock` shows the seven areas of `src/views/areas.ts`; `Toolbar` shows the views of the current area as tabs, plus live chips, search, "+", `StatusMenu` and the agent. `areaTarget` decides where a dock click leads: the tab the area was left on.
+  - `ViewHost` renders the current view (`useAetherStore.view`) and, in a split, the one beside it (`useSplitStore`, `split.ts`). Views are lazy, each has its own error boundary, `keepAlive` views stay mounted, and changing sides keeps every view as it is. Each view frame is a CSS container, so layouts react to the width of their half.
+  - `windows.ts` / `PaneWindow` open a view in a window of its own (`index.html?window=<view>`, label `pane-<view>`), only for views without unsaved text. Anything else they want to open goes to the main window as `aether://navigate`; they close with it.
+  - `sky.ts` sets `<html data-sky="dawn|day|dusk|night">`; the tokens of the chrome and of Today follow it.
+  - `useGlobalShortcuts` is the one key handler for registry shortcuts; `overlays.ts` knows whether anything floats above the view, because native web pages have to hide then.
+  - `FeatureHosts` (`FEATURE_HOSTS`): always-mounted hosts outside the views, each in its own error boundary (first start, dialogs, Quick Look, player, timer, plugin host, quit confirmation).
 - **Design system** (`src/styles/`, `src/ui/`): semantic tokens for both themes and four accents, 22 primitives (`Button`, `Modal`, `Tabs`, `ViewHeader`, `Toast` …). Every stylesheet — including each feature's `src/styles/views/<feature>.css` — is imported exactly once from `src/styles/index.css` (checked by `src/styles/styles.test.ts`); components never import CSS. Rules and recipes: [`docs/dev/DESIGN-SYSTEM.md`](docs/dev/DESIGN-SYSTEM.md).
 - **State**: `useAetherStore` (`src/lib/store.ts`) holds cross-cutting state (view, vault notes, selected note, agent panel, provider/model); `useShellStore` (`src/shell/shellStore.ts`) holds shell overlays (`launcherOpen` / `toggleLauncher` / `closeLauncher`, settings, shortcuts overlay). Each feature has its own zustand store (`clipboardStore`, `searchStore`, `historyStore`, `pinsStore`, `focusStore`, `vaultTasksStore`, `plannerStore`, `studyStore`, `intelStore`, `usePluginsStore`, `exportStore`, `syncStore`, `onboardingStore`, `ideStore` …). Pure logic lives in `src/lib/<feature>/*.ts` so it is testable without a DOM.
 - **Buses**: `noteEditorBus` (`requestNoteReload(path)` makes the editor re-read a note another feature changed on disk) and `agentChatBus` (`openConversation(id)`, `startNewConversation()`).
@@ -69,14 +78,15 @@ Features plug into shared files without editing each other's code. Every shared 
 | `src-tauri/Cargo.toml` | `deps:<feature>` | crate dependencies |
 | `src/types/index.ts`, `src/lib/ipc.ts` | `types:<feature>`, `ipc:<feature>` | `export * from "./<feature>"` |
 | `src/lib/mock/backend.ts` | `mock:<feature>` | `...<feature>Handlers` |
-| `src/views/modes.ts`, `src/views/registry.tsx` | `mode:`, `view-import:`, `view:` | a `ViewMode` member and one `ViewDefinition { mode, label, icon, group, shortcut?, component, keepAlive?, hidesVaultSidebar?, description }` |
+| `src/views/modes.ts`, `src/views/registry.tsx` | `mode:`, `view-import:`, `view:` | a `ViewMode` member and one `ViewDefinition { mode, label, icon, shortcut?, component, keepAlive?, vaultSidebar?, description }` |
+| `src/views/areas.ts` | — | the area whose `tabs` (or `more`) hold the view |
 | `src/lib/commands/registry.ts` | `command-import:`, `command:` | `CommandContribution[] { id, title, group, icon?, shortcut?, keywords?, run(ctx), when?(ctx) }` |
 | `src/settings/registry.tsx` | `settings-import:`, `settings:` | `SettingsSection { id, title, icon, order, component, keywords }` |
-| `src/shell/statusbar/registry.ts` | `status-import:`, `status:` | `registerStatusItem({ id, order, component, align })` |
+| `src/shell/statusbar/registry.ts` | `status-import:`, `status:` | `registerStatusItem({ id, label, order, component, placement: "menu" \| "toolbar" })` |
 | `src/shell/FeatureHosts.tsx` | `FEATURE_HOSTS` | `{ id: "<feature>.<name>", component }` — an always-mounted host |
 | `src/styles/index.css` | "Feature views" block | `@import "./views/<feature>.css";` |
 
-The view registry feeds the rail, `viewNavigationCommands` ("Go to <view>" with the view's shortcut) and the shortcuts overlay. The command registry feeds the launcher, `useGlobalShortcuts`, the shortcuts overlay, Settings → Shortcuts and the Markdown cheat sheet. Registry tests (`src/views/registry.test.ts`, `src/settings/registry.test.ts`, `src/shell/statusbar/registry.test.ts`) keep ids unique and view shortcuts within ⌘1–⌘9. The binding rules are in [`docs/dev/SWARM-CONTRACT.md`](docs/dev/SWARM-CONTRACT.md) §3–5.
+The view registry feeds the areas, `viewNavigationCommands` ("Go to <view>" with the view's shortcut) and the shortcuts overlay. The command registry feeds the launcher, `useGlobalShortcuts`, the shortcuts overlay, Settings → Shortcuts and the Markdown cheat sheet. Registry tests (`src/views/registry.test.ts`, `src/settings/registry.test.ts`, `src/shell/statusbar/registry.test.ts`) keep ids unique. The binding rules are in [`docs/dev/SWARM-CONTRACT.md`](docs/dev/SWARM-CONTRACT.md) §3–5.
 
 ## IPC layout
 
@@ -87,7 +97,7 @@ src/lib/ipc/core.ts            call(), listenSafe(), isTauriRuntime(), isMockRun
 src/lib/ipc/<domain>.ts        one documented wrapper per command, typed with src/types/<domain>.ts
 ```
 
-- `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with the backend's message.
+- `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with a readable message (`src/lib/errors.ts` drops the technical prefix).
 - `listenSafe(event, handler)` delivers event payloads; it resolves to a no-op unlisten in a plain browser and never throws there.
 - Top-level command arguments are camelCase in JS (Tauri renames Rust's snake_case); nested structs keep their serde (snake_case) field names.
 - Events (backend → webview): `llm-stream-chunk`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`.
@@ -141,7 +151,7 @@ Nothing that removes data or runs code happens without a visible, explicit step.
 | Surface | Mechanism |
 | --- | --- |
 | Agent actions | Every `AgentAction` has a risk (`action_risk` in `engine/agent_actions.rs`, mirrored by `actionRisk` in `src/lib/intel/risk.ts`). **safe** runs automatically; **confirm** (`move_note`, `git_commit`, `toggle_vault_task`, `update_calendar_event`, `import_calendar_ics`) and **dangerous** (`run_command`, `delete_note`, `delete_calendar_event`) wait for the `ApprovalModal`. `cmd_intel_preview_action` resolves what will happen (working directory, note path, files of a commit, the task line) and adds warnings for destructive shell patterns. Esc / close denies. |
-| "Always allow" | Per action kind; commands scoped to a directory subtree. Confirm-rules persist on the device (`localStorage`), dangerous-rules live in memory until quit. Revocable in Settings → AI Intelligence. |
+| "Always allow" | Per action kind; commands scoped to a directory subtree. Confirm-rules persist on the device (`localStorage`), dangerous-rules live in memory until quit. Revocable in Settings → Agent. |
 | Audit | Actions executed by `cmd_intel_*` are audited in Rust; others and every denial via `cmd_intel_audit_record` → `<app data>/intel/audit.jsonl` (trimmed past 2 MB). |
 | Soft deletes | `delete_note` moves to `<vault>/.trash/<timestamp>-<name>.md`; sync deletions go to `<vault>/.trash/` (vault) or `<app data>/sync/trash/`; clipboard deletes are committed after a 5 s Undo; pin removal has Undo. |
 | Reversible writes | Every note save is a Git version; *Restore* creates a new `restore:` version. `move_note` never overwrites; exports refuse to clobber a non-AETHER folder; `create_note` never overwrites. |
@@ -197,15 +207,27 @@ Conversation memory: `cmd_agent_query_with_notes` accepts `conversation { id, su
 
 `engine/clipboard.rs` polls the system clipboard via `arboard` every 700 ms (images with back-off), deduplicates by SHA-256, classifies text / url / code / color / image, drops likely secrets before storage, and stores clips in SQLite + FTS5 with retention (pinned clips are never pruned). Details: [`docs/features/clipboard.md`](docs/features/clipboard.md).
 
-### IDE: workspace, Git and language servers
+### Files: the person's own folders
 
-- `engine/workspace.rs` is the sandbox: every IDE path must resolve (after symlinks) inside a configured project directory or the vault.
+`engine/file_manager.rs` answers the Files and Media views. It is off until the person says yes in a **native** dialog (`cmd_fm_enable`), so no script in the webview can switch it on; *Settings → Data & Privacy* switches it off again. Every path is canonicalised and must lie in the home folder, on a mounted drive, or in a folder the person added. Names with a leading dot, `Library`, `AppData` and AETHER's own data are refused, also through links. Nothing is ever replaced: moves and renames stop when a name is taken, copies get a free name, deletion goes to the trash of the computer. Pictures, films, songs and PDFs reach the webview through Tauri's asset protocol, whose scope is empty and grows by single files (`cmd_fm_allow_media`).
+
+### System controls
+
+`engine/system_controls.rs` wraps what a program may do without special rights: volume (`osascript`, `wpctl`), Wi-Fi (`networksetup`, `nmcli`), keeping awake (`caffeinate -w <pid>`, `systemd-inhibit`), screenshots (`screencapture`), app icons (`sips`, cached) and asking a process to end (`SIGTERM`; never PID 1 or AETHER). A switch a computer does not have is `null` and does not appear.
+
+### Projects and remotes
+
+`engine/projects.rs` makes new projects from built-in templates and finds folders that hold repositories. `git_remote.rs` runs the installed `git` for clone, fetch, pull and push, so existing credentials keep working; it never opens a prompt (`GIT_TERMINAL_PROMPT=0`), streams progress and can be cancelled. `github.rs` uses the `gh` program when it is signed in (issues, forks). `project_search.rs` searches text in a project and skips ignored folders.
+
+### Code editor: workspace, Git and language servers
+
+- `engine/workspace.rs` is the sandbox: every path must resolve (after symlinks) inside a configured project directory or the vault. Renaming never replaces anything, deletion goes to the trash of the computer, and a project folder itself is out of reach of both.
 - `engine/git_repo.rs` wraps libgit2 for one repository: status with staged/unstaged split, stage/unstage/discard, commit, branches, log and per-file old/new content for diffs. Discovered work trees must still be inside an allowed root. Identity falls back to `AETHER-OS <aether@local>`.
 - `engine/lsp.rs` finds language servers on PATH (`typescript-language-server`, `rust-analyzer`, `pyright`/`pylsp`, `vscode-json-language-server`), speaks the `Content-Length` stdio framing and forwards JSON-RPC over `lsp-message` events. It is transport-only; the protocol lives in `lib/lsp.ts` / `lib/lspMonaco.ts`. One process per (language, root), started lazily, killed on folder close and app exit.
 
 ### Embedded browser
 
-Browser tabs are native webviews embedded as child views of the main window (Tauri multiwebview, `unstable` feature) — no iframe, no proxy. Bounds are logical pixels from `getBoundingClientRect()`; navigation and title changes stream as `browser-webview-nav` / `browser-webview-title`; webviews are hidden when leaving the view and repositioned by a `ResizeObserver`.
+Browser tabs are native webviews embedded as child views of the main window (Tauri multiwebview, `unstable` feature) — no iframe, no proxy. Bounds are logical pixels from `getBoundingClientRect()`; navigation and title changes stream as `browser-webview-nav` / `browser-webview-title`; webviews are hidden when leaving the view or while a menu or dialog is open, and repositioned by a `ResizeObserver`. GTK would stack such a webview below the app, so on Linux `engine/linux_webview.rs` moves the app into a `GtkOverlay` and floats the pages above it.
 
 ### Diagnostics & crash reports
 
@@ -223,13 +245,14 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 - **Webview isolation.** The UI has no direct filesystem, process or shell access; all privileged work is a `#[tauri::command]` in Rust. Paths from the UI — and from synced indexes, restored backups and model-proposed actions — are untrusted: `engine/fs_guard.rs` canonicalises them (for paths that do not exist yet, the deepest existing ancestor), requires the result to stay inside the vault, a configured project directory or the app data directory, rejects `.`/`..` in the missing tail, and creates directories only after that check, so a symlinked folder cannot be used to write outside a root. Ids that become file names (calendar events, task projects and items, AI notes) are validated by `check_file_id` in the same module; crash reports, conversations, clips and plugins validate their ids in their own engines.
 - **The vault is read and written.** AETHER-OS writes notes (editor, capture, clipper, agent, note tasks, related-note links, sync downloads, restores), creates `<vault>/.git` for note history (plus a `.gitignore` for new repositories) and `<vault>/.trash/` for soft deletes. An existing Git repository is used as is; remotes, branches and config are never touched. History can be switched off.
+- **The person's folders** are closed until a native dialog says otherwise; see [Files](#files-the-persons-own-folders). The agent has no access to them.
 - **Agent execution.** `run_command` needs an explicit approval (or a session-scoped rule), runs only with a working directory inside a project directory or the vault, gets a minimal environment (`PATH`, `HOME`, `LANG`, `TERM`, `AETHER_AGENT=1` — no inherited secrets), has a timeout and 64 KB output caps with a truncation marker, and kills its process group on timeout. Destructive note operations are soft deletes. See [the approval model](#destructive-action-approval-model).
 - **Media in notes.** The webview has no file access, so images, audio, video and PDFs embedded in notes (`![](x.png)`, `![[x.png]]`) are loaded through `cmd_read_vault_asset`: the path must resolve inside the vault, the extension must be on an allowlist, files are capped at 25 MB, and the bytes come back base64-encoded (`src/lib/vaultAssets.ts` caches them per path).
 - **Plugin sandbox.** Workers without DOM, IPC, network or storage; explicit, revocable permissions enforced twice (webview host and Rust); HTTPS GET only to granted hosts; panels rendered from validated data, never HTML.
 - **Sync crypto.** Only ciphertext and keyed hashes reach the sync folder (Argon2id, AES-256-GCM, BLAKE3; audited crates; test vectors for each primitive). The passphrase is never stored; the derived key is written to `sync/key.bin` (0600) only with the opt-in "remember on this device". Visible metadata: blob count and sizes, modification times, device ids.
 - **Clipboard.** Likely secrets (token formats, JWTs, PEM keys, card numbers, high-entropy strings) are dropped before storage; capture can be paused; everything stays local.
 - **Network.** Ollama only at `localhost:11434`; cloud AI only at `https://openrouter.ai` (the key lives in `<app data>/ai/ai_config.json`, never in webview storage, never logged or returned to the UI); the update check is an anonymous GET to the GitHub releases API. Other requests happen only on explicit user action (clip or open a URL) or through a plugin's granted HTTPS hosts. Exports reference no network resource unless the user enables mermaid rendering (`cdn.jsdelivr.net`).
-- **CSP** (`tauri.conf.json`): `default-src 'self'`, `connect-src` limited to self, Ollama and localhost, `worker-src 'self' blob:` for plugins.
+- **CSP** (`tauri.conf.json`): `default-src 'self'`, `connect-src` limited to self, the asset protocol, Ollama and localhost, `worker-src 'self' blob:` for plugins.
 - **Diagnostics** stay in the app data directory; there is no telemetry. `redact_secrets` replaces API keys, bearer tokens and `key=value` secrets with `[REDACTED]` in every log line and crash report before it is written and again when it is read back.
 - **External launches.** The update check only hands the UI `https://github.com/EkexDon/AETHER-OS/…` URLs (exact host, no credentials or custom port; anything else falls back to the releases page). A custom external editor must be a plain macOS application name and is only launched via `open -a`; app and installer bundles are never opened as projects.
 - **Fetching.** The web clipper caps pages at 10 MB; exported pages keep only `http(s)`, `mailto` and `tel` links (`obsidian:`-style app schemes are dropped) and `data:` URLs only for images; file exports never overwrite an existing file unless `overwrite` is confirmed.

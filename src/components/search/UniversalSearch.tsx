@@ -13,8 +13,8 @@ import { useAetherStore } from "../../lib/store";
 import { useSearchStore, type SearchTab } from "../../lib/searchStore";
 import { parseQuery, QUERY_PREFIXES } from "../../lib/search/prefix";
 import { SECTION_META, SEARCH_KINDS } from "../../lib/search/kinds";
-import { commandItems } from "../../lib/search/launcherItems";
-import { openCommand, openHit } from "../../lib/search/actions";
+import { closeNoteItems, commandItems } from "../../lib/search/launcherItems";
+import { askAgent, createNamedNote, openCommand, openHit, openNotePath } from "../../lib/search/actions";
 import { isCommandEnabled, useCommands } from "../../lib/commands/registry";
 import { createCommandContext } from "../../lib/commands/context";
 import { isMacPlatform } from "../../lib/shortcuts";
@@ -148,6 +148,8 @@ export function UniversalSearch() {
     if (!semantic) setSemanticMissing(false);
   }, [semantic]);
 
+  const notes = useAetherStore((s) => s.vaultNotes);
+
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const h of hits) map.set(h.kind, (map.get(h.kind) ?? 0) + 1);
@@ -248,7 +250,7 @@ export function UniversalSearch() {
               size="sm"
               checked={semantic}
               onChange={setSemantic}
-              label="Semantic"
+              label="By meaning"
               aria-label="Semantic search (by meaning)"
             />
             <Button
@@ -302,7 +304,7 @@ export function UniversalSearch() {
         {semantic && semanticMissing && (
           <div className="ui-notice ui-notice-warning usearch-notice" role="status">
             <Sparkles size={14} />
-            <span>Semantic search needs the notes index. Showing keyword results until your notes are indexed.</span>
+            <span>Search by meaning needs the notes index. Showing keyword results until your notes are indexed.</span>
             <Button size="sm" iconLeft={<Database size={14} />} loading={vaultIndexing} onClick={() => void runVaultIndex()}>
               Index notes
             </Button>
@@ -355,7 +357,7 @@ export function UniversalSearch() {
                   ? `Type to search ${QUERY_PREFIXES.find((p) => p.prefix === parsed.prefix)?.label.toLowerCase() ?? "everything"}`
                   : "Search everything"
               }
-              description="Notes, projects, files, apps, events, tasks, memory and AI conversations — ranked by keywords, fuzzy titles and (with Semantic on) meaning."
+              description="Notes, projects, files, apps, events, tasks, memory and AI conversations — ranked by keywords, titles and (with “By meaning” on) meaning."
             />
             {recents.some((r) => r.hit) && (
               <section className="usearch-recents">
@@ -387,7 +389,24 @@ export function UniversalSearch() {
             description={
               semantic
                 ? "Try fewer words or another category."
-                : "Try fewer words, a prefix, or turn on Semantic to search by meaning."
+                : "Try fewer words, a prefix, or turn on “By meaning”."
+            }
+            action={
+              parsed.mode === "all" ? (
+                <div className="usearch-instead">
+                  {closeNoteItems(parsed.text, notes).map((item) => (
+                    <Button key={item.key} size="sm" variant="secondary" onClick={() => item.action.type === "note" && openNotePath(item.action.path)}>
+                      Did you mean “{item.title}”?
+                    </Button>
+                  ))}
+                  <Button size="sm" variant="secondary" onClick={() => void createNamedNote(parsed.text)}>
+                    Create note
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => askAgent(parsed.text)}>
+                    Ask the agent
+                  </Button>
+                </div>
+              ) : undefined
             }
           />
         ) : (
@@ -424,7 +443,7 @@ export function UniversalSearch() {
               <Kbd>↵</Kbd> Open
             </span>
             <span>
-              <Kbd shortcut="mod+enter" /> Alternate
+              <Kbd shortcut="mod+enter" /> Open another way
             </span>
           </div>
         )}

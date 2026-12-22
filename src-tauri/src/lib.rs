@@ -255,6 +255,8 @@ pub fn run() {
             commands::file_manager_commands::cmd_fm_collect,
             commands::file_manager_commands::cmd_fm_facts,
             commands::file_manager_commands::cmd_fm_create_folder,
+            commands::file_manager_commands::cmd_fm_create_file,
+            commands::file_manager_commands::cmd_fm_compress,
             commands::file_manager_commands::cmd_fm_rename,
             commands::file_manager_commands::cmd_fm_move,
             commands::file_manager_commands::cmd_fm_copy,

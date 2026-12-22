@@ -650,8 +650,14 @@
   flex: 1;
 }
 
-@media (max-width: 760px) {
+@container (max-width: 760px) {
   .task-detail-meta-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.task-kanban-card:focus-visible,
+.task-list-row:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 1px;
 }

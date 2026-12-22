@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Flame, Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Square } from "lucide-react";
+import { Flame, Maximize2, Minimize2, Pause, Play, Settings2, SkipForward, Square, X } from "lucide-react";
 import { HOME_SETTINGS_ID } from "../../lib/home/commands";
 import { dateKey, formatMinutes } from "../../lib/home/focusStats";
 import { formatClock, phaseLabel, phaseProgress, remainingMs } from "../../lib/home/pomodoro";
@@ -15,8 +15,8 @@ const LENGTH = 2 * Math.PI * RADIUS;
 
 /** Focus — one big timer, and what came of it this week. */
 export function FocusView() {
-  const { timer, settings, focusMode, statsVersion } = useFocusStore();
-  const { toggle, skip, stop, toggleFocusMode } = useFocusStore.getState();
+  const { timer, settings, focusMode, statsVersion, task } = useFocusStore();
+  const { toggle, skip, stop, toggleFocusMode, setTask } = useFocusStore.getState();
   const stats = useHomeStore((s) => s.focusStats);
   const error = useHomeStore((s) => s.errors.focus);
   const now = useNow(1000, timer.status === "running");
@@ -61,6 +61,13 @@ export function FocusView() {
             </span>
           </div>
         </div>
+
+        {task && (
+          <p className="focus-task">
+            <span title={task}>{task}</span>
+            <IconButton size="sm" label="Stop working on this to-do" icon={<X size={14} />} onClick={() => setTask(null)} />
+          </p>
+        )}
 
         <div className="focus-controls">
           {!idle && <IconButton label="Stop" icon={<Square size={16} />} onClick={stop} />}

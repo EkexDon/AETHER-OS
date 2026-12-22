@@ -121,6 +121,9 @@ interface IntelState {
   /** The question being answered; shown until its turn is appended. */
   pendingPrompt: string | null;
   setPendingPrompt: (prompt: string | null) => void;
+  /** A question handed to the agent panel's input from elsewhere. */
+  draft: string | null;
+  setDraft: (draft: string | null) => void;
   setConversationId: (id: string | null) => void;
   applyCompaction: (result: CompactionResult, previousCompacted: number) => void;
   loadConversation: (conversation: Conversation) => void;
@@ -216,6 +219,8 @@ export const useIntelStore = create<IntelState>((set, get) => ({
     })),
   pendingPrompt: null,
   setPendingPrompt: (pendingPrompt) => set({ pendingPrompt }),
+  draft: null,
+  setDraft: (draft) => set({ draft }),
   setConversationId: (conversationId) => set((s) => ({ session: { ...s.session, conversationId } })),
   applyCompaction: (result, previousCompacted) =>
     set((s) => ({

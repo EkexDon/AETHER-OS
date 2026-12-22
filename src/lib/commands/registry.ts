@@ -237,7 +237,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.capture,
     icon: FilePlus2,
     shortcut: "mod+n",
-    keywords: ["create", "page", "document"],
+    keywords: ["create", "page", "document", "neue notiz"],
     run: (ctx) => ctx.openNewNote(),
   },
   {
@@ -246,7 +246,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.capture,
     icon: ListPlus,
     shortcut: "mod+shift+t",
-    keywords: ["create", "todo", "add", "due"],
+    keywords: ["create", "todo", "add", "due", "neue aufgabe"],
     run: (ctx) => ctx.openCreate("task"),
   },
   {
@@ -255,7 +255,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.capture,
     icon: CalendarPlus,
     shortcut: "mod+alt+n",
-    keywords: ["create", "appointment", "meeting"],
+    keywords: ["create", "appointment", "meeting", "neuer termin"],
     run: (ctx) => ctx.openCreate("event"),
   },
   {
@@ -312,7 +312,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.general,
     icon: Settings,
     shortcut: "mod+,",
-    keywords: ["preferences", "config", "vault", "api key"],
+    keywords: ["preferences", "config", "vault", "api key", "einstellungen"],
     run: (ctx) => ctx.openSettings(),
   },
   {
@@ -321,7 +321,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.general,
     icon: Keyboard,
     shortcut: "mod+/",
-    keywords: ["help", "keys", "hotkeys", "cheatsheet"],
+    keywords: ["help", "keys", "hotkeys", "cheatsheet", "tastenkürzel", "kurzbefehle"],
     run: (ctx) => ctx.openShortcuts(),
   },
   {
@@ -330,7 +330,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.appearance,
     icon: SunMoon,
     shortcut: "mod+shift+l",
-    keywords: ["theme", "dark mode", "light mode", "appearance"],
+    keywords: ["theme", "dark mode", "light mode", "appearance", "dunkel", "hell"],
     run: (ctx) => ctx.toggleTheme(),
   },
   {

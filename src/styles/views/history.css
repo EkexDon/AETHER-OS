@@ -681,3 +681,13 @@
     animation: none;
   }
 }
+
+/* Narrow panes: the buttons move under the hint instead of squeezing it. */
+.history-pane-foot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.history-pane-foot .history-foot-hint {
+  flex: 1 1 140px;
+}

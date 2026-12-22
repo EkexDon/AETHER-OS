@@ -11,7 +11,7 @@ import { TaskText } from "./TaskText";
 import { useTaskActions } from "./useTaskActions";
 
 const STATUS_OPTIONS: Array<{ value: VaultTaskStatus; label: string }> = [
-  { value: "todo", label: "Todo" },
+  { value: "todo", label: "To do" },
   { value: "in_progress", label: "In progress" },
   { value: "done", label: "Done" },
   { value: "cancelled", label: "Cancelled" },

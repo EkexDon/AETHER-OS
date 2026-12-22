@@ -186,3 +186,8 @@
 .study-rating .study-muted {
   margin-left: var(--space-2);
 }
+
+.study-hint {
+  text-align: center;
+  font-size: var(--text-sm);
+}

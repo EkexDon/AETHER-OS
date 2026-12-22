@@ -90,7 +90,7 @@ describe("ExportWizard", () => {
     expect(ipc.exportNoteHtml).toHaveBeenCalledWith(NOTE, "/Users/demo/Desktop/Alpha.html", expect.objectContaining({ theme: "auto" }));
     fireEvent.click(screen.getByRole("button", { name: "Open in browser" }));
     expect(ipc.exportOpenPath).toHaveBeenCalledWith("/Users/demo/Desktop/Alpha.html", false);
-    fireEvent.click(screen.getByRole("button", { name: "Reveal in Finder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show in folder" }));
     expect(ipc.exportOpenPath).toHaveBeenCalledWith("/Users/demo/Desktop/Alpha.html", true);
   });
 

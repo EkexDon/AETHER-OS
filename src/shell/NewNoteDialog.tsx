@@ -64,8 +64,10 @@ export function NewNoteDialog({ open, onClose }: { open: boolean; onClose: () =>
     setError(null);
     try {
       const rendered = source === null ? null : renderTemplate(source, { title, now: new Date() });
-      const path = await createNote(trimmed, rendered?.text ?? `# ${trimmed}\n\n`);
-      if (rendered && rendered.cursor !== null) setPendingCursor(path, rendered.cursor);
+      const content = rendered?.text ?? `# ${trimmed}\n\n`;
+      const path = await createNote(trimmed, content);
+      // The caret goes to the template's {{cursor}}, else to the end: start typing.
+      setPendingCursor(path, rendered?.cursor ?? content.length);
       setVaultNotes(await getVaultNotes());
       selectNote(path);
       setView("editor");

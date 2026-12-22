@@ -21,7 +21,7 @@ export function TokenMeter({ tokens, threshold, autoCompact, compacting, onCompa
   const level = meterLevel(tokens, threshold);
   const ratio = threshold > 0 ? Math.min(1, tokens / threshold) : 0;
   const tip = compacting
-    ? "Compacting the conversation…"
+    ? "Shortening the conversation…"
     : `≈ ${tokens.toLocaleString()} tokens in the chat window · ${
         autoCompact ? `compacts automatically above ${threshold.toLocaleString()}` : "auto-compaction is off"
       }${onCompact ? " · click to compact now" : ""}`;

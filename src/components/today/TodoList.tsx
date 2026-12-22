@@ -4,6 +4,7 @@ import { dueLabel } from "../../lib/home/dueTasks";
 import type { PlannerTask } from "../../lib/planner/plan";
 import { usePlannerStore } from "../../lib/plannerStore";
 import { Badge, Button, Checkbox, cx } from "../../ui";
+import { FocusButton } from "../planner/FocusButton";
 import { MoveMenu } from "../planner/MoveMenu";
 import { QuickAdd } from "../planner/QuickAdd";
 import { priorityLabel } from "../vaulttasks/TaskMeta";
@@ -98,6 +99,7 @@ function TodoRow({ task, today, onOpen, onDone }: { task: PlannerTask; today: st
       )}
       {late && task.due && <Badge variant="danger">{dueLabel(task.due, today).label}</Badge>}
       <span className="today-todo-move">
+        <FocusButton title={task.title} />
         <MoveMenu task={task} today={today} disabled={done} onMove={(due) => void reschedule(task, due)} />
       </span>
     </li>

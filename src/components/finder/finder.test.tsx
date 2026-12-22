@@ -94,7 +94,8 @@ describe("FilesView", () => {
 
   it("creates, renames, duplicates and throws away", async () => {
     await openAt("Documents/Umzug");
-    fireEvent.click(screen.getByRole("button", { name: "New folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "New folder or file" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New folder" }));
     const field = await screen.findByRole("textbox", { name: "New name for New folder" });
     fireEvent.change(field, { target: { value: "Kisten" } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -111,6 +112,21 @@ describe("FilesView", () => {
     press("Delete");
     await waitFor(() => expect(within(box()).queryByRole("option", { name: "Kosten 2.xlsx" })).toBeNull());
     expect(titles()).toContain("“Kosten 2.xlsx” is in the trash");
+  });
+
+  it("makes a text file, zips it and remembers the order", async () => {
+    await openAt("Documents/Umzug");
+    fireEvent.contextMenu(box());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New text file" }));
+    const field = await screen.findByRole("textbox", { name: "New name for Untitled.txt" });
+    fireEvent.change(field, { target: { value: "notes.py" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.contextMenu(await file("notes.py"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Compress to ZIP" }));
+    await file("notes.py.zip");
+    act(() => useFinderStore.getState().setSort("size"));
+    expect(window.localStorage.getItem("aether-files-sort")).toBe("size");
+    act(() => useFinderStore.getState().setSort("name"));
   });
 
   it("moves by cut and paste and by dropping, with a way back", async () => {

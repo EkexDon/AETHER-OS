@@ -1,10 +1,10 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from "react";
 import ForceGraph2D from "react-force-graph-2d";
 import { useAetherStore } from "../lib/store";
-import { getVaultGraph, createNote, getVaultNotes } from "../lib/ipc";
-import { Waypoints } from "lucide-react";
+import { getVaultGraph } from "../lib/ipc";
+import { Maximize2, Minus, Plus, Waypoints, X } from "lucide-react";
 import { useTokens, withAlpha } from "../lib/tokens";
-import { EmptyState, ViewHeader, cx } from "../ui";
+import { Button, EmptyState, IconButton, SearchField, ViewHeader, cx } from "../ui";
 
 /** Canvas colours come from the design tokens so the graph follows the theme. */
 const GRAPH_TOKENS = [
@@ -30,14 +30,33 @@ function endpointId(v: string | { id: string }): string {
 /** Zoom level from which node labels are drawn (and the lowest zoom the auto-fit uses). */
 const LABEL_MIN_SCALE = 0.7;
 
+/** Every note's directly linked notes. */
+export function neighbourMap(edges: { source: string; target: string }[]): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  const add = (a: string, b: string) => {
+    if (a === b) return;
+    if (!map.has(a)) map.set(a, new Set());
+    map.get(a)!.add(b);
+  };
+  for (const e of edges) {
+    add(e.source, e.target);
+    add(e.target, e.source);
+  }
+  return map;
+}
+
 export function VaultGraph() {
-  const { graph, setGraph, selectNote, setNoteContent, setView, setVaultNotes } = useAetherStore();
+  const { graph, setGraph, selectNote, setView, vaultPath } = useAetherStore();
 
   const fgRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
-  const clickTimeout = useRef<number>(0);
+  const [query, setQuery] = useState("");
+  /** The note whose links are being looked at. */
+  const [focused, setFocused] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [hideUnlinked, setHideUnlinked] = useState(false);
   /** The current graph (vault data + tag filter) was already fitted into view once. */
   const fittedRef = useRef(false);
   const isMounted = useRef(true);
@@ -101,16 +120,59 @@ export function VaultGraph() {
     };
   }, [graph]);
 
-  // Filtered data for tag filtering
+  const neighbours = useMemo(() => neighbourMap(graph.edges), [graph.edges]);
+  const unlinked = useMemo(() => graph.nodes.filter((n) => !neighbours.has(n.id)).length, [graph.nodes, neighbours]);
+  const labels = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n.label])), [graph.nodes]);
+
+  // Filtered data: tag filter and "hide unlinked"
   const filteredData = useMemo(() => {
-    if (!activeTag) return fgData;
-    const nodes = fgData.nodes.filter((n: any) => (n.tags || []).includes(activeTag));
+    if (!activeTag && !hideUnlinked) return fgData;
+    const nodes = fgData.nodes.filter(
+      (n: any) => (!activeTag || (n.tags || []).includes(activeTag)) && (!hideUnlinked || neighbours.has(n.id))
+    );
     const nodeIds = new Set(nodes.map((n: any) => n.id));
     const links = fgData.links.filter(
       (l: any) => nodeIds.has(endpointId(l.source)) && nodeIds.has(endpointId(l.target))
     );
     return { nodes, links };
-  }, [fgData, activeTag]);
+  }, [fgData, activeTag, hideUnlinked, neighbours]);
+
+  /** The note under the pointer, else the focused one: it and its links stand out. */
+  const lit = hovered ?? focused;
+
+  const focusNote = useCallback((id: string) => {
+    setFocused(id);
+    const fg = fgRef.current;
+    const node: any = fgData.nodes.find((n) => n.id === id);
+    if (node?.x !== undefined && fg?.centerAt) {
+      fg.centerAt(node.x, node.y, 400);
+      fg.zoom(Math.max(fg.zoom(), 1.6), 400);
+    }
+  }, [fgData]);
+
+  const open = useCallback(
+    (id: string) => {
+      selectNote(id);
+      setView("editor");
+    },
+    [selectNote, setView]
+  );
+
+  const findNote = () => {
+    const q = query.trim().toLowerCase();
+    if (!q) return;
+    const found =
+      filteredData.nodes.find((n: any) => n.label.toLowerCase() === q) ??
+      filteredData.nodes.find((n: any) => n.label.toLowerCase().includes(q));
+    if (!found) return;
+    // Enter again on the found note opens it.
+    if (found.id === focused) open(found.id);
+    else focusNote(found.id);
+  };
+  const noMatch =
+    !!query.trim() && !filteredData.nodes.some((n: any) => n.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  const zoomBy = (factor: number) => fgRef.current?.zoom?.(fgRef.current.zoom() * factor, 200);
 
   // A new data set or tag filter is fitted into view once its layout settles.
   useEffect(() => {
@@ -131,35 +193,6 @@ export function VaultGraph() {
     if (center) center.strength(0.05);
   }, [fgData]);
 
-  // Node click → open note in editor
-  const onNodeClick = useCallback(
-    (node: any) => {
-      selectNote(node.id);
-      setView("editor");
-    },
-    [selectNote, setView]
-  );
-
-  // Double-click background → create new note
-  const handleBackgroundClick = useCallback(() => {
-    const now = Date.now();
-    if (now - clickTimeout.current < 300) {
-      const id = Math.random().toString(36).substring(2, 6).toUpperCase();
-      const name = `Untitled-${id}`;
-      void createNote(name, `# ${name}\n\n`)
-        .then((path) => {
-          void getVaultNotes().then(setVaultNotes);
-          selectNote(path);
-          setNoteContent(`# ${name}\n\n`);
-          setView("editor");
-        })
-        .catch(() => {});
-      clickTimeout.current = 0;
-    } else {
-      clickTimeout.current = now;
-    }
-  }, [selectNote, setNoteContent, setView, setVaultNotes]);
-
   // Custom canvas node rendering
   const nodeCanvasObject = useCallback(
     (node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -174,12 +207,13 @@ export function VaultGraph() {
         color = palette[Math.abs(hash) % palette.length];
       }
 
-      const isMuted = activeTag && !(node.tags || []).includes(activeTag);
+      const near = lit !== null && (node.id === lit || !!neighbours.get(lit)?.has(node.id));
+      const isMuted = lit !== null && !near;
       ctx.globalAlpha = isMuted ? 0.15 : 1.0;
 
       // Node circle with white rim
       ctx.beginPath();
-      ctx.arc(node.x, node.y, r, 0, 2 * Math.PI);
+      ctx.arc(node.x, node.y, node.id === lit ? r + 2 : r, 0, 2 * Math.PI);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.strokeStyle = tokens["--color-bg"];
@@ -187,7 +221,7 @@ export function VaultGraph() {
       ctx.stroke();
 
       // Label
-      if (globalScale >= LABEL_MIN_SCALE && !isMuted) {
+      if ((globalScale >= LABEL_MIN_SCALE || near) && !isMuted) {
         const label = node.label as string;
         const fontSize = 11 / globalScale;
         ctx.font = `500 ${fontSize}px "IBM Plex Sans Variable", -apple-system, sans-serif`;
@@ -199,30 +233,34 @@ export function VaultGraph() {
       }
       ctx.globalAlpha = 1.0;
     },
-    [activeTag, tokens, palette]
+    [lit, neighbours, tokens, palette]
   );
 
-  // Link color based on tag filter
+  // Links of the lit note stand out
   const linkColor = useCallback(
     (link: any) => {
       const base = tokens["--color-border-strong"];
-      if (!activeTag) return base;
-      const sHas = (link.source?.tags || []).includes(activeTag);
-      const tHas = (link.target?.tags || []).includes(activeTag);
-      return sHas || tHas ? withAlpha(tokens["--color-accent"], 0.45) : withAlpha(tokens["--color-fg-tertiary"], 0.08);
+      if (!lit) return base;
+      return endpointId(link.source) === lit || endpointId(link.target) === lit
+        ? tokens["--color-accent"]
+        : withAlpha(tokens["--color-fg-tertiary"], 0.08);
     },
-    [activeTag, tokens]
+    [lit, tokens]
   );
 
   if (graph.nodes.length === 0) {
     return (
       <div className="view graph-shell">
-        <ViewHeader title="Graph" subtitle="Every wikilink in your notes folder, as a map" />
+        <ViewHeader title="Graph" subtitle="How your notes link to each other" />
         <div className="view-body vault-graph-empty">
           <EmptyState
             icon={Waypoints}
-            title="No graph data"
-            description="Choose a notes folder to see how your notes connect through wikilinks."
+            title={vaultPath ? "No notes yet" : "No notes folder yet"}
+            description={
+              vaultPath
+                ? "Write [[Another note]] inside a note to link two notes. The links show up here."
+                : "Choose a notes folder in Settings to see how your notes link to each other."
+            }
           />
         </div>
       </div>
@@ -237,11 +275,42 @@ export function VaultGraph() {
         title="Graph"
         subtitle={
           <span className="graph-stats">
-            {filteredData.nodes.length} notes, {filteredData.links.length} connections
-            {activeTag ? ` (filtered by #${activeTag})` : ""}
+            {filteredData.nodes.length} notes, {filteredData.links.length} links
+            {activeTag ? ` with #${activeTag}` : ""}
           </span>
         }
-        actions={<span className="graph-hint">Double-click empty space to create note</span>}
+        actions={
+          <div className="graph-actions">
+            <SearchField
+              size="sm"
+              className="graph-find"
+              value={query}
+              onChange={setQuery}
+              onSubmit={findNote}
+              placeholder={noMatch ? "No such note" : "Find a note"}
+              aria-label="Find a note"
+              aria-invalid={noMatch}
+            />
+            {unlinked > 0 && (
+              <Button
+                size="sm"
+                variant={hideUnlinked ? "secondary" : "ghost"}
+                aria-pressed={hideUnlinked}
+                onClick={() => setHideUnlinked((v) => !v)}
+              >
+                Hide unlinked ({unlinked})
+              </Button>
+            )}
+            <IconButton size="sm" label="Zoom out" icon={<Minus size={14} />} onClick={() => zoomBy(1 / 1.4)} />
+            <IconButton size="sm" label="Zoom in" icon={<Plus size={14} />} onClick={() => zoomBy(1.4)} />
+            <IconButton
+              size="sm"
+              label="Fit all"
+              icon={<Maximize2 size={14} />}
+              onClick={() => fgRef.current?.zoomToFit?.(400, 56)}
+            />
+          </div>
+        }
         tabs={
           allTags.length > 0 ? (
             <div
@@ -276,7 +345,39 @@ export function VaultGraph() {
           ) : undefined
         }
       />
-      <div className="graph-canvas" ref={containerRef}>
+      <div
+        className="graph-canvas"
+        ref={containerRef}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setFocused(null);
+        }}
+      >
+        {focused && labels.has(focused) ? (
+          <aside className="graph-card" aria-label="Linked notes">
+            <header className="graph-card-head">
+              <strong title={labels.get(focused)}>{labels.get(focused)}</strong>
+              <IconButton size="sm" label="Close" icon={<X size={14} />} onClick={() => setFocused(null)} />
+            </header>
+            {neighbours.has(focused) ? (
+              <ul className="graph-card-links">
+                {[...neighbours.get(focused)!].map((id) => (
+                  <li key={id}>
+                    <button type="button" onClick={() => focusNote(id)}>
+                      {labels.get(id) ?? id}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="graph-card-none">No links yet.</p>
+            )}
+            <Button size="sm" variant="primary" onClick={() => open(focused)}>
+              Open note
+            </Button>
+          </aside>
+        ) : (
+          <p className="graph-hint">Click a note to open it, right-click to see its links.</p>
+        )}
         <ForceGraph2D
           ref={fgRef}
           graphData={filteredData as any}
@@ -288,8 +389,10 @@ export function VaultGraph() {
           linkDirectionalParticleSpeed={0.02}
           linkDirectionalParticleColor={() => tokens["--color-accent"]}
           backgroundColor={tokens["--color-bg"]}
-          onNodeClick={onNodeClick}
-          onBackgroundClick={handleBackgroundClick}
+          onNodeClick={(node: any) => open(node.id)}
+          onNodeRightClick={(node: any) => focusNote(node.id)}
+          onNodeHover={(node: any) => setHovered(node?.id ?? null)}
+          onBackgroundClick={() => setFocused(null)}
           enableNodeDrag
           enablePanInteraction
           enableZoomInteraction

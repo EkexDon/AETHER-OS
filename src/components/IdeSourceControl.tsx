@@ -1,4 +1,5 @@
 import { confirmAction } from "../ui";
+import { isMacPlatform } from "../lib/shortcuts";
 import { useProjectsStore } from "../lib/projects/store";
 import { RemoteActions } from "./projects/RemoteActions";
 import { useCallback, useEffect, useState } from "react";
@@ -78,11 +79,16 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
     [refresh, onChanged]
   );
 
+  /** With nothing staged, a commit takes every change. */
   const handleCommit = () => {
     const msg = message.trim();
-    if (!msg) return;
-    setMessage("");
-    void run(() => gitCommit(rootPath, msg));
+    if (!msg || busy || !status || status.entries.length === 0) return;
+    const groups = groupChanges(status.entries);
+    void run(async () => {
+      if (groups.staged.length === 0) await gitStage(rootPath, groups.unstaged.map((e) => e.path));
+      await gitCommit(rootPath, msg);
+      setMessage("");
+    });
   };
 
   if (error && !status) {
@@ -103,6 +109,7 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
   }
 
   const { staged, unstaged } = groupChanges(status.entries);
+  const committing = staged.length || unstaged.length;
 
   return (
     <div className="scm-panel">
@@ -143,16 +150,21 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
               if (!name) return;
               setNewBranchName("");
               setShowBranches(false);
-              void run(() => gitCreateBranch(rootPath, name));
+              // A new branch is made to work on it.
+              void run(async () => {
+                await gitCreateBranch(rootPath, name);
+                await gitSwitchBranch(rootPath, name);
+              });
             }}
           >
             <input
               value={newBranchName}
               onChange={(e) => setNewBranchName(e.target.value)}
-              placeholder="new branch name…"
+              aria-label="Name of the new branch"
+              placeholder="New branch name"
               spellCheck={false}
             />
-            <button type="submit" className="btn btn-icon btn-sm" disabled={!newBranchName.trim() || busy}>
+            <button type="submit" className="btn btn-icon btn-sm" aria-label="Create branch and switch to it" title="Create branch and switch to it" disabled={!newBranchName.trim() || busy}>
               <Plus size={14} />
             </button>
           </form>
@@ -178,7 +190,19 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
       </div>
 
       <div className="scm-section">
-        <h4>Changes ({unstaged.length})</h4>
+        <h4>
+          Changes ({unstaged.length})
+          {unstaged.length > 1 && (
+            <button
+              type="button"
+              className="scm-stage-all"
+              disabled={busy}
+              onClick={() => void run(() => gitStage(rootPath, unstaged.map((e) => e.path)))}
+            >
+              Stage all
+            </button>
+          )}
+        </h4>
         {unstaged.length === 0 && <p className="scm-empty">Working tree clean.</p>}
         {unstaged.map((entry) => (
           <ScmRow
@@ -210,17 +234,18 @@ export function IdeSourceControl({ rootPath, onOpenDiff, onChanged }: IdeSourceC
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") handleCommit();
           }}
-          placeholder={staged.length === 0 ? "Stage changes first…" : "Commit message… (Cmd+Enter)"}
+          aria-label="Commit message"
+          placeholder={`What did you change? (${isMacPlatform() ? "⌘" : "Ctrl"}+Enter commits)`}
           rows={3}
           spellCheck={false}
         />
         <button
           className="btn btn-primary"
-          disabled={staged.length === 0 || !message.trim() || busy}
+          disabled={committing === 0 || !message.trim() || busy}
           onClick={handleCommit}
         >
           {busy ? <Loader2 size={14} className="spin" /> : <GitCommitHorizontal size={14} />}
-          Commit ({staged.length})
+          {staged.length === 0 && unstaged.length > 0 ? `Commit all (${committing})` : `Commit (${staged.length})`}
         </button>
       </div>
 

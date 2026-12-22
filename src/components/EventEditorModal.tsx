@@ -6,9 +6,9 @@ import { useAetherStore } from "../lib/store";
 import {
   createCalendarEvent,
   updateCalendarEvent,
-  deleteCalendarEvent,
   getCalendarEvent,
 } from "../lib/ipc";
+import { deleteWithUndo } from "../lib/calendar/actions";
 import { applySeriesPlan, deleteOccurrence } from "../lib/calendar/applySeries";
 import {
   WEEKDAY_NAMES,
@@ -282,15 +282,18 @@ export function EventEditorModal({
   event,
   prefilledDate,
   prefilledTime = null,
+  prefilledEndTime = null,
   onClose,
 }: {
   event: CalendarEvent | null;
   prefilledDate: string | null;
   /** `HH:MM` a new event starts at; without it, the current hour. */
   prefilledTime?: string | null;
+  /** `HH:MM` it ends at; without it, an hour after the start. */
+  prefilledEndTime?: string | null;
   onClose: () => void;
 }) {
-  const { upsertCalendarEvent, removeCalendarEvent } = useAetherStore();
+  const { upsertCalendarEvent } = useAetherStore();
 
   const initial = useMemo(() => {
     if (event) {
@@ -345,7 +348,9 @@ export function EventEditorModal({
     const now = new Date();
     const fallbackDate = prefilledDate ?? format(now, "yyyy-MM-dd");
     const start = new Date(`${fallbackDate}T${prefilledTime ?? format(now, "HH:00")}:00`);
-    const end = new Date(start.getTime() + 60 * 60_000);
+    const end = prefilledEndTime
+      ? new Date(`${fallbackDate}T${prefilledEndTime}:00`)
+      : new Date(start.getTime() + 60 * 60_000);
     return {
       title: "",
       description: "",
@@ -365,7 +370,7 @@ export function EventEditorModal({
       repeat: draftFromRule(null, fallbackDate),
       occurrence: null as string | null,
     };
-  }, [event, prefilledDate, prefilledTime]);
+  }, [event, prefilledDate, prefilledTime, prefilledEndTime]);
   const seriesId = event && initial.occurrence ? (event.series_id ?? event.id) : null;
 
   const [title, setTitle] = useState(initial.title);
@@ -384,7 +389,6 @@ export function EventEditorModal({
   const [location, setLocation] = useState(initial.location);
   const [repeat, setRepeat] = useState<RepeatDraft>(initial.repeat);
   const [askScope, setAskScope] = useState<"edit" | "delete" | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -393,12 +397,6 @@ export function EventEditorModal({
   useEffect(() => {
     setTimeout(() => titleRef.current?.focus(), 50);
   }, []);
-
-  useEffect(() => {
-    if (!confirmingDelete) return;
-    const t = setTimeout(() => setConfirmingDelete(false), 3000);
-    return () => clearTimeout(t);
-  }, [confirmingDelete]);
 
   const parseYmdHm = (date: string, time: string): Date | null => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -520,14 +518,7 @@ export function EventEditorModal({
       setAskScope("delete");
       return;
     }
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
-      return;
-    }
-    await run(async () => {
-      await deleteCalendarEvent(event.id);
-      removeCalendarEvent(event.id);
-    });
+    await run(() => deleteWithUndo(event));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -553,11 +544,11 @@ export function EventEditorModal({
         event && (
           <button
             type="button"
-            className={`event-editor-delete${confirmingDelete ? " confirming" : ""}`}
+            className="event-editor-delete"
             onClick={() => void handleDelete()}
             disabled={saving}
           >
-            <Trash2 size={14} /> {confirmingDelete ? "Confirm delete" : "Delete"}
+            <Trash2 size={14} /> Delete
           </button>
         )
       }

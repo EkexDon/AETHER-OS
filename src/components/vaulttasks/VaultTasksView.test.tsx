@@ -187,7 +187,7 @@ describe("VaultTasksView", () => {
     await waitFor(() => expect(mocked.appendVaultTask).toHaveBeenCalledWith(`/vault/daily/${today}.md`, "Water the plants"));
     const list = document.querySelector(".vt-list") as HTMLElement;
     expect(await within(list).findByText("Water the plants")).toBeInTheDocument();
-    expect(await screen.findByText("Task added to today's daily note")).toBeInTheDocument();
+    expect(await screen.findByText("To-do added to today’s note")).toBeInTheDocument();
   });
 
   it("changes the priority from the details popover", async () => {

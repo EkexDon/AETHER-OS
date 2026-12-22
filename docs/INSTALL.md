@@ -194,7 +194,7 @@ sudo zypper install ./AETHER-OS-0.2.0-1.x86_64.rpm   # openSUSE
 ## First launch: the setup wizard
 
 The first start opens a short wizard. Every step can be skipped and re-run
-later from the launcher (Ctrl+K / ⌘K → "Help: run setup again"):
+later from the launcher (Ctrl+K / ⌘K → "Run setup again"):
 
 1. **Vault** — connect an existing Obsidian, NoPes or plain Markdown folder
    (the wizard lists the ones it finds in *Documents* and your home folder)

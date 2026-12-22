@@ -90,7 +90,7 @@ describe("SyncView", () => {
     expect(await screen.findByText("Unlock sync to see conflicts.")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Unlock" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "Unlock sync" });
+    const dialog = await screen.findByRole("dialog", { name: "Unlock backups and sync" });
     const field = within(dialog).getByLabelText("Passphrase");
     fireEvent.change(field, { target: { value: "this is wrong" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Unlock" }));
@@ -98,7 +98,7 @@ describe("SyncView", () => {
 
     fireEvent.change(field, { target: { value: "correct horse battery" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Unlock" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unlock sync" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unlock backups and sync" })).not.toBeInTheDocument());
     await screen.findByRole("heading", { name: "1 conflict" });
     expect(lastToast()?.title).toBe("Sync unlocked");
   });
@@ -166,7 +166,7 @@ describe("SyncView", () => {
       )
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
-    expect(await within(dialog).findByText(/already holds an encrypted AETHER store/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/already holds locked AETHER notes/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     fireEvent.change(within(dialog).getByLabelText("Passphrase"), { target: { value: "correct horse battery" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Join and sync" }));
@@ -180,7 +180,7 @@ describe("SyncStatusItem start-up prompt", () => {
   it("asks for the passphrase once when sync is on but locked", async () => {
     await mockInvoke("cmd_sync_lock", {});
     render(<SyncStatusItem />);
-    expect(await screen.findByRole("dialog", { name: "Unlock sync" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Unlock backups and sync" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sync & Backup: Locked" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

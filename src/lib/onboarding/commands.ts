@@ -17,7 +17,7 @@ export const HELP_GROUP = "Help";
 export const onboardingCommands: CommandContribution[] = [
   {
     id: "onboarding.runSetup",
-    title: "Help: run setup again",
+    title: "Run setup again",
     group: HELP_GROUP,
     icon: WandSparkles,
     keywords: ["onboarding", "wizard", "first run", "welcome", "tour", "setup"],

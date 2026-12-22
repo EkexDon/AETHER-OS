@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 
 describe("openHit", () => {
-  it("opens projects and files in the IDE and records a recent", async () => {
+  it("opens projects and files in the editor and records a recent", async () => {
     const [project] = await search("aether", ["project"]);
     await openHit(project);
     expect(useIdeStore.getState().rootPath).toBe(project.path);
@@ -57,7 +57,7 @@ describe("openHit", () => {
     });
   });
 
-  it("opens notes in the editor, or raw in the IDE with mod+Enter", async () => {
+  it("opens notes in the editor, or raw in the editor with mod+Enter", async () => {
     const [note] = await search("ownership", ["note"]);
     await openHit(note);
     expect(useAetherStore.getState()).toMatchObject({ view: "editor", selectedNotePath: note.path });

@@ -95,6 +95,17 @@ describe("HistoryView", () => {
     );
   });
 
+  it("brings a deleted note back in one step", async () => {
+    const gone = `${MOCK_VAULT_ROOT}/00-Inbox/Scratchpad.md`;
+    useHistoryStore.setState({ selectedPath: gone });
+    render(<HistoryView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bring note back" }));
+    const dialog = await screen.findByRole("dialog", { name: "Restore this version?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(toastTitles()).toContain("Note restored"));
+    expect(mockVault.read(gone)).toContain("Scratchpad");
+  });
+
   it("picks notes from the search field and from the timeline", async () => {
     render(<HistoryView />);
     expect(await screen.findByText("Pick a note")).toBeInTheDocument();

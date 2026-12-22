@@ -185,3 +185,27 @@ describe("briefingPrompt", () => {
     expect(user).toContain("Notes edited:\n- Neu");
   });
 });
+
+describe("parseQuickTask: times, deadlines and tags", () => {
+  const parse = (line: string) => {
+    const { title, due } = parseQuickTask(line, TODAY);
+    return [title, due];
+  };
+
+  it("reads a date followed by a time and keeps the time in the title", () => {
+    expect(parse("Abgabe Freitag 18 Uhr")).toEqual(["Abgabe 18:00", "2026-12-25"]);
+    expect(parse("Submit by friday at 6pm")).toEqual(["Submit 18:00", "2026-12-25"]);
+    expect(parse("Abgabe bis nächsten Montag")).toEqual(["Abgabe", "2026-12-28"]);
+    expect(parse("Lernen morgen #uni")).toEqual(["Lernen #uni", "2026-12-23"]);
+  });
+
+  it("leaves numbers and undated times alone", () => {
+    expect(parse("Lies Kapitel 2")).toEqual(["Lies Kapitel 2", null]);
+    expect(parse("Standup 09:30")).toEqual(["Standup 09:30", null]);
+  });
+
+  it("names daily notes for people", () => {
+    const [task] = plannerTasks([], [], parseTasks("/v/2025-01-03.md", "- [ ] x"));
+    expect(task.source).toBe("Daily note, Jan 3, 2025");
+  });
+});

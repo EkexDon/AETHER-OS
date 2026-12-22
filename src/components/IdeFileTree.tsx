@@ -23,6 +23,7 @@ import { isMacPlatform } from "../lib/shortcuts";
 import type { FsEntry } from "../types";
 import { IconButton, Spinner, confirmAction, cx, toast } from "../ui";
 import { ContextMenu, type MenuItem, type MenuState } from "./files/ContextMenu";
+import { isViewShown } from "../shell/split";
 
 interface IdeFileTreeProps {
   rootPath: string;
@@ -77,7 +78,14 @@ export function IdeFileTree({ rootPath, activePath, onOpenFile }: IdeFileTreePro
     setNaming(null);
     void load(rootPath);
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    // The terminal next door makes files too.
+    const timer = window.setInterval(() => {
+      if (isViewShown("ide")) void refresh();
+    }, 4000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
   }, [rootPath, load, refresh]);
 
   const rows = useMemo(() => {
@@ -141,7 +149,9 @@ export function IdeFileTree({ rootPath, activePath, onOpenFile }: IdeFileTreePro
       const parts = wanted.split("/").filter(Boolean);
       let folder = now.folder;
       for (const part of parts.slice(0, -1)) {
-        const known = children[folder]?.some((e) => e.is_dir && e.name === part);
+        // A closed folder has not been read yet: look before creating it.
+        const inside = children[folder] ?? (await ideListDir(folder));
+        const known = inside.some((e) => e.is_dir && e.name === part);
         folder = known ? `${folder}/${part}` : await ideCreateDir(`${folder}/${part}`);
         setExpanded((prev) => new Set(prev).add(folder));
         await load(parentOf(folder));

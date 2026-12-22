@@ -27,6 +27,8 @@ interface StudyState {
   generateFor: string | null;
   /** Preselected note of the add-card dialog; `""` is Flashcards.md. */
   addTo: string | null;
+  /** Question and answer the add-card dialog starts with. */
+  addDraft: { front: string; back: string };
   refresh: () => Promise<void>;
   showOverview: () => void;
   browse: (deck: string | null) => void;
@@ -37,7 +39,7 @@ interface StudyState {
   undo: () => Promise<boolean>;
   suspend: () => Promise<void>;
   openGenerate: (notePath?: string | null) => void;
-  openAdd: (notePath?: string | null) => void;
+  openAdd: (notePath?: string | null, front?: string, back?: string) => void;
   closeDialogs: () => void;
 }
 
@@ -83,6 +85,7 @@ export const useStudyStore = create<StudyState>((set, get) => {
     session: null,
     generateFor: null,
     addTo: null,
+    addDraft: { front: "", back: "" },
 
     refresh: async () => {
       try {
@@ -144,7 +147,7 @@ export const useStudyStore = create<StudyState>((set, get) => {
       }),
 
     openGenerate: (notePath) => set({ generateFor: notePath ?? "", addTo: null }),
-    openAdd: (notePath) => set({ addTo: notePath ?? "", generateFor: null }),
+    openAdd: (notePath, front = "", back = "") => set({ addTo: notePath ?? "", addDraft: { front, back }, generateFor: null }),
     closeDialogs: () => set({ generateFor: null, addTo: null }),
   };
 });

@@ -4,7 +4,7 @@ import { ACCENTS, useAppearanceStore, type AccentId, type Density } from "../../
 import { SegmentedControl, cx } from "../../ui";
 import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 
-/** Theme, accent, density and navigation-label preferences. */
+/** Theme, accent and density preferences. */
 export function AppearanceSettings() {
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
@@ -31,7 +31,7 @@ export function AppearanceSettings() {
         />
         <SettingsRow
           label="Accent"
-          hint="Used sparingly: primary actions, focus and the active workspace."
+          hint="Used sparingly: main buttons, links and where the keyboard is."
           control={
             <div className="accent-picker" role="radiogroup" aria-label="Accent color">
               {ACCENTS.map((a) => {
@@ -58,7 +58,7 @@ export function AppearanceSettings() {
         />
         <SettingsRow
           label="Density"
-          hint="Compact fits more rows on screen; comfortable adds breathing room."
+          hint="Compact fits more on screen. Comfortable leaves more space."
           control={
             <SegmentedControl<Density>
               aria-label="Density"

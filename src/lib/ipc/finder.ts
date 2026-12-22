@@ -19,6 +19,9 @@ export const findFiles = (path: string, query: string) => call<FileEntry[]>("cmd
 export const collectMedia = (kind: MediaKind) => call<FileEntry[]>("cmd_fm_collect", { kind });
 export const fileFacts = (paths: string[]) => call<FileFacts>("cmd_fm_facts", { paths });
 export const createFolder = (parent: string, name: string) => call<string>("cmd_fm_create_folder", { parent, name });
+export const createFile = (parent: string, name: string) => call<string>("cmd_fm_create_file", { parent, name });
+/** Make a ZIP of the items next to them; resolves to the new file. */
+export const compressFiles = (paths: string[]) => call<string>("cmd_fm_compress", { paths });
 export const renameFile = (path: string, name: string) => call<string>("cmd_fm_rename", { path, name });
 /** Move items into a folder, all or none; resolves to their new paths. */
 export const moveFiles = (paths: string[], folder: string) => call<string[]>("cmd_fm_move", { paths, folder });

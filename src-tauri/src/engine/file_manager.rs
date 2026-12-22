@@ -418,6 +418,65 @@ impl FileManager {
         Ok(target.to_string_lossy().to_string())
     }
 
+    /// A new, empty file. Nothing that is already there is touched.
+    pub fn create_file(&self, parent: &str, name: &str) -> Result<String, AetherError> {
+        let target = self.folder(parent)?.join(valid_name(name)?);
+        match std::fs::File::create_new(&target) {
+            Ok(_) => Ok(target.to_string_lossy().to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                say(format!("“{}” is already there.", name.trim()))
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Put items into one ZIP next to the first of them; resolves to its path.
+    /// Links are left out, and no file is ever replaced.
+    pub fn compress(&self, paths: &[String]) -> Result<String, AetherError> {
+        let items: Vec<PathBuf> = paths
+            .iter()
+            .map(|p| self.item(p))
+            .collect::<Result<_, _>>()?;
+        let Some(folder) = items.first().and_then(|i| i.parent()) else {
+            return Err(AetherError::InvalidInput("nothing to compress".into()));
+        };
+        let name = match items.as_slice() {
+            [one] => format!("{}.zip", file_name(one).unwrap_or_default()),
+            _ => "Archive.zip".to_owned(),
+        };
+        let target = free_name(folder, &name);
+        let file = std::fs::File::create_new(&target)?;
+        self.write_zip(file, &items).inspect_err(|_| {
+            let _ = std::fs::remove_file(&target);
+        })?;
+        Ok(target.to_string_lossy().to_string())
+    }
+
+    fn write_zip(&self, file: std::fs::File, items: &[PathBuf]) -> Result<(), AetherError> {
+        let failed = |e: zip::result::ZipError| AetherError::Message(format!("The ZIP failed: {e}"));
+        let options = zip::write::SimpleFileOptions::default().large_file(true);
+        let mut archive = zip::ZipWriter::new(file);
+        for item in items {
+            let base = item.parent().unwrap_or(item);
+            let walk = WalkDir::new(item)
+                .into_iter()
+                .filter_entry(|e| e.file_name() != ".DS_Store" && !self.is_private(e.path()));
+            for entry in walk {
+                let entry = entry.map_err(|e| AetherError::Message(e.to_string()))?;
+                let inside = entry.path().strip_prefix(base).unwrap_or(entry.path());
+                let inside = inside.to_string_lossy().replace('\\', "/");
+                if entry.file_type().is_dir() {
+                    archive.add_directory(inside, options).map_err(failed)?;
+                } else if entry.file_type().is_file() {
+                    archive.start_file(inside, options).map_err(failed)?;
+                    std::io::copy(&mut std::fs::File::open(entry.path())?, &mut archive)?;
+                }
+            }
+        }
+        archive.finish().map_err(failed)?;
+        Ok(())
+    }
+
     pub fn rename(&self, path: &str, name: &str) -> Result<String, AetherError> {
         let item = self.item(path)?;
         let target = item.with_file_name(valid_name(name)?);
@@ -837,6 +896,25 @@ mod tests {
             let listing = self.files.list(&self.at(path), false).expect("list");
             listing.entries.into_iter().map(|e| e.name).collect()
         }
+    }
+
+    #[test]
+    fn a_new_file_and_a_zip_never_replace_anything() {
+        let d = desk();
+        let docs = d.home.join("Documents");
+        let dir = docs.to_string_lossy().to_string();
+        let made = d.files.create_file(&dir, "main.py").expect("create");
+        assert_eq!(std::fs::read(&made).expect("read"), b"");
+        assert!(d.files.create_file(&dir, "note.md").is_err());
+        assert_eq!(std::fs::read(docs.join("note.md")).expect("read"), b"content");
+
+        let uni = docs.join("Uni").to_string_lossy().to_string();
+        let first = d.files.compress(std::slice::from_ref(&uni)).expect("zip");
+        let second = d.files.compress(std::slice::from_ref(&uni)).expect("zip again");
+        assert!(first.ends_with("Uni.zip"), "{first}");
+        assert!(second.ends_with("Uni 2.zip"), "{second}");
+        let zip = zip::ZipArchive::new(std::fs::File::open(first).expect("open")).expect("read");
+        assert!(zip.file_names().any(|n| n == "Uni/Lecture 2.pdf"));
     }
 
     #[test]

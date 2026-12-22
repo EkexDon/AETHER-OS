@@ -1,8 +1,9 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::webview::WebviewBuilder;
+use tauri::webview::{DownloadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl};
 
 use crate::engine::browser::{validate_webview_url, BrowserInfo};
@@ -86,6 +87,18 @@ struct BrowserTitlePayload {
     title: String,
 }
 
+/// `folder/name`, numbered when taken: a download never replaces a file.
+fn unused_path(folder: &Path, name: &str) -> PathBuf {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    std::iter::once(folder.join(name))
+        .chain((2..1000).map(|n| folder.join(format!("{stem} {n}{ext}"))))
+        .find(|p| p.symlink_metadata().is_err())
+        .unwrap_or_else(|| folder.join(format!("{}-{name}", uuid::Uuid::new_v4())))
+}
+
 #[tauri::command]
 pub async fn cmd_browser_info(state: State<'_, AppState>) -> Result<BrowserInfo, String> {
     Ok(state.browser.info())
@@ -132,6 +145,9 @@ pub async fn cmd_browser_webview_open(
     let title_handle = app.clone();
     let title_label = label.clone();
 
+    let window_handle = app.clone();
+    let download_handle = app.clone();
+
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(parsed))
         .user_agent(BROWSER_USER_AGENT)
         .devtools(true)
@@ -143,6 +159,32 @@ pub async fn cmd_browser_webview_open(
                     url: nav_url.to_string(),
                 },
             );
+            true
+        })
+        // Links that want a window of their own become tabs.
+        .on_new_window(move |url, _features| {
+            if validate_webview_url(url.as_str()).is_ok() {
+                let _ = window_handle.emit("browser-webview-new-tab", url.to_string());
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .on_download(move |_webview, event| {
+            match event {
+                DownloadEvent::Requested { destination, .. } => {
+                    let Ok(folder) = download_handle.path().download_dir() else {
+                        return false;
+                    };
+                    let name = destination
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "download".to_owned());
+                    *destination = unused_path(&folder, &name);
+                }
+                DownloadEvent::Finished { success, .. } => {
+                    let _ = download_handle.emit("browser-webview-download", success);
+                }
+                _ => {}
+            }
             true
         })
         .on_document_title_changed(move |_webview, title| {
@@ -317,6 +359,14 @@ mod tests {
         }
         let wv = BrowserWebviews::new();
         assert!(check_label(&wv.next_label()).is_ok());
+    }
+
+    #[test]
+    fn a_download_never_replaces_a_file() {
+        let dir = tempfile::tempdir().expect("dir");
+        assert_eq!(unused_path(dir.path(), "a.pdf"), dir.path().join("a.pdf"));
+        std::fs::write(dir.path().join("a.pdf"), b"x").expect("write");
+        assert_eq!(unused_path(dir.path(), "a.pdf"), dir.path().join("a 2.pdf"));
     }
 
     #[test]

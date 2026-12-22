@@ -177,6 +177,9 @@ export const useHistoryStore = create<HistoryStoreState>((set, get) => ({
 
   restore: async (path, version) => {
     await waitForEditorSave(path);
+    // The watcher commits a few seconds after a save: snapshot the current
+    // text first, so restoring can never lose it.
+    if (get().status?.enabled) await historyCommitNow(path);
     const result = await historyRestore(path, version.id);
     await reloadOpenNote(path, result.content);
     try {

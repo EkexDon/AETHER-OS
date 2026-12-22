@@ -30,7 +30,7 @@ prerequisite visible, explain it in one paragraph and fix it with one click.
 
 | Action | Where / shortcut |
 | --- | --- |
-| Run the setup again | Palette (⌘K) → "Help: run setup again", or Settings → General |
+| Run the setup again | Palette (⌘K) → "Run setup again", or Settings → General |
 | Wizard navigation | ← / → between steps (outside text fields), ⌘↵ continue, Esc asks to skip |
 | Fix local AI | Click "Ollama offline · fix" in the status bar, or palette → "Help: fix the local AI setup (Ollama)" |
 | What's new | Palette → "Help: what's new", Settings → Updates / General |
@@ -149,7 +149,7 @@ vault reloads), `cmd_index_vault`, `cmd_create_note`, `cmd_check_for_updates`,
 `src/lib/mock/onboarding.ts`: the wizard state starts as a first run so the
 wizard shows in the preview; once finished or skipped it is kept in
 localStorage (`aether-mock-onboarding`) so reloads do not show it again —
-`window.__AETHER_MOCK__.reset()` or "Help: run setup again" brings it back.
+`window.__AETHER_MOCK__.reset()` or "Run setup again" brings it back.
 Vault detection returns two fake vaults, created vaults are tracked per path,
 pulls stream fake progress over ≈ 3 s and the pulled model then appears in
 `cmd_list_local_models`; `does-not-exist` fails like an unknown model.

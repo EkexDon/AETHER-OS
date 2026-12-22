@@ -212,6 +212,21 @@ export const finderHandlers: MockHandlerMap = {
     tree.set(path, { kind: "folder", size: 0, modified: Math.floor(Date.now() / 1000) });
     return path;
   },
+  cmd_fm_create_file: (args) => {
+    guard();
+    const path = `${normalizePath(argString(args, "parent"))}/${validName(argString(args, "name"))}`;
+    if (tree.has(path)) throw new Error(`“${basename(path)}” is already there.`);
+    tree.set(path, { kind: kindOf(path), size: 0, modified: Math.floor(Date.now() / 1000), text: "" });
+    return path;
+  },
+  cmd_fm_compress: (args) => {
+    const paths = argStringArray(args, "paths").map(item);
+    const name = paths.length === 1 ? `${basename(paths[0])}.zip` : "Archive.zip";
+    const to = freeName(dirname(paths[0]), name);
+    const size = paths.flatMap((p) => [p, ...below(p)]).reduce((n, p) => n + (tree.get(p)?.size ?? 0), 0);
+    tree.set(to, { kind: "archive", size, modified: Math.floor(Date.now() / 1000) });
+    return to;
+  },
   cmd_fm_rename: (args) => {
     const from = item(argString(args, "path"));
     const to = `${dirname(from)}/${validName(argString(args, "name"))}`;

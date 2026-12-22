@@ -874,3 +874,19 @@ html[data-focus="true"] .app-shell {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.focus-task {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: min(420px, 100%);
+  font-weight: var(--weight-semibold);
+  color: var(--color-fg-primary);
+}
+
+.focus-task span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

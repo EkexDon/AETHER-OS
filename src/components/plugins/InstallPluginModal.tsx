@@ -79,7 +79,7 @@ export function InstallPluginModal() {
       icon={PackagePlus}
       size="md"
       title="Install plugin"
-      description="Pick a plugin folder or a .zip archive containing manifest.json and its main module. Installing the same id again updates it."
+      description="Choose a plugin’s folder or .zip file. It starts switched off until you allow what it may do. Installing it again updates it."
       initialFocusRef={inputRef}
       footer={
         <>

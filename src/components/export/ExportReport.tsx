@@ -159,7 +159,7 @@ export function ExportReport({ result, onOpen }: ExportReportProps) {
           iconLeft={<FolderOpen size={14} />}
           onClick={() => onOpen(path, true)}
         >
-          Reveal in Finder
+          Show in folder
         </Button>
       </div>
     </div>

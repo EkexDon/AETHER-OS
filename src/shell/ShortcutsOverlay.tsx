@@ -16,6 +16,15 @@ export interface ContextShortcutGroup {
  */
 export const CONTEXT_SHORTCUTS: ContextShortcutGroup[] = [
   {
+    group: "Search",
+    items: [
+      { title: "Open the selected result", shortcut: "enter" },
+      { title: "Open it another way", shortcut: "mod+enter" },
+      { title: "Jump to the next group", shortcut: "tab" },
+      { title: "Clear, then close", shortcut: "escape" },
+    ],
+  },
+  {
     group: "Notes editor",
     items: [
       { title: "Save note", shortcut: "mod+s" },
@@ -32,7 +41,7 @@ export const CONTEXT_SHORTCUTS: ContextShortcutGroup[] = [
     ],
   },
   {
-    group: "IDE",
+    group: "Code editor",
     items: [
       { title: "Save file", shortcut: "mod+s" },
       { title: "Commit staged changes", shortcut: "mod+enter" },
@@ -70,7 +79,7 @@ export function ShortcutsOverlay({ open, onClose }: { open: boolean; onClose: ()
       open={open}
       onClose={onClose}
       title="Keyboard shortcuts"
-      description="Every command is also available in the command palette."
+      description="Every command can also be found by name in Search."
       icon={Keyboard}
       size="xl"
       className="shortcuts-modal"

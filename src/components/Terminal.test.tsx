@@ -8,6 +8,7 @@ const mockTermInstance = {
   onData: vi.fn(),
   loadAddon: vi.fn(),
   reset: vi.fn(),
+  clear: vi.fn(),
   focus: vi.fn(),
   refresh: vi.fn(),
   cols: 80,
@@ -35,6 +36,7 @@ vi.mock("../lib/ipc", () => ({
   terminalWrite: vi.fn(),
   terminalResize: vi.fn(),
   terminalKill: vi.fn(),
+  terminalList: vi.fn(() => Promise.resolve([])),
   onTerminalOutput: vi.fn(() => Promise.resolve(() => undefined)),
 }));
 
@@ -105,12 +107,12 @@ describe("Terminal", () => {
   it("shows an enabled reset button once a tab is active and does not throw when clicked", async () => {
     render(<Terminal />);
     await vi.waitFor(() => {
-      const resetButton = screen.getByTitle(/Reset terminal/i);
+      const resetButton = screen.getByTitle("Clear");
       expect(resetButton).toBeTruthy();
       expect((resetButton as HTMLButtonElement).disabled).toBe(false);
     });
 
-    const resetButton = screen.getByTitle(/Reset terminal/i);
+    const resetButton = screen.getByTitle("Clear");
     expect(() => fireEvent.click(resetButton)).not.toThrow();
   });
 

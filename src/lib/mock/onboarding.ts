@@ -4,7 +4,7 @@
  * - The wizard state starts as a first run (`completed_at: null`) so the
  *   setup wizard shows in the preview. Once it is finished or skipped, the
  *   state is kept in localStorage so reloads do not show it again;
- *   `window.__AETHER_MOCK__.reset()` (or "Help: run setup again") brings it
+ *   `window.__AETHER_MOCK__.reset()` (or "Run setup again") brings it
  *   back.
  * - Vault detection returns two fake vaults (Obsidian + plain Markdown).
  * - Model pulls stream fake `ollama-pull-progress` events over ≈3 s and

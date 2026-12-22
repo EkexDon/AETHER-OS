@@ -40,3 +40,10 @@ export function plainLine(markdown: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Question and answer guessed from selected text: `term - meaning`, `term: meaning` or two lines. */
+export function splitCardText(text: string): { front: string; back: string } {
+  const value = text.trim();
+  const match = /^([^\n]+?)\s*(?::::?|\s[–—-]\s|:\s|\n)\s*([\s\S]+)$/.exec(value);
+  return match ? { front: match[1].trim(), back: match[2].trim() } : { front: value, back: "" };
+}

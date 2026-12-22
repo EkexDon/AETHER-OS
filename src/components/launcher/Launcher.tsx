@@ -11,6 +11,7 @@ import {
   answerItems,
   bookmarkItems,
   clipItems,
+  closeNoteItems,
   commandItems,
   COMMANDS_LAST_ORDER,
   FILES_FIRST_ORDER,
@@ -18,12 +19,13 @@ import {
   groupItems,
   helpItems,
   hitItems,
+  insteadItems,
   recentItems,
   sectionJump,
   type LauncherItem,
 } from "../../lib/search/launcherItems";
 import { loadBookmarks, matchBookmarks } from "../../lib/search/sources";
-import { editorLabel, openBookmark, openClip, openCommand, openHit } from "../../lib/search/actions";
+import { askAgent, createNamedNote, editorLabel, openBookmark, openClip, openCommand, openHit, openNotePath } from "../../lib/search/actions";
 import { Kbd, Modal, Spinner, cx, toast } from "../../ui";
 import { HighlightedSnippet, HighlightedText } from "../search/Highlighted";
 import { LAUNCHER_PER_KIND, useLauncherSearch } from "./useLauncherSearch";
@@ -52,13 +54,19 @@ export function primaryLabel(item: LauncherItem): string {
       return "Copy";
     case "prefix":
       return "Use prefix";
+    case "note":
+      return "Open note";
+    case "create":
+      return "Create";
+    case "ask":
+      return "Ask";
     case "hit":
       switch (action.hit.kind) {
         case "note":
           return "Open note";
         case "project":
         case "file":
-          return "Open in IDE";
+          return "Open in Editor";
         case "app":
           return "Launch";
         case "event":
@@ -80,7 +88,7 @@ export function alternateLabel(item: LauncherItem, preferredEditor: string): str
   if (action.type !== "hit") return null;
   switch (action.hit.kind) {
     case "note":
-      return "Open in IDE";
+      return "Open in Editor";
     case "project":
     case "file":
       return `Open in ${editorLabel(preferredEditor)}`;
@@ -159,6 +167,8 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
   const bookmarks = useMemo(() => loadBookmarks(), []);
   const frecencyById = useMemo(() => new Map(recents.map((r) => [r.id, r.frecency])), [recents]);
 
+  const notes = useAetherStore((s) => s.vaultNotes);
+
   const groups = useMemo(() => {
     const ctx = createCommandContext();
     const enabled = commands.filter((c) => isCommandEnabled(c, ctx));
@@ -181,6 +191,9 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
       items.push(...bookmarkItems(matchBookmarks(bookmarks, text), text));
       items.push(...clipItems(clips, text));
     }
+    if (parsed.mode === "all" && !loading && items.length === 0) {
+      items.push(...closeNoteItems(text, notes), ...insteadItems(text));
+    }
     return groupItems(
       items,
       { commands: 6, bookmark: 4, clipboard: 4 },
@@ -188,7 +201,7 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
       {},
       parsed.mode === "files" ? FILES_FIRST_ORDER : matching[0]?.titlePositions.length ? undefined : COMMANDS_LAST_ORDER
     );
-  }, [commands, parsed, hits, clips, recents, bookmarks, frecencyById]);
+  }, [commands, parsed, hits, clips, recents, bookmarks, frecencyById, loading, notes]);
 
   const flat = useMemo(() => flattenGroups(groups), [groups]);
   const selectedIndex = Math.max(0, selectedKey === null ? 0 : flat.findIndex((i) => i.key === selectedKey));
@@ -211,6 +224,15 @@ function LauncherPalette({ onClose }: { onClose: () => void }) {
       }
       onClose();
       switch (action.type) {
+        case "note":
+          openNotePath(action.path);
+          break;
+        case "create":
+          void createNamedNote(action.title);
+          break;
+        case "ask":
+          askAgent(action.prompt);
+          break;
         case "command":
           void openCommand(action.id, action.title);
           break;

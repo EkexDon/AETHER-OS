@@ -129,6 +129,8 @@ export function Overview() {
   if (!overview) return <Spinner label="Reading your notes" />;
   if (overview.total_cards === 0) return <Empty />;
 
+  const next = overview.total_due === 0 ? overview.forecast.slice(1).find((d) => d.count > 0) : undefined;
+
   return (
     <div className="study-overview view-body-inner">
       <Card className="study-hero" padding="lg">
@@ -136,7 +138,9 @@ export function Overview() {
           <p className="study-hero-count tabular">{overview.total_due}</p>
           <p>{overview.total_due === 0 ? "All done for today" : `card${overview.total_due === 1 ? "" : "s"} due today`}</p>
           <p className="study-muted">
-            {overview.new_today} new · {overview.learning} learning · {overview.due} review
+            {next
+              ? `Next: ${next.count} card${next.count === 1 ? "" : "s"} on ${weekday(next.day)}`
+              : `${overview.new_today} new · ${overview.learning} learning · ${overview.due} review`}
           </p>
         </div>
         <div className="study-hero-side">

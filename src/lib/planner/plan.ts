@@ -4,7 +4,7 @@
  */
 import type { CalendarEvent, TaskItem, TaskPriority, TaskProject, VaultTaskItem } from "../../types";
 import { minutesOn } from "../calendar/dayLayout";
-import { addDaysIso, formatShortDate } from "../vaulttasks/dates";
+import { addDaysIso, formatShortDate, noteLabel, todayIso } from "../vaulttasks/dates";
 import { PRIORITY_RANK, taskKey } from "../vaulttasks/filters";
 import { plainTaskTitle } from "../vaulttasks/segments";
 
@@ -45,7 +45,7 @@ export function plannerTasks(board: TaskItem[], projects: TaskProject[], notes: 
         title: plainTaskTitle(t.text_clean) || t.text_clean,
         due: t.due,
         priority: t.priority,
-        source: t.note_name,
+        source: noteLabel(t.note_name, todayIso()),
         color: null,
         note: t,
       })),
@@ -165,11 +165,39 @@ function parseDatePhrase(phrase: string, today: string): string | null {
     const thisYear = valid(`${today.slice(0, 4)}-${month}-${day}`);
     return thisYear && thisYear < today ? valid(`${Number(today.slice(0, 4)) + 1}-${month}-${day}`) : thisYear;
   }
-  const named = /^(on |am |next |nächsten )?([a-zäöü]+)$/.exec(text);
+  const named = /^(on |am |next |nächsten |kommenden )?([a-zäöü]+)$/.exec(text);
   const weekday = named ? WEEKDAYS[named[2]] : undefined;
   if (named && weekday !== undefined && (named[1] || !AMBIGUOUS.has(named[2]))) {
     const current = new Date(`${today}T12:00:00`).getDay();
     return addDaysIso(today, ((weekday - current + 7) % 7) || 7);
+  }
+  return null;
+}
+
+/** `18 Uhr`, `um 18:30`, `at 6pm` or `18:00` at the end of a line, as `HH:MM`. */
+function takeTime(line: string): { rest: string; time: string | null } {
+  const match = /^(.*?\S)\s+(?:(um|at)\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(uhr|am|pm)?$/i.exec(line);
+  if (match) {
+    const [, rest, lead, h, m, unit] = match;
+    // A bare number ("Kapitel 2") is not a time.
+    if (lead || unit || (m && line.includes(":"))) {
+      const half = unit?.toLowerCase();
+      const hour = half === "pm" || half === "am" ? (Number(h) % 12) + (half === "pm" ? 12 : 0) : Number(h);
+      if (hour < 24 && Number(m ?? 0) < 60) return { rest, time: clock(hour * 60 + Number(m ?? 0)) };
+    }
+  }
+  return { rest: line, time: null };
+}
+
+/** The date at the end of a line, and the words before it. */
+function takeDate(line: string, today: string): { title: string; due: string } | null {
+  const words = line.split(" ");
+  for (let count = Math.min(3, words.length - 1); count >= 1; count--) {
+    const phrase = words.slice(-count).join(" ").replace(/^(bis|by|until|due) /i, "");
+    const due = parseDatePhrase(phrase, today);
+    if (!due) continue;
+    const title = words.slice(0, -count).join(" ").replace(/\s+(bis|by|until|due)$/i, "");
+    return { title, due };
   }
   return null;
 }
@@ -180,8 +208,9 @@ function valid(iso: string): string | null {
 
 /**
  * Read `Call Anna tomorrow !high` (or `… am Freitag !hoch`, `… 24.12.`,
- * `… in 3 days`). A date counts only at the end of the line, so words like
- * "tomorrow" inside a title stay part of it.
+ * `… in 3 days`, `Abgabe bis Freitag 18 Uhr`). A date counts only at the end
+ * of the line (tags may follow), so words like "tomorrow" inside a title stay
+ * part of it. To-dos have no time of day, so a time stays in the title.
  */
 export function parseQuickTask(input: string, today: string): QuickTask {
   let title = input.trim().replace(/\s+/g, " ");
@@ -198,12 +227,12 @@ export function parseQuickTask(input: string, today: string): QuickTask {
     })
     .replace(/\s+/g, " ")
     .trim();
-  const words = title.split(" ");
-  for (let count = Math.min(3, words.length - 1); count >= 1; count--) {
-    const due = parseDatePhrase(words.slice(-count).join(" "), today);
-    if (due) return { title: words.slice(0, -count).join(" "), due, priority };
-  }
-  return { title, due: null, priority };
+  const tags = /(\s+#[^\s#]+)+$/.exec(title)?.[0] ?? "";
+  const bare = title.slice(0, title.length - tags.length);
+  const { rest, time } = takeTime(bare);
+  const dated = takeDate(rest, today);
+  if (!dated) return { title, due: null, priority };
+  return { title: `${dated.title}${time ? ` ${time}` : ""}${tags}`, due: dated.due, priority };
 }
 
 /** "Fri, Dec 25" for a due date. */

@@ -207,13 +207,25 @@ export const gitHandlers: MockHandlerMap = {
     const name = argString(args, "branch");
     const target = repo.branches.get(name);
     if (!target) throw new Error(`invalid input: no such branch: ${name}`);
-    // Force checkout, like `checkout_head` with `force()` in git_repo.rs.
-    for (const rel of head(repo).tree.keys()) {
-      if (!target.tree.has(rel)) mockFs.remove(`${repo.root}/${rel}`);
+    // A safe checkout, like git_repo.rs: uncommitted changes stay, unless the
+    // other branch would overwrite one of them.
+    const from = head(repo).tree;
+    const changes = [...new Set([...from.keys(), ...target.tree.keys()])].filter((rel) => from.get(rel) !== target.tree.get(rel));
+    const onDisk = (rel: string) => (mockFs.isFile(`${repo.root}/${rel}`) ? mockFs.read(`${repo.root}/${rel}`) : undefined);
+    if (changes.some((rel) => onDisk(rel) !== from.get(rel) && onDisk(rel) !== target.tree.get(rel))) {
+      throw new Error(`Your uncommitted changes would be overwritten by “${name}”. Commit or discard them first.`);
     }
-    for (const [rel, content] of target.tree) mockFs.write(`${repo.root}/${rel}`, content);
+    for (const rel of changes) {
+      const content = target.tree.get(rel);
+      if (content === undefined) {
+        mockFs.remove(`${repo.root}/${rel}`);
+        repo.index.delete(rel);
+      } else {
+        mockFs.write(`${repo.root}/${rel}`, content);
+        repo.index.set(rel, content);
+      }
+    }
     repo.current = name;
-    repo.index = new Map(target.tree);
   },
   cmd_git_create_branch: (args) => {
     const repo = openRepo(argString(args, "path"));

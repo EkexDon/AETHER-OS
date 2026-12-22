@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { Archive, ArrowUp, Bookmark, Check, FileText, History, Layers, Square, SquarePen, X } from "lucide-react";
-import { IconButton, cx, useToast } from "../ui";
+import { Archive, ArrowUp, Bookmark, Check, Copy, FileText, History, Layers, RotateCcw, Square, SquarePen, X } from "lucide-react";
+import { Button, IconButton, confirmAction, cx, useToast } from "../ui";
+import { useShellStore } from "../shell/shellStore";
 import { AgentOrb } from "../shell/AgentOrb";
 import { useAetherStore } from "../lib/store";
 import {
@@ -32,12 +33,13 @@ import { EngineMenu } from "./intel/EngineMenu";
 
 /** Memoized so streaming updates never re-render the whole history. The
  *  ```action blocks are hidden — the "Tools used" panel shows them. */
-const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sources }: ChatMessage) {
+const ChatMessageRow = React.memo(function ChatMessageRow({ role, content, sources, actions }: ChatMessage & { actions?: React.ReactNode }) {
   return (
     <div className={`chat-msg chat-msg-${role}`}>
       <div className="chat-msg-content">
         {role === "assistant" ? <MarkdownRenderer content={stripActionBlocks(content) || content} /> : content}
         {sources && sources.length > 0 && <AnswerSources paths={sources} />}
+        {actions}
       </div>
     </div>
   );
@@ -85,6 +87,10 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   const [showContextPicker, setShowContextPicker] = useState(false);
   const [contextSearch, setContextSearch] = useState("");
   const [showHistory, setShowHistory] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const draft = useIntelStore((s) => s.draft);
+  const selectedNotePath = useAetherStore((s) => s.selectedNotePath);
   const [showEarlier, setShowEarlier] = useState(false);
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [cloudModels, setCloudModels] = useState<string[]>([]);
@@ -114,6 +120,14 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   const slash = parseSlashInput(input);
   const slashMatches = useMemo(() => (slash ? filterModels(providerModels, slash.query) : []), [slash, providerModels]);
+
+  // A question handed over from the launcher or Search.
+  useEffect(() => {
+    if (draft === null) return;
+    setInput(draft);
+    useIntelStore.getState().setDraft(null);
+    inputRef.current?.focus();
+  }, [draft]);
 
   useEffect(() => {
     setSlashIndex(0);
@@ -215,8 +229,8 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     setShowHistory(false);
   };
 
-  const handleDeleteConversation = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteConversation = async (id: string, title: string) => {
+    if (!(await confirmAction({ title: `Delete “${title}”?`, description: "This conversation cannot be brought back.", action: "Delete", danger: true }))) return;
     try {
       await deleteConversation(id);
       setConversations(conversations.filter((c) => c.id !== id));
@@ -273,18 +287,24 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     void stopAgentTurn().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
 
-  const lastAssistantMsg = useMemo(
-    () => [...session.messages].reverse().find((m) => m.role === "assistant"),
-    [session.messages]
-  );
-  const savableContent = stripActionBlocks(lastAssistantMsg?.content ?? "");
+  /** The question a given answer replied to. */
+  const questionOf = (index: number) =>
+    session.messages
+      .slice(0, index)
+      .reverse()
+      .find((m) => m.role === "user")?.content ?? "";
 
-  const handleSave = async () => {
-    if (!savableContent) return;
+  const copyAnswer = (content: string) => {
+    void navigator.clipboard.writeText(stripActionBlocks(content) || content).then(
+      () => toast.success("Answer copied"),
+      () => toast.error("Could not copy")
+    );
+  };
+
+  const saveAnswer = async (content: string, question: string) => {
     try {
       const title = `AI Response — ${new Date().toLocaleString()}`;
-      const lastUserMsg = [...session.messages].reverse().find((m) => m.role === "user")?.content || "";
-      await createAetherNote(title, savableContent, lastUserMsg, useAetherStore.getState().agentContext);
+      await createAetherNote(title, stripActionBlocks(content) || content, question, useAetherStore.getState().agentContext);
       setAetherNotes(await getAetherNotes());
       toast.success("Answer kept", { description: "Notes → More → Saved answers" });
     } catch (e) {
@@ -292,11 +312,37 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     }
   };
 
+  const answerActions = (index: number) => {
+    const message = session.messages[index];
+    if (message?.role !== "assistant") return undefined;
+    const question = questionOf(index);
+    return (
+      <div className="chat-msg-actions">
+        <IconButton label="Copy answer" size="sm" icon={<Copy size={13} />} onClick={() => copyAnswer(message.content)} />
+        <IconButton label="Keep answer" size="sm" icon={<Bookmark size={13} />} onClick={() => void saveAnswer(message.content, question)} />
+        {index === session.messages.length - 1 && question && (
+          <IconButton label="Ask again" size="sm" icon={<RotateCcw size={13} />} disabled={busy} onClick={() => void handleSubmit(question)} />
+        )}
+      </div>
+    );
+  };
+
   const streamed = useMemo(() => (busy ? streamingText(agentOutput) : ""), [busy, agentOutput]);
   const showPlaceholder = session.messages.length === 0 && !agentOutput && !busy;
+  const noModel = !!health && (provider === "ollama" ? !health.ollama_online : !health.openrouter_configured);
+  const visibleConversations = conversations.filter((c) => conversationTitle(c.summary).toLowerCase().includes(historySearch.trim().toLowerCase()));
+
+  /** Escape closes the topmost list of the panel and returns to the input. */
+  const onPanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || !(showHistory || showContextPicker)) return;
+    e.preventDefault();
+    setShowHistory(false);
+    setShowContextPicker(false);
+    inputRef.current?.focus();
+  };
 
   return (
-    <div className="agent-chat" style={{ width, minWidth: width }}>
+    <div className="agent-chat" style={{ width, minWidth: width }} onKeyDown={onPanelKeyDown}>
       <div className="agent-header">
         <AgentOrb size={20} active={busy || compacting} />
         <span className="agent-title">Agent</span>
@@ -318,24 +364,36 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
       {showHistory && (
         <div className="agent-history">
-          {conversations.length === 0 ? (
-            <div className="agent-history-empty">No past conversations</div>
+          {conversations.length > 6 && (
+            <input
+              type="text"
+              className="settings-input agent-history-filter"
+              placeholder="Find a conversation…"
+              aria-label="Find a conversation"
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              autoFocus
+            />
+          )}
+          {visibleConversations.length === 0 ? (
+            <div className="agent-history-empty">{conversations.length === 0 ? "No past conversations" : "No conversation matches"}</div>
           ) : (
-            conversations.map((c) => (
+            visibleConversations.map((c) => (
               <div
                 key={c.id}
                 className={cx("agent-history-item", c.id === session.conversationId && "is-active")}
-                onClick={() => loadConversation(c.id)}
-                title={isCompactionSummary(c.summary) ? "Compacted conversation" : undefined}
+                title={isCompactionSummary(c.summary) ? "Shortened conversation" : undefined}
               >
                 {isCompactionSummary(c.summary) && <Archive size={14} className="context-note-icon" aria-hidden="true" />}
-                <span className="agent-history-summary">{conversationTitle(c.summary)}</span>
-                <span className="agent-history-time">{new Date(c.timestamp * 1000).toLocaleDateString()}</span>
+                <button type="button" className="agent-history-open" onClick={() => loadConversation(c.id)}>
+                  <span className="agent-history-summary">{conversationTitle(c.summary)}</span>
+                  <span className="agent-history-time">{new Date(c.timestamp * 1000).toLocaleDateString()}</span>
+                </button>
                 <button
                   type="button"
                   className="agent-history-delete"
                   aria-label="Delete conversation"
-                  onClick={(e) => void handleDeleteConversation(c.id, e)}
+                  onClick={() => void handleDeleteConversation(c.id, conversationTitle(c.summary))}
                 >
                   <X size={14} />
                 </button>
@@ -375,6 +433,20 @@ export function AgentChat({ width = 340 }: { width?: number }) {
               <Check size={14} className="context-check" />
               <span className="context-picker-all-label">All notes ({vaultNotes.length})</span>
             </div>
+            {selectedNotePath && (
+              <button
+                type="button"
+                className="context-picker-row context-picker-open-note"
+                onClick={() => {
+                  useAetherStore.setState({ contextNotes: new Set([selectedNotePath]), allNotesInContext: false });
+                  setShowContextPicker(false);
+                  inputRef.current?.focus();
+                }}
+              >
+                <FileText size={14} className="context-note-icon" />
+                <span className="context-note-name">Only the open note</span>
+              </button>
+            )}
             {filteredContextNotes.map((note) => {
               const isSelected = allNotesInContext || contextNotes.has(note.path);
               return (
@@ -401,6 +473,14 @@ export function AgentChat({ width = 340 }: { width?: number }) {
             <AgentOrb size={56} />
             <p className="agent-placeholder-title">What can I do for you?</p>
             <p className="agent-placeholder-hint">I know your notes, tasks and calendar, and I can change them when you ask.</p>
+            {noModel && (
+              <div className="agent-setup" role="status">
+                <span>{provider === "ollama" ? "No local model is running yet." : "No cloud key is saved yet."}</span>
+                <Button size="sm" variant="secondary" onClick={() => useShellStore.getState().openSettings("ai")}>
+                  Set up a model
+                </Button>
+              </div>
+            )}
             <div className="agent-ideas">
               {IDEAS.map((idea) => (
                 <button key={idea} type="button" onClick={() => void handleSubmit(idea)}>
@@ -425,7 +505,13 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           </div>
         )}
         {windowMessages.map((msg, i) => (
-          <ChatMessageRow key={compactedCount + i} role={msg.role} content={msg.content} sources={msg.sources} />
+          <ChatMessageRow
+            key={compactedCount + i}
+            role={msg.role}
+            content={msg.content}
+            sources={msg.sources}
+            actions={busy ? undefined : answerActions(compactedCount + i)}
+          />
         ))}
         {pendingPrompt && <ChatMessageRow role="user" content={pendingPrompt} />}
         {busy && (
@@ -481,6 +567,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
       <div className="agent-input-row">
         <textarea
+          ref={inputRef}
           className="agent-input"
           placeholder="Ask or tell me what to do…"
           aria-label="Message the agent"
@@ -548,9 +635,6 @@ export function AgentChat({ width = 340 }: { width?: number }) {
           </button>
           <RelatedContextChip />
           <span className="agent-actions-gap" />
-          {savableContent && !busy && (
-            <IconButton label="Keep the last answer" size="sm" icon={<Bookmark size={14} />} onClick={() => void handleSave()} />
-          )}
           {busy ? (
             <button type="button" className="agent-send" onClick={stop} aria-label="Stop" title="Stop (Esc)">
               <Square size={12} fill="currentColor" />

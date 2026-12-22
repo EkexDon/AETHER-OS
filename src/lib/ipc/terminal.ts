@@ -14,7 +14,7 @@ export const terminalResize = (id: string, cols: number, rows: number) =>
 /** Kill a session. */
 export const terminalKill = (id: string) => call<void>("cmd_terminal_kill", { id });
 /** All sessions. */
-export const terminalList = () => call<TerminalSession[]>("cmd_terminal_list");
+export const terminalList = () => call<(TerminalSession & { busy?: boolean })[]>("cmd_terminal_list");
 
 /** Subscribe to PTY output of all sessions (base64 payloads). */
 export function onTerminalOutput(handler: (event: TerminalOutputEvent) => void): Promise<UnlistenFn> {

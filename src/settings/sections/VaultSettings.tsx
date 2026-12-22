@@ -158,7 +158,7 @@ export function VaultSettings() {
   return (
     <SettingsPage
       title="Notes folder"
-      description="The folder of Markdown notes AETHER-OS reads and writes. Obsidian and NoPes vaults work as they are."
+      description="The folder of Markdown notes AETHER-OS reads and writes. Obsidian and NoPes folders work as they are."
     >
       <SettingsGroup>
         <SettingsRow label="Notes folder" hint="Notes stay plain Markdown files on disk." stacked htmlFor="settings-vault-path">
@@ -167,7 +167,7 @@ export function VaultSettings() {
               id="settings-vault-path"
               value={pathInput}
               onChange={(e) => setPathInput(e.target.value)}
-              placeholder="/path/to/your/vault"
+              placeholder="/path/to/your/notes"
               invalid={status === "error"}
               spellCheck={false}
               onKeyDown={(e) => {
@@ -222,7 +222,7 @@ export function VaultSettings() {
           control={
             creating ? undefined : (
               <Button size="sm" variant="secondary" iconLeft={<FolderPlus size={14} />} onClick={() => void startCreate()}>
-                Create new vault
+                Create starter folder
               </Button>
             )
           }

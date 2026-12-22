@@ -198,10 +198,12 @@ impl SystemMonitor {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = now;
 
-        // Top processes by CPU usage
+        // Every process, busiest first. The window sorts, searches and cuts.
+        // Linux lists each thread as well; those are not processes.
         let mut procs: Vec<ProcessInfo> = sys
             .processes()
             .iter()
+            .filter(|(_, p)| p.thread_kind().is_none())
             .map(|(pid, p)| ProcessInfo {
                 pid: pid.as_u32(),
                 name: p.name().to_string_lossy().to_string(),
@@ -209,12 +211,7 @@ impl SystemMonitor {
                 memory: p.memory(),
             })
             .collect();
-        procs.sort_by(|a, b| {
-            b.cpu_usage
-                .partial_cmp(&a.cpu_usage)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        procs.truncate(10);
+        procs.sort_by(|a, b| b.cpu_usage.total_cmp(&a.cpu_usage));
 
         // Battery (best-effort, may not be available on desktops)
         // sysinfo 0.31 does not expose a dedicated battery API.
@@ -296,7 +293,6 @@ mod tests {
             !metrics.processes.is_empty(),
             "should have at least one process"
         );
-        assert!(metrics.processes.len() <= 10, "should cap at 10 processes");
         // Verify sorted by CPU usage descending
         for i in 1..metrics.processes.len() {
             assert!(
