@@ -40,11 +40,15 @@ jobs:
         run: npx tauri icon src-tauri/icons/icon.svg
 
       - name: Build the app
-        run: npx tauri build --debug --no-bundle
+        run: |
+          node scripts/windows-app-check.mjs --config > window.json
+          npx tauri build --debug --no-bundle --config window.json
+        shell: bash
 
       - name: Use it
         run: |
-          npm install --no-save --no-package-lock playwright-core@1.49.1
+          mkdir driver; npm install --prefix driver playwright-core@1.49.1
+          Move-Item driver/node_modules/playwright-core node_modules/
           node scripts/windows-app-check.mjs src-tauri/target/debug/aether-core.exe shots
 
       - uses: actions/upload-artifact@v4

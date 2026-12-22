@@ -3,10 +3,18 @@
 // `.github/workflows/windows-app.yml`; needs `playwright-core`.
 //
 //   node scripts/windows-app-check.mjs src-tauri/target/debug/aether-core.exe shots
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
+
+// `node scripts/windows-app-check.mjs --config` prints the setting for
+// `tauri build --config` that opens the app's web view to this script.
+if (process.argv[2] === "--config") {
+  const { windows } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app;
+  const additionalBrowserArgs = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
+  console.log(JSON.stringify({ app: { windows: windows.map((w) => ({ ...w, additionalBrowserArgs })) } }));
+  process.exit(0);
+}
 
 const [exe, shots] = process.argv.slice(2);
 const home = process.env.USERPROFILE;
@@ -19,21 +27,27 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail === "" ? "" : ` · ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`);
 };
 
+const { chromium } = await import("playwright-core");
 mkdirSync(shots, { recursive: true });
 // Only a click in a system dialog switches file access on; say yes beforehand.
 mkdirSync(join(data, "files"), { recursive: true });
 writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: true, places: [] }));
 
-const app = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" },
-  stdio: "inherit",
-});
+// The debugging port is part of this build (`--config` above).
+const app = spawn(exe, [], { stdio: "inherit" });
 let browser;
-for (let i = 0; i < 60 && !browser; i++) {
+let reason = "";
+for (let i = 0; i < 60 && !browser && app.exitCode === null; i++) {
   await wait(1000);
-  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch(() => undefined);
+  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => void (reason = e.message.split("\n")[0]));
 }
-if (!browser) throw new Error("the app did not start");
+if (!browser) {
+  const running = execSync("tasklist", { encoding: "utf8" }).split("\n").filter((l) => /aether|webview/i.test(l));
+  console.log(`exit code: ${app.exitCode}\n${reason}\n${running.join("\n")}`);
+  const picture = join(process.cwd(), shots, "desktop.png").replaceAll("\\", "\\\\");
+  execSync(`powershell -NoProfile -Command "Add-Type -A System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 1024,768; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${picture}')"`);
+  throw new Error("the app did not start");
+}
 const page = browser.contexts()[0].pages()[0];
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
