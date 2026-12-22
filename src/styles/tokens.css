@@ -27,7 +27,7 @@
   --color-tooltip-kbd-border: rgba(255, 253, 248, 0.12);
 
   /* ── Typography ─────────────────────────────────────────────── */
-  --font-ui: "IBM Plex Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --text-2xs: 10px;
@@ -37,8 +37,8 @@
   --text-md: 14px;
   --text-lg: 16px;
   --text-xl: 20px;
-  --text-2xl: 24px;
-  --text-3xl: 30px;
+  --text-2xl: 26px;
+  --text-3xl: 34px;
 
   --leading-tight: 1.2;
   --leading-snug: 1.35;
@@ -76,44 +76,44 @@
   --space-24: 96px;
 
   /* ── Radii (contextual) ─────────────────────────────────────── */
-  --radius-xs: 4px;   /* badges, kbd, chips */
-  --radius-sm: 6px;   /* rows, small controls */
-  --radius-md: 8px;   /* buttons, inputs */
-  --radius-lg: 12px;  /* cards, panels */
-  --radius-xl: 16px;  /* modals, sheets */
+  --radius-xs: 5px;   /* badges, kbd, chips */
+  --radius-sm: 7px;   /* rows, small controls */
+  --radius-md: 9px;   /* buttons, inputs */
+  --radius-lg: 14px;  /* cards, panels */
+  --radius-xl: 20px;  /* modals, sheets */
   --radius-full: 9999px; /* avatars, status dots, pill toggles only */
 
   /* ── Layers ─────────────────────────────────────────────────── */
   --z-base: 0;
   --z-raised: 10;
   --z-sticky: 20;
-  --z-rail: 30;
+  --z-dock: 30;
   --z-dropdown: 100;
   --z-overlay: 300;
   --z-modal: 310;
   --z-popover: 400;
   --z-toast: 500;
   --z-tooltip: 600;
-  --z-titlebar: 40;
+  --z-toolbar: 40;
 
   /* ── Motion ─────────────────────────────────────────────────── */
   --motion-fast: 120ms;
   --motion-base: 180ms;
-  --motion-slow: 280ms;
+  --motion-slow: 320ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
   /* ── Shell metrics ──────────────────────────────────────────── */
-  --titlebar-height: 38px;
-  --statusbar-height: 26px;
-  --rail-width: 52px;
-  --rail-width-expanded: 204px;
+  --toolbar-height: 48px;
+  --dock-width: 84px;
+  --stage-gap: 8px;
 
   /* ── Density: comfortable (default) ─────────────────────────── */
   --control-h-sm: 26px;
   --control-h-md: 32px;
-  --control-h-lg: 38px;
+  --control-h-lg: 40px;
   --row-h: 28px;
   --row-pad-x: var(--space-2);
   --view-pad-x: var(--space-7);
@@ -137,34 +137,35 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
-   Dark theme — warm graphite. Chrome sits one step lighter than the
-   content canvas; cards and inputs one step lighter again.
+   Dark theme. The stage with the content floats on a darker chrome;
+   sidebars, cards and menus each sit one step lighter.
    ───────────────────────────────────────────────────────────────────────── */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-bg: #131312;          /* content canvas */
-  --color-surface: #181817;     /* rail, sidebars, toolbars, status bar */
-  --color-elevated: #1e1e1c;    /* cards, inputs */
-  --color-overlay: #242422;     /* menus, popovers, modals, tooltips */
-  --color-sunken: #0f0f0e;      /* terminal + code wells */
-  --color-backdrop: rgba(10, 9, 8, 0.62);
+  --color-chrome: #111113;      /* behind the stage: dock, toolbar */
+  --color-bg: #1b1b1e;          /* content canvas */
+  --color-surface: #212125;     /* sidebars, bars inside the stage */
+  --color-elevated: #27272b;    /* cards, inputs */
+  --color-overlay: #2c2c31;     /* menus, popovers, modals, tooltips */
+  --color-sunken: #141416;      /* terminal + code wells */
+  --color-backdrop: rgba(0, 0, 0, 0.5);
 
-  --color-fill-subtle: rgba(236, 232, 222, 0.035);
-  --color-fill-hover: rgba(236, 232, 222, 0.055);
-  --color-fill-active: rgba(236, 232, 222, 0.085);
-  --color-fill-strong: rgba(236, 232, 222, 0.12);
+  --color-fill-subtle: rgba(255, 255, 255, 0.04);
+  --color-fill-hover: rgba(255, 255, 255, 0.065);
+  --color-fill-active: rgba(255, 255, 255, 0.1);
+  --color-fill-strong: rgba(255, 255, 255, 0.14);
 
-  --color-border-subtle: rgba(236, 232, 222, 0.06);
-  --color-border: rgba(236, 232, 222, 0.095);
-  --color-border-strong: rgba(236, 232, 222, 0.16);
+  --color-border-subtle: rgba(255, 255, 255, 0.065);
+  --color-border: rgba(255, 255, 255, 0.105);
+  --color-border-strong: rgba(255, 255, 255, 0.18);
 
-  --color-fg-primary: #ecebe6;
-  --color-fg-secondary: #adaba3;
-  --color-fg-tertiary: #918f87;
-  --color-fg-disabled: #5d5c56;
-  --color-fg-inverse: #161614;
+  --color-fg-primary: #f4f4f6;
+  --color-fg-secondary: #b6b6bd;
+  --color-fg-tertiary: #94949c;
+  --color-fg-disabled: #5f5f67;
+  --color-fg-inverse: #17171a;
 
   --color-success: #7fb85e;
   --color-success-soft: rgba(127, 184, 94, 0.14);
@@ -186,50 +187,47 @@
   --color-cat-7: #d58fa6;
   --color-cat-8: #9aa3ad;
 
-  --color-selection: rgba(63, 176, 163, 0.28);
+  --color-selection: rgba(69, 201, 184, 0.3);
 
-  --color-knob: #f1efe9;
-  --color-tooltip-bg: #2e2e2b;
-  --color-tooltip-fg: #ecebe6;
+  --color-knob: #ffffff;
+  --color-tooltip-bg: #3a3a40;
+  --color-tooltip-fg: #f4f4f6;
 
-  --shadow-sm: 0 1px 0 rgba(10, 9, 8, 0.24), 0 1px 2px rgba(10, 9, 8, 0.32);
-  --shadow-md: 0 1px 2px rgba(10, 9, 8, 0.3), 0 4px 12px -2px rgba(10, 9, 8, 0.4);
-  --shadow-lg: 0 2px 4px rgba(10, 9, 8, 0.28), 0 12px 32px -6px rgba(10, 9, 8, 0.55);
-  --shadow-pop:
-    0 0 0 1px rgba(236, 232, 222, 0.06),
-    0 4px 8px -2px rgba(10, 9, 8, 0.4),
-    0 16px 40px -8px rgba(10, 9, 8, 0.6);
-  --shadow-inset-top: inset 0 1px 0 rgba(236, 232, 222, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 16px -4px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.25), 0 18px 44px -10px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 6px 14px -4px rgba(0, 0, 0, 0.4), 0 22px 56px -12px rgba(0, 0, 0, 0.6);
+  --shadow-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
-   Light theme — warm paper. Chrome is a touch darker than the canvas,
-   cards are the lightest layer.
+   Light theme. A white stage on a soft gray chrome.
    ───────────────────────────────────────────────────────────────────────── */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --color-bg: #f8f7f4;
-  --color-surface: #f1efeb;
-  --color-elevated: #fdfcfa;
-  --color-overlay: #fefdfb;
-  --color-sunken: #f4f2ee;
-  --color-backdrop: rgba(38, 34, 28, 0.28);
+  --color-chrome: #e9e9ee;
+  --color-bg: #ffffff;
+  --color-surface: #f6f6f8;
+  --color-elevated: #ffffff;
+  --color-overlay: #ffffff;
+  --color-sunken: #f4f4f6;
+  --color-backdrop: rgba(20, 20, 26, 0.28);
 
-  --color-fill-subtle: rgba(40, 36, 28, 0.035);
-  --color-fill-hover: rgba(40, 36, 28, 0.055);
-  --color-fill-active: rgba(40, 36, 28, 0.085);
-  --color-fill-strong: rgba(40, 36, 28, 0.12);
+  --color-fill-subtle: rgba(20, 20, 30, 0.035);
+  --color-fill-hover: rgba(20, 20, 30, 0.055);
+  --color-fill-active: rgba(20, 20, 30, 0.085);
+  --color-fill-strong: rgba(20, 20, 30, 0.12);
 
-  --color-border-subtle: rgba(40, 36, 28, 0.07);
-  --color-border: rgba(40, 36, 28, 0.115);
-  --color-border-strong: rgba(40, 36, 28, 0.2);
+  --color-border-subtle: rgba(20, 20, 30, 0.07);
+  --color-border: rgba(20, 20, 30, 0.11);
+  --color-border-strong: rgba(20, 20, 30, 0.2);
 
-  --color-fg-primary: #1d1c1a;
-  --color-fg-secondary: #56544e;
-  --color-fg-tertiary: #6e6c65;
-  --color-fg-disabled: #a8a59d;
-  --color-fg-inverse: #f8f7f4;
+  --color-fg-primary: #1d1d1f;
+  --color-fg-secondary: #4c4c52;
+  --color-fg-tertiary: #6c6c73;
+  --color-fg-disabled: #a8a8ae;
+  --color-fg-inverse: #ffffff;
 
   --color-success: #3d7a2a;
   --color-success-soft: rgba(61, 122, 42, 0.11);
@@ -249,34 +247,32 @@
   --color-cat-7: #b05a78;
   --color-cat-8: #6b747e;
 
-  --color-selection: rgba(27, 122, 112, 0.2);
+  --color-selection: rgba(11, 122, 112, 0.18);
 
-  --color-knob: #fefdfb;
-  --color-tooltip-bg: #2a2926;
-  --color-tooltip-fg: #f4f2ee;
+  --color-knob: #ffffff;
+  --color-tooltip-bg: #2c2c30;
+  --color-tooltip-fg: #f7f7f9;
 
-  --shadow-sm: 0 1px 0 rgba(38, 34, 28, 0.04), 0 1px 2px rgba(38, 34, 28, 0.06);
-  --shadow-md: 0 1px 2px rgba(38, 34, 28, 0.06), 0 4px 12px -2px rgba(38, 34, 28, 0.08);
-  --shadow-lg: 0 2px 4px rgba(38, 34, 28, 0.05), 0 12px 32px -6px rgba(38, 34, 28, 0.14);
-  --shadow-pop:
-    0 0 0 1px rgba(38, 34, 28, 0.07),
-    0 4px 8px -2px rgba(38, 34, 28, 0.08),
-    0 16px 40px -8px rgba(38, 34, 28, 0.18);
-  --shadow-inset-top: inset 0 1px 0 rgba(255, 253, 248, 0.6);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 30, 0.07);
+  --shadow-md: 0 1px 2px rgba(20, 20, 30, 0.05), 0 6px 16px -4px rgba(20, 20, 30, 0.1);
+  --shadow-lg: 0 2px 4px rgba(20, 20, 30, 0.05), 0 18px 44px -10px rgba(20, 20, 30, 0.18);
+  --shadow-pop: 0 0 0 0.5px rgba(20, 20, 30, 0.14), 0 6px 14px -4px rgba(20, 20, 30, 0.1), 0 22px 56px -12px rgba(20, 20, 30, 0.24);
+  --shadow-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 /* Before the theme script runs (or if it is blocked), follow the OS. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     color-scheme: light;
-    --color-bg: #f8f7f4;
-    --color-surface: #f1efeb;
-    --color-elevated: #fdfcfa;
-    --color-overlay: #fefdfb;
-    --color-fg-primary: #1d1c1a;
-    --color-fg-secondary: #56544e;
-    --color-fg-tertiary: #6e6c65;
-    --color-border: rgba(40, 36, 28, 0.115);
+    --color-chrome: #e9e9ee;
+    --color-bg: #ffffff;
+    --color-surface: #f6f6f8;
+    --color-elevated: #ffffff;
+    --color-overlay: #ffffff;
+    --color-fg-primary: #1d1d1f;
+    --color-fg-secondary: #4c4c52;
+    --color-fg-tertiary: #6c6c73;
+    --color-border: rgba(20, 20, 30, 0.11);
   }
 }
 
@@ -286,24 +282,24 @@
    ───────────────────────────────────────────────────────────────────────── */
 :root,
 :root[data-accent="teal"] {
-  --color-accent: #3fb0a3;
-  --color-accent-hover: #52bdb0;
-  --color-accent-fg: #0e1a18;
-  --color-accent-text: #5cc2b5;
-  --color-accent-soft: rgba(63, 176, 163, 0.13);
-  --color-accent-border: rgba(63, 176, 163, 0.42);
-  --color-focus: rgba(92, 194, 181, 0.75);
+  --color-accent: #45c9b8;
+  --color-accent-hover: #5ed6c6;
+  --color-accent-fg: #08211d;
+  --color-accent-text: #62d3c4;
+  --color-accent-soft: rgba(69, 201, 184, 0.14);
+  --color-accent-border: rgba(69, 201, 184, 0.42);
+  --color-focus: rgba(98, 211, 196, 0.75);
 }
 
 :root[data-theme="light"],
 :root[data-theme="light"][data-accent="teal"] {
-  --color-accent: #1b7a70;
-  --color-accent-hover: #166a61;
-  --color-accent-fg: #f6fbfa;
-  --color-accent-text: #17736a;
-  --color-accent-soft: rgba(27, 122, 112, 0.1);
-  --color-accent-border: rgba(27, 122, 112, 0.38);
-  --color-focus: rgba(27, 122, 112, 0.6);
+  --color-accent: #0b7a70;
+  --color-accent-hover: #096960;
+  --color-accent-fg: #ffffff;
+  --color-accent-text: #0b7269;
+  --color-accent-soft: rgba(11, 122, 112, 0.1);
+  --color-accent-border: rgba(11, 122, 112, 0.38);
+  --color-focus: rgba(11, 122, 112, 0.6);
 }
 
 :root[data-accent="ember"] {
@@ -370,4 +366,110 @@
   --color-accent-border: rgba(43, 42, 39, 0.3);
   --color-focus: rgba(43, 42, 39, 0.5);
   --color-selection: rgba(43, 42, 39, 0.14);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Areas — each place in the dock has its own color; cards that lead there
+   wear it too.
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  --area-today: linear-gradient(180deg, #ffb84a, #f5821f);
+  --area-notes: linear-gradient(180deg, #4fd0bf, #14897c);
+  --area-plan: linear-gradient(180deg, #ff7a70, #e0383c);
+  --area-code: linear-gradient(180deg, #8b88ff, #5450d8);
+  --area-files: linear-gradient(180deg, #6cc3ff, #2389e6);
+  --area-web: linear-gradient(180deg, #58b4ff, #0f6fde);
+  --area-media: linear-gradient(180deg, #ff79b0, #d6337c);
+  --area-system: linear-gradient(180deg, #a2a2aa, #5f5f68);
+  --color-on-area: #ffffff;
+  --shadow-tile: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.18), 0 3px 8px -2px rgba(0, 0, 0, 0.22);
+  --agent-orb: conic-gradient(from 0deg, #7fe3d4, #6ba8ff, #a98bff, #ff9fc4, #ffd08a, #7fe3d4);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Sky — AETHER is the sky behind everything: it follows the time of day
+   (`<html data-sky>`, set in `src/shell/sky.ts`).
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  --sky-top: #0e3560;
+  --sky-mid: #1b5a8c;
+  --sky-low: #3f8dbd;
+  --sky-sun: #ffd45e;
+  --sky-glow: rgba(255, 212, 94, 0.5);
+  --sky-fg: #ffffff;
+  --sky-fg-soft: rgba(255, 255, 255, 0.82);
+  --sky-line: rgba(255, 255, 255, 0.4);
+  --sky-stars: 0;
+  --sky-tint: 20%;
+}
+
+:root[data-sky="dawn"] {
+  --sky-top: #1d2b52;
+  --sky-mid: #5f4668;
+  --sky-low: #b56a52;
+  --sky-sun: #ffb35c;
+  --sky-glow: rgba(255, 160, 92, 0.55);
+}
+
+:root[data-sky="dusk"] {
+  --sky-top: #1e1b4a;
+  --sky-mid: #643266;
+  --sky-low: #bf5e42;
+  --sky-sun: #ff9a56;
+  --sky-glow: rgba(255, 128, 86, 0.55);
+  --sky-stars: 0.35;
+}
+
+:root[data-sky="night"] {
+  --sky-top: #080b22;
+  --sky-mid: #141a40;
+  --sky-low: #2b2f66;
+  --sky-sun: #eeeadb;
+  --sky-glow: rgba(226, 226, 255, 0.35);
+  --sky-stars: 0.9;
+}
+
+:root[data-theme="light"] {
+  --sky-top: #7dbdf8;
+  --sky-mid: #b4dbfd;
+  --sky-low: #e6f3ff;
+  --sky-sun: #ffc233;
+  --sky-glow: rgba(255, 200, 70, 0.55);
+  --sky-fg: #0d2238;
+  --sky-fg-soft: rgba(13, 34, 56, 0.8);
+  --sky-line: rgba(13, 34, 56, 0.28);
+  --sky-tint: 26%;
+}
+
+:root[data-theme="light"][data-sky="dawn"] {
+  --sky-top: #a9c6f0;
+  --sky-mid: #f5cdb9;
+  --sky-low: #ffe9cd;
+  --sky-sun: #ff9a4a;
+  --sky-glow: rgba(255, 154, 74, 0.5);
+}
+
+:root[data-theme="light"][data-sky="dusk"],
+:root[data-theme="light"][data-sky="night"] {
+  --sky-fg: #ffffff;
+  --sky-fg-soft: rgba(255, 255, 255, 0.86);
+  --sky-line: rgba(255, 255, 255, 0.42);
+}
+
+:root[data-theme="light"][data-sky="dusk"] {
+  --sky-top: #3d3a80;
+  --sky-mid: #a45a8e;
+  --sky-low: #ffab78;
+  --sky-sun: #ffd9a0;
+  --sky-glow: rgba(255, 190, 130, 0.6);
+  --sky-tint: 18%;
+}
+
+:root[data-theme="light"][data-sky="night"] {
+  --sky-top: #131a45;
+  --sky-mid: #2b3270;
+  --sky-low: #5a5fa8;
+  --sky-sun: #f6f1df;
+  --sky-glow: rgba(240, 238, 255, 0.4);
+  --sky-tint: 12%;
 }

@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard,
+  Sun,
   NotebookPen,
   Search,
   Waypoints,
@@ -15,7 +15,7 @@ import {
   Activity,
   Globe,
 } from "lucide-react";
-import { Dashboard } from "../components/Dashboard";
+import { TodayView } from "../components/today/TodayView";
 import { NoteEditor } from "../components/NoteEditor";
 import { AetherNotes } from "../components/AetherNotes";
 import { MemoryPanel } from "../components/MemoryPanel";
@@ -24,7 +24,7 @@ import { TaskBoard } from "../components/TaskBoard";
 import { SystemMonitor } from "../components/SystemMonitor";
 import { Browser } from "../components/Browser";
 import { registerCommands, viewNavigationCommands } from "../lib/commands/registry";
-import type { ViewGroup, ViewMode } from "./modes";
+import type { ViewMode } from "./modes";
 // Feature view imports go directly above your anchor:
 import { ClipboardList as ClipboardViewIcon } from "lucide-react";
 const ClipboardView = lazy(() => import("../components/clipboard/ClipboardView").then((m) => ({ default: m.ClipboardView })));
@@ -34,6 +34,8 @@ import { UniversalSearch } from "../components/search/UniversalSearch";
 import { History as HistoryIcon } from "lucide-react";
 const HistoryView = lazy(() => import("../components/history/HistoryView").then((m) => ({ default: m.HistoryView })));
 // @anchor:view-import:history
+import { Timer as FocusViewIcon } from "lucide-react";
+import { FocusView } from "../components/today/FocusView";
 // @anchor:view-import:home
 import { ListChecks } from "lucide-react";
 const VaultTasksView = lazy(() => import("../components/vaulttasks/VaultTasksView").then((m) => ({ default: m.VaultTasksView })));
@@ -63,13 +65,13 @@ export interface ViewDefinition {
   mode: ViewMode;
   label: string;
   icon: LucideIcon;
-  group: ViewGroup;
   /** e.g. `"mod+1"`. */
   shortcut?: string;
   component: LazyExoticComponent<ComponentType> | ComponentType;
   /** Render hidden instead of unmounting once opened (terminal). */
   keepAlive?: boolean;
-  hidesVaultSidebar?: boolean;
+  /** Shows the note tree on the left. */
+  vaultSidebar?: boolean;
   /** One line shown in the palette / tooltips. */
   description?: string;
 }
@@ -80,33 +82,27 @@ const CalendarView = lazy(() => import("../components/Calendar").then((m) => ({ 
 const GraphView = lazy(() => import("../components/VaultGraph").then((m) => ({ default: m.VaultGraph })));
 const TerminalView = lazy(() => import("../components/Terminal").then((m) => ({ default: m.Terminal })));
 
-/** All views, in navigation order within each group. */
+/** All views; `areas.ts` says where each one lives. */
 export const VIEWS: ViewDefinition[] = [
-  // ── Knowledge ──
   {
     mode: "dashboard",
-    label: "Home",
-    icon: LayoutDashboard,
-    group: "knowledge",
-    shortcut: "mod+1",
-    component: Dashboard,
+    label: "Today",
+    icon: Sun,
+    component: TodayView,
     description: "Your day at a glance",
   },
   {
     mode: "editor",
     label: "Notes",
     icon: NotebookPen,
-    group: "knowledge",
-    shortcut: "mod+2",
     component: NoteEditor,
+    vaultSidebar: true,
     description: "Write and link Markdown notes",
   },
   {
     mode: "search",
     label: "Search",
     icon: Search,
-    group: "knowledge",
-    shortcut: "mod+3",
     component: UniversalSearch,
     description: "Search notes, files, apps, events, tasks and memory",
   },
@@ -114,46 +110,34 @@ export const VIEWS: ViewDefinition[] = [
     mode: "graph",
     label: "Graph",
     icon: Waypoints,
-    group: "knowledge",
-    shortcut: "mod+4",
     component: GraphView,
     description: "Knowledge graph of wikilinks",
   },
   {
     mode: "notes",
-    label: "AI Notes",
+    label: "Saved answers",
     icon: Sparkles,
-    group: "knowledge",
-    shortcut: "mod+5",
     component: AetherNotes,
-    description: "Saved AI answers",
+    description: "Good answers of the agent, kept",
   },
   {
     mode: "memory",
     label: "Memory",
     icon: Brain,
-    group: "knowledge",
-    shortcut: "mod+6",
     component: MemoryPanel,
-    description: "Facts the agent always knows",
+    description: "What the agent knows about you",
   },
-  // ── Build ──
   {
     mode: "ide",
-    label: "IDE",
+    label: "Editor",
     icon: CodeXml,
-    group: "build",
-    shortcut: "mod+7",
     component: IdeView,
-    hidesVaultSidebar: true,
-    description: "Code editor with Git and LSP",
+    description: "Edit code with Git and language support",
   },
   {
     mode: "projects",
     label: "Projects",
     icon: FolderGit2,
-    group: "build",
-    shortcut: "mod+8",
     component: Projects,
     description: "Git projects on this machine",
   },
@@ -161,36 +145,29 @@ export const VIEWS: ViewDefinition[] = [
     mode: "terminal",
     label: "Terminal",
     icon: SquareTerminal,
-    group: "build",
-    shortcut: "mod+9",
     component: TerminalView,
     keepAlive: true,
     description: "Multi-tab shell",
   },
-  // ── Life ──
-  { mode: "planner", label: "Planner", icon: PlannerViewIcon, group: "life", component: PlannerView, description: "Tasks and calendar of the day side by side" },
+  { mode: "planner", label: "Planner", icon: PlannerViewIcon, component: PlannerView, description: "Tasks and calendar of the day side by side" },
   {
     mode: "calendar",
     label: "Calendar",
     icon: CalendarDays,
-    group: "life",
     component: CalendarView,
     description: "Events, reminders, ICS import",
   },
   {
     mode: "tasks",
-    label: "Tasks",
+    label: "Boards",
     icon: SquareKanban,
-    group: "life",
     component: TaskBoard,
     description: "Projects and issue boards",
   },
-  // ── System ──
   {
     mode: "monitor",
-    label: "Monitor",
+    label: "Activity",
     icon: Activity,
-    group: "system",
     component: SystemMonitor,
     description: "CPU, memory, disks, network",
   },
@@ -198,29 +175,29 @@ export const VIEWS: ViewDefinition[] = [
     mode: "browser",
     label: "Browser",
     icon: Globe,
-    group: "system",
     component: Browser,
     description: "Embedded web browser",
   },
-  { mode: "clipboard", label: "Clipboard", icon: ClipboardViewIcon, group: "system", component: ClipboardView, description: "Clipboard history — search, pin and re-copy" },
+  { mode: "clipboard", label: "Clipboard", icon: ClipboardViewIcon, component: ClipboardView, description: "Clipboard history — search, pin and re-copy" },
   // @anchor:view:clipboard
   // @anchor:view:search
-  { mode: "history", label: "History", icon: HistoryIcon, group: "knowledge", component: HistoryView, description: "Every version of every note" },
+  { mode: "history", label: "History", icon: HistoryIcon, component: HistoryView, description: "Every version of every note" },
   // @anchor:view:history
+  { mode: "focus", label: "Focus", icon: FocusViewIcon, component: FocusView, description: "One thing at a time, with a timer" },
   // @anchor:view:home
-  { mode: "vaulttasks", label: "Note Tasks", icon: ListChecks, group: "life", shortcut: "mod+alt+c", component: VaultTasksView, description: "Checkbox tasks from every note" },
+  { mode: "vaulttasks", label: "To-dos", icon: ListChecks, shortcut: "mod+alt+c", component: VaultTasksView, description: "Checkbox tasks from every note" },
   // @anchor:view:vaulttasks
   // @anchor:view:intel
-  { mode: "plugins", label: "Plugins", icon: PluginsIcon, group: "system", component: PluginsView, description: "Sandboxed plugins, permissions and panels" },
+  { mode: "plugins", label: "Plugins", icon: PluginsIcon, component: PluginsView, description: "Sandboxed plugins, permissions and panels" },
   // @anchor:view:plugins
   exportView,
   // @anchor:view:export
-  { mode: "sync", label: "Sync & Backup", icon: SyncViewIcon, group: "system", component: SyncView, description: "Encrypted multi-device sync and backups" },
+  { mode: "sync", label: "Sync & Backup", icon: SyncViewIcon, component: SyncView, description: "Encrypted multi-device sync and backups" },
   // @anchor:view:sync
   // @anchor:view:onboarding
   // @anchor:view:files
   // @anchor:view:templates
-  { mode: "study", label: "Study", icon: StudyViewIcon, group: "knowledge", component: StudyView, description: "Flashcards from your notes with spaced repetition" },
+  { mode: "study", label: "Study", icon: StudyViewIcon, component: StudyView, description: "Flashcards from your notes with spaced repetition" },
   // @anchor:view:study
   // @anchor:view:planner
 ];
@@ -228,17 +205,6 @@ export const VIEWS: ViewDefinition[] = [
 /** Look up a view by mode. */
 export function getView(mode: ViewMode): ViewDefinition | undefined {
   return VIEWS.find((v) => v.mode === mode);
-}
-
-/** Views grouped for the navigation rail, preserving order. */
-export function viewsByGroup(views: ViewDefinition[] = VIEWS): Map<ViewGroup, ViewDefinition[]> {
-  const map = new Map<ViewGroup, ViewDefinition[]>();
-  for (const v of views) {
-    const list = map.get(v.group);
-    if (list) list.push(v);
-    else map.set(v.group, [v]);
-  }
-  return map;
 }
 
 registerCommands(viewNavigationCommands(VIEWS));

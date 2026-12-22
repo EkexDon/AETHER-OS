@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ListPlus, Plus } from "lucide-react";
 import type { VaultTaskItem, VaultTaskPriority } from "../../types";
-import { Button, Input, Kbd, Modal, Select, useToast } from "../../ui";
+import { Button, Input, Modal, Select, useToast } from "../../ui";
 import { useVaultTasksStore } from "../../lib/vaultTasksStore";
 import { composeTaskText } from "../../lib/vaulttasks/edit";
 
@@ -59,7 +59,6 @@ export function QuickAddInline() {
         value={text}
         maxLength={2000}
         onChange={(e) => setText(e.target.value)}
-        suffix={!text ? <Kbd shortcut="mod+shift+t" /> : undefined}
       />
       <Button type="submit" variant="primary" loading={busy} disabled={!text.trim()}>
         Add

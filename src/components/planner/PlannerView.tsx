@@ -94,11 +94,9 @@ export function PlannerView() {
         <div className="planner-columns">
           <TaskList
             tasks={tasks}
-            projects={projects}
             events={events}
             today={today}
             day={day}
-            hasVault={vaultPath !== null}
             onOpen={open}
           />
           <section className="planner-calendar" aria-label="Day">

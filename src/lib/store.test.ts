@@ -58,10 +58,10 @@ describe("useAetherStore", () => {
     expect(localStorage.getItem("aether-ai-provider")).toBe("openrouter");
   });
 
-  it("chat panel starts open and persists closing", () => {
-    expect(useAetherStore.getState().chatOpen).toBe(true);
-    useAetherStore.getState().setChatOpen(false);
+  it("chat panel starts closed and remembers being opened", () => {
     expect(useAetherStore.getState().chatOpen).toBe(false);
-    expect(localStorage.getItem("aether-chat-open")).toBe("false");
+    useAetherStore.getState().setChatOpen(true);
+    expect(useAetherStore.getState().chatOpen).toBe(true);
+    expect(localStorage.getItem("aether-chat-open")).toBe("true");
   });
 });

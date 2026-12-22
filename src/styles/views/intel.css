@@ -495,12 +495,12 @@
 /* Related drawer (floating, above the status bar) */
 .intel-drawer {
   position: fixed;
-  bottom: calc(var(--statusbar-height) + var(--space-2));
+  bottom: var(--space-4);
   z-index: var(--z-dropdown);
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 32px));
-  max-height: min(560px, calc(100vh - var(--titlebar-height) - var(--statusbar-height) - 32px));
+  max-height: min(560px, calc(100vh - var(--toolbar-height) - 56px));
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);

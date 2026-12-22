@@ -57,9 +57,9 @@ function loadModelByProvider(): Record<AiProvider, string> {
 
 function loadChatOpen(): boolean {
   try {
-    return localStorage.getItem(CHAT_OPEN_STORAGE_KEY) !== "false";
+    return localStorage.getItem(CHAT_OPEN_STORAGE_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 

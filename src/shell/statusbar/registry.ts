@@ -26,17 +26,20 @@ import { StudyStatusItem } from "../../components/study/StudyStatusItem";
 // @anchor:status-import:planner
 
 /**
- * An item in the bottom status bar. Keep items tiny: an icon, a short
- * label or number, and a tooltip. Clicking may open a view or popover.
+ * A piece of background state: a row of the status menu, or — for what is
+ * going on right now — a chip in the toolbar. Keep items tiny: an icon, a
+ * short text or number, and a tooltip. Clicking may open a view.
  */
 export interface StatusItem {
   /** `"<feature>"` or `"<feature>.<name>"`, unique. */
   id: string;
-  /** Sort key within its side; lower is further left. */
+  /** What the row is about; toolbar items have none. */
+  label?: string;
+  /** Sort key within its place; lower comes first. */
   order: number;
   component: ComponentType;
-  /** Which side of the bar (default `left`). */
-  align?: "left" | "right";
+  /** Where it shows (default `menu`). */
+  placement?: "menu" | "toolbar";
 }
 
 const items = new Map<string, StatusItem>();
@@ -72,41 +75,41 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** React hook: status items for one side, sorted. */
-export function useStatusItems(align: "left" | "right" = "left"): StatusItem[] {
+/** React hook: status items of one place, sorted. */
+export function useStatusItems(placement: "menu" | "toolbar" = "menu"): StatusItem[] {
   const all = useSyncExternalStore(subscribe, getStatusItems, getStatusItems);
-  return all.filter((i) => (i.align ?? "left") === align);
+  return all.filter((i) => (i.placement ?? "menu") === placement);
 }
 
 // ── Built-in items ──────────────────────────────────────────────
-// Orders: 100s vault, 200s AI, 300+ features. Feature agents add a
+// Orders: 100s notes folder, 200s AI, 300+ features. Feature agents add a
 // `registerStatusItem({ ... });` line directly above their anchor.
 // Items must render something visible (or null); invisible, always-mounted
 // hosts belong in `src/shell/FeatureHosts.tsx`.
-registerStatusItem({ id: "core.vault", order: 100, component: VaultStatusItem });
-registerStatusItem({ id: "core.indexing", order: 110, component: IndexingStatusItem });
-registerStatusItem({ id: "core.providers", order: 200, component: ProvidersStatusItem });
-registerStatusItem({ id: "clipboard", order: 300, component: ClipboardStatusItem });
+registerStatusItem({ id: "core.vault", label: "Notes folder", order: 100, component: VaultStatusItem });
+registerStatusItem({ id: "core.indexing", label: "Search index", order: 110, component: IndexingStatusItem });
+registerStatusItem({ id: "core.providers", label: "AI models", order: 200, component: ProvidersStatusItem });
+registerStatusItem({ id: "clipboard", label: "Clipboard", order: 300, component: ClipboardStatusItem });
 // @anchor:status:clipboard
 // @anchor:status:search
-registerStatusItem({ id: "history", order: 320, component: HistoryStatusItem });
+registerStatusItem({ id: "history", label: "Note versions", order: 320, component: HistoryStatusItem });
 // @anchor:status:history
-registerStatusItem({ id: "home.focus", order: 300, component: FocusStatusItem, align: "right" });
-registerStatusItem({ id: "home.pins", order: 310, component: PinsStatusItem, align: "right" });
+registerStatusItem({ id: "home.focus", order: 300, component: FocusStatusItem, placement: "toolbar" });
+registerStatusItem({ id: "home.pins", label: "Pins", order: 310, component: PinsStatusItem });
 // @anchor:status:home
-registerStatusItem({ id: "vaulttasks.due", order: 330, component: VaultTasksStatusItem });
+registerStatusItem({ id: "vaulttasks.due", label: "To-dos", order: 330, component: VaultTasksStatusItem });
 // @anchor:status:vaulttasks
-registerStatusItem({ id: "intel.related", order: 340, component: RelatedStatusItem, align: "right" });
+registerStatusItem({ id: "intel.related", order: 340, component: RelatedStatusItem, placement: "toolbar" });
 // @anchor:status:intel
-registerStatusItem({ id: "plugins", order: 400, component: PluginStatusItems, align: "right" });
+registerStatusItem({ id: "plugins", label: "Plugins", order: 400, component: PluginStatusItems });
 // @anchor:status:plugins
 // @anchor:status:export
-registerStatusItem({ id: "sync", order: 350, component: SyncStatusItem });
+registerStatusItem({ id: "sync", label: "Sync", order: 350, component: SyncStatusItem });
 // @anchor:status:sync
-registerStatusItem({ id: "onboarding.ollama", order: 210, component: OllamaStatusItem });
+registerStatusItem({ id: "onboarding.ollama", label: "Local AI", order: 210, component: OllamaStatusItem });
 // @anchor:status:onboarding
 // @anchor:status:files
 // @anchor:status:templates
-registerStatusItem({ id: "study", order: 345, component: StudyStatusItem });
+registerStatusItem({ id: "study", label: "Flashcards", order: 345, component: StudyStatusItem });
 // @anchor:status:study
 // @anchor:status:planner

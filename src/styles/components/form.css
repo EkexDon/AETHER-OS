@@ -343,13 +343,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  position: relative;
+  width: 17px;
+  height: 17px;
   margin-top: 1px;
   flex-shrink: 0;
-  border-radius: var(--radius-xs);
+  border-radius: 6px;
   background: var(--color-elevated);
-  border: 1px solid var(--color-border-strong);
+  border: 1.5px solid var(--color-border-strong);
   color: var(--color-accent-fg);
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -364,6 +365,29 @@
 .ui-checkbox.is-indeterminate .ui-checkbox-box {
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+/* Ticking something off should feel good. */
+.ui-checkbox.is-fresh .ui-checkbox-box {
+  animation: checkbox-pop 360ms var(--ease-spring);
+}
+
+.ui-checkbox.is-fresh .ui-checkbox-box::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--color-accent);
+  animation: checkbox-ring 460ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+@keyframes checkbox-pop {
+  from { transform: scale(0.6); }
+}
+
+@keyframes checkbox-ring {
+  to { opacity: 0; transform: scale(2.1); }
 }
 
 .ui-checkbox-input:focus-visible + .ui-checkbox-box {

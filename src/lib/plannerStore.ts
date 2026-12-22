@@ -14,7 +14,7 @@ import { createCalendarEvent, createTask, createTaskProject, deleteCalendarEvent
 import { briefingPrompt, type BriefingKind } from "./planner/briefing";
 import { clock, dueText, freeSlot, parseQuickTask, plannerTasks, type PlannerTask } from "./planner/plan";
 import { useAetherStore } from "./store";
-import { todayIso } from "./vaulttasks/dates";
+import { addDaysIso, todayIso } from "./vaulttasks/dates";
 import { composeTaskText } from "./vaulttasks/edit";
 import { useVaultTasksStore } from "./vaultTasksStore";
 import { cleanAnswer } from "./writing/clean";
@@ -52,6 +52,8 @@ interface PlannerState {
   reschedule: (task: PlannerTask, due: string | null) => Promise<void>;
   /** Move all overdue tasks to today. */
   rollOverdue: () => Promise<void>;
+  /** Give several tasks the same new date. */
+  moveAll: (tasks: PlannerTask[], due: string) => Promise<void>;
   /** Block time for a task in the calendar; without a minute, the next free slot of `day`. */
   schedule: (task: PlannerTask, day: string, minute?: number) => Promise<void>;
   /** Add a task from the quick-add line; resolves to whether it was saved. */
@@ -80,6 +82,13 @@ export function currentPlannerTasks(): PlannerTask[] {
 export function resolveTarget(target: string | null, projects: TaskProject[]): string {
   if (target === DAILY_TARGET || projects.some((p) => p.id === target)) return target as string;
   return projects[0]?.id ?? DAILY_TARGET;
+}
+
+/** `today`, `tomorrow` or the date. */
+function dayName(due: string): string {
+  const today = todayIso();
+  if (due === today) return "today";
+  return due === addDaysIso(today, 1) ? "tomorrow" : dueText(due, today);
 }
 
 async function saveDue(task: PlannerTask, due: string | null): Promise<void> {
@@ -173,16 +182,23 @@ export const usePlannerStore = create<PlannerState>((set, get) => {
         }
       }),
 
-    rollOverdue: async () => {
+    rollOverdue: () => {
       const today = todayIso();
-      const overdue = currentPlannerTasks().filter((t) => t.due !== null && t.due < today);
+      return get().moveAll(
+        currentPlannerTasks().filter((t) => t.due !== null && t.due < today),
+        today
+      );
+    },
+
+    moveAll: async (tasks, due) => {
       const moved: PlannerTask[] = [];
       const failed: string[] = [];
+      const some = (list: unknown[]) => `${list.length} task${list.length === 1 ? "" : "s"}`;
       // One after the other: several tasks can live in the same note.
-      for (const task of overdue) {
+      for (const task of tasks) {
         await saving(task, async () => {
           try {
-            await saveDue(task, today);
+            await saveDue(task, due);
             moved.push(task);
           } catch (e) {
             failed.push(`${task.title}: ${message(e)}`);
@@ -190,13 +206,11 @@ export const usePlannerStore = create<PlannerState>((set, get) => {
         });
       }
       if (moved.length > 0) {
-        undoable(`Moved ${moved.length} task${moved.length === 1 ? "" : "s"} to today`, moved.map((t) => t.title).join(", "), async () => {
+        undoable(`Moved ${some(moved)} to ${dayName(due)}`, moved.map((t) => t.title).join(", "), async () => {
           for (const task of moved) await saveDue(task, task.due);
         });
       }
-      if (failed.length > 0) {
-        toast.error(`Could not move ${failed.length} task${failed.length === 1 ? "" : "s"}`, { description: failed.join("\n") });
-      }
+      if (failed.length > 0) toast.error(`Could not move ${some(failed)}`, { description: failed.join("\n") });
     },
 
     schedule: (task, day, minute) =>

@@ -1,8 +1,7 @@
 /**
- * Data behind the Home dashboard: today's agenda (kept in the global
- * `calendarEvents`, shared with the Calendar view), due tasks (task board and
- * — if the `vaulttasks` feature exists — note checkboxes), recent AI
- * conversations, focus statistics, the last "Index vault for AI" run
+ * Data behind Today: today's agenda (kept in the global
+ * `calendarEvents`, shared with the Calendar view), the tasks of all boards,
+ * recent AI conversations, focus statistics, the last "Index vault for AI" run
  * (persisted as `aether-home-last-index`) and the pins drawer flag.
  *
  * Every source loads independently: one failing backend call marks only its
@@ -19,7 +18,6 @@ import type {
   VaultPrefs,
 } from "../types";
 import {
-  call,
   focusStats,
   getProjectDirs,
   getRecentConversations,
@@ -31,25 +29,17 @@ import {
   listTaskProjects,
   listTasks,
   scanProjects,
-  toggleVaultTask,
   updateTask,
 } from "./ipc";
 import { useAetherStore } from "./store";
 import { toast } from "../ui/Toast";
-import { parseNoteTasks, type HomeNoteTask } from "./home/dueTasks";
-import { dateKey } from "./home/focusStats";
-import { reloadOpenNote, waitForCleanNote } from "./intel/noteEdits";
-import { plainTaskTitle } from "./vaulttasks/segments";
 
 /** localStorage key of the last successful indexing run. */
 export const LAST_INDEX_KEY = "aether-home-last-index";
 /** Days of focus history Home shows. */
 export const HOME_FOCUS_DAYS = 7;
-/** Optional command contributed by the `vaulttasks` feature. */
-export const VAULT_TASKS_COMMAND = "cmd_vault_tasks_list";
-
 /** Independently loaded Home data sources. */
-export type HomeSource = "events" | "tasks" | "noteTasks" | "conversations" | "focus" | "projects";
+export type HomeSource = "events" | "tasks" | "conversations" | "focus" | "projects";
 
 /** The last indexing run shown in the Vault block. */
 export interface LastIndexRun {
@@ -93,8 +83,6 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 interface HomeState {
   boardTasks: TaskItem[];
   taskProjects: TaskProject[];
-  /** `null` when the `vaulttasks` feature is not available. */
-  noteTasks: HomeNoteTask[] | null;
   /** Folder and name of daily notes; `null` until loaded. */
   vaultPrefs: VaultPrefs | null;
   conversations: Conversation[];
@@ -112,7 +100,6 @@ interface HomeState {
   refresh: () => Promise<void>;
   refreshEvents: () => Promise<void>;
   refreshTasks: () => Promise<void>;
-  refreshNoteTasks: () => Promise<void>;
   refreshConversations: () => Promise<void>;
   refreshFocus: () => Promise<void>;
   /** Scan the configured project folders when the projects list is empty. */
@@ -121,24 +108,20 @@ interface HomeState {
   refreshVault: () => Promise<void>;
   /** "Index vault for AI" with toast feedback; records the run. */
   runIndex: () => Promise<void>;
-  /** Mark a board task done (optimistic, rolled back on error). */
-  completeBoardTask: (id: string) => Promise<void>;
   /** Change a board task (optimistic, rolled back on error; rejects with the reason). */
   updateBoardTask: (id: string, patch: TaskItemPatch) => Promise<TaskItem>;
-  /** Tick a checkbox in its note (optimistic, rolled back on error). */
-  completeNoteTask: (task: HomeNoteTask) => Promise<void>;
   setPinsDrawerOpen: (open: boolean) => void;
   togglePinsDrawer: () => void;
 }
 
 export const useHomeStore = create<HomeState>((set, get) => {
-  const track = async (source: HomeSource, load: () => Promise<void>, silent = false) => {
+  const track = async (source: HomeSource, load: () => Promise<void>) => {
     set((s) => ({ loading: { ...s.loading, [source]: true } }));
     try {
       await load();
       set((s) => ({ errors: { ...s.errors, [source]: undefined } }));
     } catch (e) {
-      set((s) => ({ errors: { ...s.errors, [source]: silent ? undefined : message(e) } }));
+      set((s) => ({ errors: { ...s.errors, [source]: message(e) } }));
     } finally {
       set((s) => ({ loading: { ...s.loading, [source]: false } }));
     }
@@ -147,7 +130,6 @@ export const useHomeStore = create<HomeState>((set, get) => {
   return {
     boardTasks: [],
     taskProjects: [],
-    noteTasks: null,
     vaultPrefs: null,
     conversations: [],
     focusStats: null,
@@ -162,7 +144,6 @@ export const useHomeStore = create<HomeState>((set, get) => {
       await Promise.all([
         s.refreshEvents(),
         s.refreshTasks(),
-        s.refreshNoteTasks(),
         s.refreshConversations(),
         s.refreshFocus(),
         s.ensureProjects(),
@@ -185,23 +166,6 @@ export const useHomeStore = create<HomeState>((set, get) => {
         // The task editor modal reads projects from the global store.
         useAetherStore.getState().setTaskProjects(projects);
       }),
-
-    refreshNoteTasks: () =>
-      track(
-        "noteTasks",
-        async () => {
-          try {
-            // Only what Home shows: due today or earlier (filtered again client-side).
-            const raw = await call<unknown>(VAULT_TASKS_COMMAND, { filter: { due_before: dateKey(new Date()) } });
-            set({ noteTasks: parseNoteTasks(raw) });
-          } catch (e) {
-            // Feature not installed (unknown command) or failing: hide the section.
-            set({ noteTasks: null });
-            throw e;
-          }
-        },
-        true
-      ),
 
     refreshConversations: () =>
       track("conversations", async () => {
@@ -267,34 +231,6 @@ export const useHomeStore = create<HomeState>((set, get) => {
       } catch (e) {
         replace(task);
         throw e;
-      }
-    },
-
-    completeBoardTask: async (id) => {
-      if (get().boardTasks.find((t) => t.id === id)?.status === "done") return;
-      try {
-        const updated = await get().updateBoardTask(id, { status: "done" });
-        toast.success("Task completed", { description: updated.title });
-      } catch (e) {
-        toast.error("Could not complete the task", { description: message(e) });
-      }
-    },
-
-    completeNoteTask: async (task) => {
-      const mark = (checked: boolean) =>
-        set((s) => ({ noteTasks: s.noteTasks?.map((t) => (t.id === task.id ? { ...t, checked } : t)) ?? null }));
-      if (task.raw === null) return;
-      mark(true);
-      try {
-        const open = useAetherStore.getState().selectedNotePath === task.notePath;
-        if (open) await waitForCleanNote(task.notePath);
-        await toggleVaultTask({ note_path: task.notePath, line: task.line, text_raw: task.raw }, true);
-        if (open) await reloadOpenNote(task.notePath);
-        toast.success("Task completed", { description: `${plainTaskTitle(task.text) || task.text} · ${task.noteName}` });
-        await get().refreshNoteTasks();
-      } catch (e) {
-        mark(false);
-        toast.error("Could not complete the task", { description: message(e) });
       }
     },
 

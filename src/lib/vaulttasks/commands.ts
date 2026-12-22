@@ -28,7 +28,6 @@ export const vaultTasksCommands: CommandContribution[] = [
     title: "Add task to today's daily note",
     group: GROUP,
     icon: ListPlus,
-    shortcut: "mod+shift+t",
     keywords: ["todo", "checkbox", "capture", "daily", "task"],
     run: (ctx) => {
       const store = useVaultTasksStore.getState();

@@ -26,7 +26,6 @@ describe("vaultTasksCommands", () => {
   it("uses unique ids and the assigned shortcuts", () => {
     const ids = vaultTasksCommands.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(command("vaulttasks.addToDaily").shortcut).toBe("mod+shift+t");
     expect(command("vaulttasks.rescan").shortcut).toBe("mod+alt+r");
   });
 

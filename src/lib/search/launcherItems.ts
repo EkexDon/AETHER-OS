@@ -78,7 +78,7 @@ export function commandItems(
     return i < 0 ? COMMAND_GROUP_ORDER.length : i;
   };
   const items = commands
-    .filter((c) => !HIDDEN_COMMAND_IDS.has(c.id))
+    .filter((c) => c.palette !== false && !HIDDEN_COMMAND_IDS.has(c.id))
     .map((c, index) => {
       const base = launcherScore(q, c.title, [c.group, ...(c.keywords ?? [])]);
       const boost = frecencyBoost(frecencyById.get(`command:${c.id}`) ?? 0);

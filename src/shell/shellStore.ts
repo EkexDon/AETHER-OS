@@ -13,6 +13,8 @@ interface ShellState {
   webClipperOpen: boolean;
   shortcutsOpen: boolean;
   newNoteOpen: boolean;
+  /** The create dialog that is open, if any. */
+  creating: "event" | "task" | null;
   openSettings: (section?: string | null) => void;
   closeSettings: () => void;
   setSettingsSection: (section: string) => void;
@@ -22,6 +24,7 @@ interface ShellState {
   setShortcutsOpen: (open: boolean) => void;
   toggleShortcuts: () => void;
   setNewNoteOpen: (open: boolean) => void;
+  setCreating: (kind: "event" | "task" | null) => void;
 }
 
 export const useShellStore = create<ShellState>((set) => ({
@@ -31,6 +34,7 @@ export const useShellStore = create<ShellState>((set) => ({
   webClipperOpen: false,
   shortcutsOpen: false,
   newNoteOpen: false,
+  creating: null,
   openSettings: (section = null) => set({ settingsOpen: true, settingsSection: section, launcherOpen: false }),
   closeSettings: () => set({ settingsOpen: false }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
@@ -40,4 +44,5 @@ export const useShellStore = create<ShellState>((set) => ({
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen, launcherOpen: false }),
   toggleShortcuts: () => set((s) => ({ shortcutsOpen: !s.shortcutsOpen, launcherOpen: false })),
   setNewNoteOpen: (newNoteOpen) => set({ newNoteOpen, launcherOpen: false }),
+  setCreating: (creating) => set({ creating, launcherOpen: false }),
 }));

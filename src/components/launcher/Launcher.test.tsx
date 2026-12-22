@@ -59,7 +59,7 @@ describe("Launcher", () => {
     const onClose = vi.fn();
     render(<Launcher onClose={onClose} />);
     expect(await screen.findByText("Commands")).toBeInTheDocument();
-    expect(options()[0]).toHaveTextContent("Go to Home");
+    expect(options()[0]).toHaveTextContent("Go to Today");
     expect(screen.queryByText("Command palette")).not.toBeInTheDocument();
     fireEvent.change(input(), { target: { value: "> calendar" } });
     expect(options()[0]).toHaveTextContent("Go to Calendar");

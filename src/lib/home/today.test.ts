@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CalendarEvent, Conversation, Project, TaskItem, TaskProject, VaultNote } from "../../types";
+import type { CalendarEvent, Conversation, Project, VaultNote } from "../../types";
 import { agendaFor, eventOccursOn, eventTimeLabel, isEventNow, isEventPast } from "./agenda";
-import { boardTasksDue, dueLabel, noteTasksDue, parseNoteTasks } from "./dueTasks";
+import { dueLabel } from "./dueTasks";
 import { conversationTitle, gitStatusLabel, gitStatusTone, recentConversations, recentNotes, recentProjects } from "./recent";
 import { toLocalRfc3339 } from "./format";
+import { ARC_END, ARC_START, arcPath, arcPoint, daySummary, uncommittedProjects } from "./day";
 
 const local = (y: number, m: number, d: number, h = 0, min = 0) => toLocalRfc3339(new Date(y, m - 1, d, h, min).getTime());
 
@@ -72,64 +73,7 @@ describe("agenda", () => {
   });
 });
 
-function task(partial: Partial<TaskItem>): TaskItem {
-  return {
-    id: partial.id ?? "t",
-    project_id: "p1",
-    title: partial.id ?? "Task",
-    description: "",
-    status: "todo",
-    priority: "none",
-    due_date: null,
-    labels: [],
-    order: 0,
-    created_at: "",
-    updated_at: "",
-    ...partial,
-  };
-}
-
-const projects: TaskProject[] = [
-  { id: "p1", name: "Alpha", description: "", color: "#10b981", created_at: "", updated_at: "" },
-];
-
 describe("due tasks", () => {
-  it("selects open board tasks due today or earlier", () => {
-    const due = boardTasksDue(
-      [
-        task({ id: "today-low", due_date: "2026-09-22", priority: "low" }),
-        task({ id: "today-urgent", due_date: "2026-09-22", priority: "urgent" }),
-        task({ id: "overdue", due_date: "2026-09-18T00:00:00Z" }),
-        task({ id: "done", due_date: "2026-09-20", status: "done" }),
-        task({ id: "future", due_date: "2026-09-23" }),
-        task({ id: "undated" }),
-        task({ id: "orphan", due_date: "2026-09-22", project_id: "gone" }),
-      ],
-      projects,
-      "2026-09-22"
-    );
-    expect(due.map((d) => d.task.id)).toEqual(["overdue", "today-urgent", "today-low", "orphan"]);
-    expect(due[0]).toMatchObject({ due: "2026-09-18", projectName: "Alpha", projectColor: "#10b981" });
-    expect(due[3]).toMatchObject({ projectName: "Tasks", projectColor: null });
-  });
-
-  it("parses note tasks defensively and filters due ones", () => {
-    const parsed = parseNoteTasks([
-      { id: "a", note_path: "/v/daily/2026-09-22.md", note_name: "2026-09-22", line: 3, text_clean: "Ship it", checked: false, due: "2026-09-22", priority: "high" },
-      { note_path: "/v/Projects/Plan.md", line: 7, text_raw: "- [ ] Review", checked: false, due: "2026-09-20", priority: "weird" },
-      { note_path: "/v/a.md", text_clean: "Done", checked: true, due: "2026-09-01" },
-      { note_path: "/v/b.md", text_clean: "Later", checked: false, due: "2026-10-01" },
-      { note_path: "/v/c.md", text_clean: "No date", checked: false, due: null },
-      { text_clean: "no path" },
-      "junk",
-      null,
-    ]);
-    expect(parsed).toHaveLength(5);
-    expect(parsed[1]).toMatchObject({ id: "/v/Projects/Plan.md:7", noteName: "Plan", priority: "none", text: "- [ ] Review" });
-    expect(noteTasksDue(parsed, "2026-09-22").map((t) => t.text)).toEqual(["- [ ] Review", "Ship it"]);
-    expect(parseNoteTasks({ not: "an array" })).toEqual([]);
-  });
-
   it("labels due dates", () => {
     expect(dueLabel("2026-09-22", "2026-09-22")).toEqual({ label: "Today", tone: "warning" });
     expect(dueLabel("2026-09-21", "2026-09-22")).toEqual({ label: "Yesterday", tone: "danger" });
@@ -185,5 +129,32 @@ describe("recent", () => {
     expect(conversationTitle(conv("", ""))).toBe("Conversation");
     expect(conversationTitle(conv("x".repeat(100), ""), 10)).toBe("xxxxxxxxx…");
     expect(recentConversations([conv("a", ""), conv("bbb", "")], 1)[0].summary).toBe("bbb");
+  });
+});
+
+describe("the day at a glance", () => {
+  const now = new Date(2026, 8, 22, 10, 30);
+  const event = (title: string, from: number, to: number): CalendarEvent =>
+    ({ id: title, title, all_day: false, start: new Date(2026, 8, 22, from).toISOString(), end: new Date(2026, 8, 22, to).toISOString() }) as CalendarEvent;
+
+  it("counts what is left and names what is next", () => {
+    expect(daySummary([event("Standup", 9, 10), event("Review", 14, 15)], 3, now)).toBe("1 event and 3 tasks for today. Next: Review at 14:00.");
+    expect(daySummary([event("Lecture", 10, 12)], 0, now)).toBe("1 event for today. Lecture is on until 12:00.");
+    expect(daySummary([event("Standup", 9, 10)], 1, now)).toBe("1 task for today.");
+    expect(daySummary([], 0, now)).toBe("Nothing left for today.");
+  });
+
+  it("draws the day as an arc from sunrise to sunset", () => {
+    expect(arcPoint(ARC_START)).toEqual({ x: 5, y: 0 });
+    expect(arcPoint((ARC_START + ARC_END) / 2).x).toBe(50);
+    expect(arcPoint(14).y).toBeGreaterThan(arcPoint(8).y);
+    expect(arcPoint(3)).toEqual(arcPoint(ARC_START));
+    expect(arcPath(4).split("L")).toHaveLength(5);
+  });
+
+  it("finds projects with uncommitted work", () => {
+    const project = (name: string, git_status: string | null, last_commit_date: number) => ({ name, git_status, last_commit_date }) as Project;
+    const list = [project("a", "clean", 9), project("b", "1 modified", 1), project("c", null, 5), project("d", "2 untracked", 3)];
+    expect(uncommittedProjects(list).map((p) => p.name)).toEqual(["d", "b"]);
   });
 });

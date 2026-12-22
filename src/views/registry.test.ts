@@ -6,8 +6,7 @@ vi.mock("../lib/ipc", () => ({
   isTauriRuntime: () => false,
 }));
 
-import { VIEWS, getView, viewsByGroup } from "./registry";
-import { VIEW_GROUPS, type ViewGroup } from "./modes";
+import { VIEWS, getView } from "./registry";
 import { getCommands } from "../lib/commands/registry";
 import registrySource from "./registry.tsx?raw";
 import modesSource from "./modes.ts?raw";
@@ -15,7 +14,7 @@ import modesSource from "./modes.ts?raw";
 const FEATURES = ["clipboard", "search", "history", "home", "vaulttasks", "intel", "plugins", "export", "sync", "onboarding"];
 
 describe("view registry", () => {
-  it("contains all 13 existing views with unique modes", () => {
+  it("contains the core views with unique modes", () => {
     const modes = VIEWS.map((v) => v.mode);
     expect(new Set(modes).size).toBe(modes.length);
     expect(modes).toEqual(
@@ -37,37 +36,15 @@ describe("view registry", () => {
     );
   });
 
-  // Feature views join these groups over time, so the assertions check that
-  // the core views keep their group and relative order rather than pinning
-  // the exact membership of each group.
-  it("groups views as knowledge · build · life · system", () => {
-    const groups = viewsByGroup();
-    const inOrder = (group: ViewGroup, expected: string[]) => {
-      const modes = groups.get(group)?.map((v) => v.mode) ?? [];
-      const present = modes.filter((m) => expected.includes(m));
-      expect(present).toEqual(expected);
-    };
-    inOrder("knowledge", ["dashboard", "editor", "search", "graph", "notes", "memory"]);
-    inOrder("build", ["ide", "projects", "terminal"]);
-    inOrder("life", ["calendar", "tasks"]);
-    inOrder("system", ["monitor", "browser"]);
-    expect(VIEW_GROUPS.map((g) => g.id)).toEqual(["knowledge", "build", "life", "system"]);
-    for (const v of VIEWS) expect(VIEW_GROUPS.some((g) => g.id === v.group)).toBe(true);
-  });
-
-  it("keeps view shortcuts unique and within mod+1..9", () => {
-    const shortcuts = VIEWS.map((v) => v.shortcut).filter((s): s is string => Boolean(s));
+  it("keeps view shortcuts unique and leaves the digits to the areas", () => {
+    const shortcuts = VIEWS.map((v) => v.shortcut).filter((x): x is string => Boolean(x));
     expect(new Set(shortcuts).size).toBe(shortcuts.length);
-    // Numbered shortcuts stay in the mod+1..9 range; feature views may use
-    // other chords (e.g. mod+alt+c).
-    for (const s of shortcuts.filter((x) => /^mod\+\d+$/.test(x))) expect(s).toMatch(/^mod\+[1-9]$/);
-    expect(getView("dashboard")?.shortcut).toBe("mod+1");
+    for (const x of shortcuts) expect(x).not.toMatch(/^mod\+\d+$/);
   });
 
-  it("keeps the terminal alive and hides the vault sidebar for the IDE", () => {
+  it("keeps the terminal alive and shows the note tree only next to notes", () => {
     expect(getView("terminal")?.keepAlive).toBe(true);
-    expect(getView("ide")?.hidesVaultSidebar).toBe(true);
-    expect(getView("editor")?.hidesVaultSidebar).toBeFalsy();
+    expect(VIEWS.filter((v) => v.vaultSidebar).map((v) => v.mode)).toEqual(["editor"]);
   });
 
   it("registers a navigation command per view", () => {

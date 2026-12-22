@@ -389,7 +389,7 @@
 .ob-resume {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--statusbar-height) + var(--space-4));
+  bottom: var(--space-5);
   z-index: var(--z-popover);
   display: flex;
   align-items: center;

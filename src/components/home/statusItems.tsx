@@ -1,4 +1,4 @@
-import { Bookmark, Minimize2, Pause, SkipForward, Timer } from "lucide-react";
+import { Bookmark, Minimize2, Pause, SkipForward } from "lucide-react";
 import { useFocusStore } from "../../lib/focusStore";
 import { useHomeStore } from "../../lib/homeStore";
 import { countPins, usePinsStore } from "../../lib/pinsStore";
@@ -8,10 +8,10 @@ import { useFocusEngine, useNow } from "./hooks";
 import { PINS_DRAWER_TOGGLE_ATTR, PinsDrawer } from "./PinsDrawer";
 
 /**
- * Pomodoro timer in the status bar (mm:ss in the phase color; click to
- * start / pause / resume, the arrow skips the phase). It also hosts the
- * timer engine, so it must stay mounted — in Focus Mode it is the one
- * status item that remains visible (`data-focus-keep`).
+ * The running Pomodoro in the toolbar (mm:ss in the phase color; click to
+ * pause / resume, the arrow skips the phase); nothing while none runs. It
+ * also hosts the timer engine, so it must stay mounted — in Focus Mode it is
+ * the one item that remains visible (`data-focus-keep`).
  */
 export function FocusStatusItem() {
   useFocusEngine();
@@ -23,7 +23,7 @@ export function FocusStatusItem() {
   const now = useNow(1000, timer.status === "running");
 
   const exitFocus = focusMode ? (
-    <Tooltip content="Exit focus mode (Esc twice)" shortcut="mod+shift+f" placement="top">
+    <Tooltip content="Exit focus mode (Esc twice)" shortcut="mod+shift+f" placement="bottom">
       <button
         type="button"
         className="statusbar-item home-focus-exit"
@@ -39,19 +39,7 @@ export function FocusStatusItem() {
     </Tooltip>
   ) : null;
 
-  if (timer.phase === "idle") {
-    return (
-      <>
-        {exitFocus}
-        <Tooltip content="Start a Pomodoro" shortcut="mod+alt+t" placement="top">
-          <button type="button" className="statusbar-item home-focus-status" data-focus-keep="" onClick={toggle}>
-            <Timer size={14} />
-            <span className="statusbar-muted">Focus</span>
-          </button>
-        </Tooltip>
-      </>
-    );
-  }
+  if (timer.phase === "idle") return exitFocus;
 
   const running = timer.status === "running";
   const label = phaseLabel(timer.phase);
@@ -63,7 +51,7 @@ export function FocusStatusItem() {
   return (
     <>
       {exitFocus}
-      <Tooltip content={`${label} · ${action}`} shortcut="mod+alt+t" placement="top">
+      <Tooltip content={`${label} · ${action}`} shortcut="mod+alt+t" placement="bottom">
         <button
           type="button"
           className={cx("statusbar-item home-focus-status", `is-${timer.phase}`, `is-${timer.status}`)}
@@ -77,7 +65,7 @@ export function FocusStatusItem() {
         </button>
       </Tooltip>
       {canSkip && (
-        <Tooltip content={skipLabel} placement="top">
+        <Tooltip content={skipLabel} placement="bottom">
           <button
             type="button"
             className="statusbar-item statusbar-icon home-focus-skip"
@@ -100,7 +88,7 @@ export function PinsStatusItem() {
   const toggle = useHomeStore((s) => s.togglePinsDrawer);
   return (
     <>
-      <Tooltip content={open ? "Hide pins" : "Show pins"} shortcut="mod+alt+b" placement="top">
+      <Tooltip content={open ? "Hide pins" : "Show pins"} shortcut="mod+alt+b" placement="bottom">
         <button
           type="button"
           className={cx("statusbar-item home-pins-status", open && "is-active")}

@@ -17,10 +17,13 @@
   cursor: pointer;
   transition:
     background-color var(--motion-fast) var(--ease-standard),
-    border-color var(--motion-fast) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    opacity var(--motion-fast) var(--ease-standard);
+    opacity var(--motion-fast) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+
+.ui-button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .ui-button-sm {
@@ -79,22 +82,14 @@
   opacity: 1;
 }
 
-/* Secondary — raised neutral. */
+/* Secondary — a quiet fill. */
 .ui-button-secondary {
-  background: var(--color-elevated);
-  border-color: var(--color-border);
+  background: var(--color-fill-active);
   color: var(--color-fg-primary);
-  box-shadow: var(--shadow-sm), var(--shadow-inset-top);
 }
 
 .ui-button-secondary:hover:not(:disabled) {
-  border-color: var(--color-border-strong);
-  background-image: linear-gradient(var(--color-fill-hover), var(--color-fill-hover));
-}
-
-.ui-button-secondary:active:not(:disabled) {
-  background-image: linear-gradient(var(--color-fill-active), var(--color-fill-active));
-  box-shadow: none;
+  background: var(--color-fill-strong);
 }
 
 /* Ghost — toolbar / low emphasis. */

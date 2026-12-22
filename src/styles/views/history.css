@@ -646,7 +646,7 @@
 .ui-modal-backdrop:has(> .history-drawer) {
   justify-content: flex-end;
   align-items: stretch;
-  padding: calc(var(--titlebar-height) + var(--space-2)) var(--space-2) calc(var(--statusbar-height) + var(--space-2));
+  padding: calc(var(--toolbar-height) + var(--space-2)) var(--space-2) var(--space-4);
 }
 
 .ui-modal.history-drawer {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  THEME_CHROME_COLOR,
   THEME_STORAGE_KEY,
   applyTheme,
   initTheme,
@@ -61,7 +62,7 @@ describe("theme helpers", () => {
     applyTheme("light");
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(document.documentElement.style.colorScheme).toBe("light");
-    expect(meta.content).toBe("#f1efeb");
+    expect(meta.content).toBe(THEME_CHROME_COLOR.light);
     applyTheme("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
     meta.remove();

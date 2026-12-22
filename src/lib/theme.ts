@@ -23,10 +23,10 @@ export const THEME_STORAGE_KEY = "aether-theme";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-/** Browser chrome / Tauri window tint per theme (matches `--color-surface`). */
+/** Browser chrome / Tauri window tint per theme (matches `--color-chrome`). */
 export const THEME_CHROME_COLOR: Record<ResolvedTheme, string> = {
-  dark: "#181817",
-  light: "#f1efeb",
+  dark: "#111113",
+  light: "#e9e9ee",
 };
 
 /** Parse a stored value; anything unknown falls back to `system`. */

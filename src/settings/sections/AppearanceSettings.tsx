@@ -8,7 +8,7 @@ import { SettingsGroup, SettingsPage, SettingsRow } from "../layout";
 export function AppearanceSettings() {
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
-  const { accent, setAccent, density, setDensity, railExpanded, setRailExpanded } = useAppearanceStore();
+  const { accent, setAccent, density, setDensity } = useAppearanceStore();
 
   return (
     <SettingsPage title="Appearance" description="Make AETHER-OS feel like yours. Changes apply instantly.">
@@ -69,13 +69,6 @@ export function AppearanceSettings() {
                 { value: "compact", label: "Compact" },
               ]}
             />
-          }
-        />
-        <SettingsRow
-          label="Navigation labels"
-          hint="Show workspace names next to the icons in the left rail."
-          control={
-            <Switch checked={railExpanded} onChange={setRailExpanded} aria-label="Show navigation labels" />
           }
         />
       </SettingsGroup>

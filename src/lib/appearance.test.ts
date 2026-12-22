@@ -3,7 +3,7 @@ import {
   ACCENTS,
   ACCENT_STORAGE_KEY,
   DENSITY_STORAGE_KEY,
-  RAIL_EXPANDED_STORAGE_KEY,
+  SIDEBAR_HIDDEN_STORAGE_KEY,
   applyAppearance,
   initAppearance,
   parseAccent,
@@ -14,7 +14,7 @@ import {
 describe("appearance", () => {
   beforeEach(() => {
     localStorage.clear();
-    useAppearanceStore.setState({ accent: "teal", density: "comfortable", railExpanded: false });
+    useAppearanceStore.setState({ accent: "teal", density: "comfortable", sidebarHidden: false });
   });
 
   it("offers 3–4 curated accents with no purple default", () => {
@@ -47,11 +47,11 @@ describe("appearance", () => {
   });
 
   it("toggles and persists the rail label mode", () => {
-    useAppearanceStore.getState().toggleRailExpanded();
-    expect(useAppearanceStore.getState().railExpanded).toBe(true);
-    expect(localStorage.getItem(RAIL_EXPANDED_STORAGE_KEY)).toBe("true");
-    useAppearanceStore.getState().toggleRailExpanded();
-    expect(localStorage.getItem(RAIL_EXPANDED_STORAGE_KEY)).toBe("false");
+    useAppearanceStore.getState().toggleSidebar();
+    expect(useAppearanceStore.getState().sidebarHidden).toBe(true);
+    expect(localStorage.getItem(SIDEBAR_HIDDEN_STORAGE_KEY)).toBe("true");
+    useAppearanceStore.getState().toggleSidebar();
+    expect(localStorage.getItem(SIDEBAR_HIDDEN_STORAGE_KEY)).toBe("false");
   });
 
   it("initAppearance mirrors the store onto the document", () => {

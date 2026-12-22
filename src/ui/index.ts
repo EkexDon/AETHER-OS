@@ -15,6 +15,7 @@ export { Tabs, type TabsProps, type TabItem } from "./Tabs";
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./SegmentedControl";
 export { Modal, type ModalProps, type ModalSize } from "./Modal";
 export { Popover, type PopoverProps } from "./Popover";
+export { Menu, MenuAction, MenuSeparator, type MenuActionProps } from "./Menu";
 export { Tooltip, type TooltipProps } from "./Tooltip";
 export { Kbd, type KbdProps } from "./Kbd";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";

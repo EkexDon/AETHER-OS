@@ -4,6 +4,8 @@ import { useAppearanceStore } from "../appearance";
 import { useShellStore } from "../../shell/shellStore";
 import { toast, type ToastApi } from "../../ui/Toast";
 import type { ViewMode } from "../../views/modes";
+import type { AreaId } from "../../views/areas";
+import { openArea, stepTab } from "../../shell/navigate";
 
 /**
  * Everything a command may need to do. Built fresh from the global stores
@@ -20,9 +22,12 @@ export interface CommandContext {
   openWebClipper: () => void;
   openShortcuts: () => void;
   openNewNote: () => void;
+  openCreate: (kind: "event" | "task") => void;
+  openArea: (id: AreaId) => void;
+  stepTab: (step: 1 | -1) => void;
   toggleTheme: () => void;
   setThemePreference: (preference: "system" | "light" | "dark") => void;
-  toggleRailLabels: () => void;
+  toggleSidebar: () => void;
   toggleDensity: () => void;
   toggleAgentPanel: () => void;
   toast: ToastApi;
@@ -48,9 +53,12 @@ export function createCommandContext(): CommandContext {
     openWebClipper: () => useShellStore.getState().setWebClipperOpen(true),
     openShortcuts: () => useShellStore.getState().toggleShortcuts(),
     openNewNote: () => useShellStore.getState().setNewNoteOpen(true),
+    openCreate: (kind) => useShellStore.getState().setCreating(kind),
+    openArea,
+    stepTab,
     toggleTheme: () => useThemeStore.getState().toggle(),
     setThemePreference: (preference) => useThemeStore.getState().setPreference(preference),
-    toggleRailLabels: () => useAppearanceStore.getState().toggleRailExpanded(),
+    toggleSidebar: () => useAppearanceStore.getState().toggleSidebar(),
     toggleDensity: () => {
       const a = useAppearanceStore.getState();
       a.setDensity(a.density === "compact" ? "comfortable" : "compact");
