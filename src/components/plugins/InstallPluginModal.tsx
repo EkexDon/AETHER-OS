@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileArchive, FolderOpen, PackagePlus } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../../lib/dialog";
 import { isMockRuntime, isTauriRuntime } from "../../lib/ipc";
 import { usePluginsStore } from "../../lib/pluginsStore";
 import { Button, Input, Modal, useToast } from "../../ui";

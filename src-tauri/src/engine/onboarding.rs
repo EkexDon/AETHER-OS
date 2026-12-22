@@ -23,6 +23,7 @@
 //! user's home folder, model names are validated before they reach Ollama and
 //! only fixed file names inside the data directory are read.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -37,6 +38,7 @@ use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
 use crate::engine::error::AetherError;
+use crate::engine::shell_env::user_folder;
 
 /// Wizard state file inside the app data directory.
 pub const STATE_FILE: &str = "onboarding.json";
@@ -533,7 +535,7 @@ pub struct ScanRoot {
 pub fn default_scan_roots(home: &Path) -> Vec<ScanRoot> {
     vec![
         ScanRoot {
-            path: home.join("Documents"),
+            path: user_folder(home, "Documents"),
             max_depth: 2,
         },
         ScanRoot {
@@ -575,7 +577,7 @@ pub fn resolve_new_vault_path(input: &str, allowed_root: &Path) -> Result<PathBu
             "the vault folder must not contain '.' or '..': {trimmed}"
         )));
     }
-    let root = fs::canonicalize(allowed_root)?;
+    let root = crate::engine::fs_guard::canonicalize(allowed_root)?;
 
     // Canonicalize the deepest existing ancestor, then re-append the rest.
     let mut existing = path.as_path();
@@ -589,11 +591,15 @@ pub fn resolve_new_vault_path(input: &str, allowed_root: &Path) -> Result<PathBu
             .parent()
             .ok_or_else(|| AetherError::InvalidInput(format!("invalid vault folder: {trimmed}")))?;
     }
-    let mut resolved = fs::canonicalize(existing)?;
+    let mut resolved = crate::engine::fs_guard::canonicalize(existing)?;
     for part in missing.iter().rev() {
         resolved.push(part);
     }
-    if !resolved.starts_with(&root) || resolved == root {
+    // On Windows many people keep their own things on a second drive.
+    let other_drive = cfg!(windows)
+        && resolved.components().next() != root.components().next()
+        && !crate::engine::fs_guard::is_system_location(&resolved);
+    if (!resolved.starts_with(&root) && !other_drive) || resolved == root {
         return Err(AetherError::InvalidInput(format!(
             "the new vault must be a folder inside your home folder ({})",
             root.display()
@@ -605,7 +611,7 @@ pub fn resolve_new_vault_path(input: &str, allowed_root: &Path) -> Result<PathBu
 /// A free location for a new vault: `~/Documents/AETHER Notes`, or
 /// `AETHER Notes 2`, `3`, … when taken (an empty folder counts as free).
 pub fn suggest_vault_path(home: &Path) -> PathBuf {
-    let documents = home.join("Documents");
+    let documents = user_folder(home, "Documents");
     let base = if documents.is_dir() {
         documents
     } else {
@@ -674,7 +680,7 @@ pub fn create_starter_vault(
     }
 
     Ok(VaultInfo {
-        path: target.to_string_lossy().to_string(),
+        path: target.ui(),
         name: folder_name(target),
         note_count: files.len(),
         kind: VaultKind::Plain,
@@ -814,8 +820,8 @@ Mermaid diagrams render in the preview:\n\n\
 
 fn folder_name(path: &Path) -> String {
     path.file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string_lossy().to_string())
+        .map(|n| n.ui())
+        .unwrap_or_else(|| path.ui())
 }
 
 /// Classify a folder: NoPes (`.nopes/`), Obsidian (`.obsidian/`), a plain
@@ -880,7 +886,7 @@ pub fn detect_vaults(roots: &[ScanRoot]) -> Vec<VaultInfo> {
             if !entry.file_type().is_dir() {
                 continue;
             }
-            let name = entry.file_name().to_string_lossy().to_string();
+            let name = entry.file_name().ui();
             if name.starts_with('.') || SKIP_DIRS.contains(&name.as_str()) {
                 walker.skip_current_dir();
                 continue;
@@ -889,13 +895,13 @@ pub fn detect_vaults(roots: &[ScanRoot]) -> Vec<VaultInfo> {
                 continue;
             };
             walker.skip_current_dir();
-            let canonical =
-                fs::canonicalize(entry.path()).unwrap_or_else(|_| entry.path().to_path_buf());
+            let canonical = crate::engine::fs_guard::canonicalize(entry.path())
+                .unwrap_or_else(|_| entry.path().to_path_buf());
             if !seen.insert(canonical.clone()) {
                 continue;
             }
             found.push(VaultInfo {
-                path: canonical.to_string_lossy().to_string(),
+                path: canonical.ui(),
                 name,
                 note_count: count_notes(&canonical),
                 kind,
@@ -1251,7 +1257,7 @@ pub fn data_locations(data_dir: &Path) -> Result<Vec<DataLocation>, AetherError>
     let mut out = Vec::new();
     for entry in fs::read_dir(data_dir)? {
         let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_string();
+        let name = entry.file_name().ui();
         if name == ".DS_Store" || name.ends_with(".tmp") {
             continue;
         }
@@ -1265,7 +1271,7 @@ pub fn data_locations(data_dir: &Path) -> Result<Vec<DataLocation>, AetherError>
         out.push(DataLocation {
             description: describe_entry(&name).to_owned(),
             name,
-            path: path.to_string_lossy().to_string(),
+            path: path.ui(),
             is_dir: file_type.is_dir(),
             size_bytes,
         });
@@ -1290,7 +1296,7 @@ pub struct AppLogTail {
 /// `<data_dir>/logs/aether.log`. A missing log yields empty content.
 pub fn read_log_tail(data_dir: &Path, max_bytes: u64) -> Result<AppLogTail, AetherError> {
     let path = data_dir.join("logs").join("aether.log");
-    let display = path.to_string_lossy().to_string();
+    let display = path.ui();
     if !path.is_file() {
         return Ok(AppLogTail {
             path: display,
@@ -1354,7 +1360,7 @@ pub fn reset_app_data(
     }
     let name = data_dir
         .file_name()
-        .map(|n| n.to_string_lossy().to_string())
+        .map(|n| n.ui())
         .filter(|n| !n.is_empty())
         .ok_or_else(|| AetherError::InvalidInput("refusing to reset this folder".to_owned()))?;
     let parent = data_dir
@@ -1653,9 +1659,9 @@ mod tests {
         for bad in [
             String::new(),
             "relative/vault".to_owned(),
-            home.path().join("../escape").to_string_lossy().to_string(),
-            outside.path().join("Vault").to_string_lossy().to_string(),
-            home.path().to_string_lossy().to_string(),
+            home.path().join("../escape").ui(),
+            outside.path().join("Vault").ui(),
+            home.path().ui(),
         ] {
             assert!(
                 resolve_new_vault_path(&bad, home.path()).is_err(),

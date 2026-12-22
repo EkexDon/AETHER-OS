@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -55,7 +56,7 @@ impl Workspace {
     {
         let roots = roots
             .into_iter()
-            .filter_map(|r| std::fs::canonicalize(r.as_ref()).ok())
+            .filter_map(|r| crate::engine::fs_guard::canonicalize(r.as_ref()).ok())
             .collect();
         Self { roots }
     }
@@ -74,7 +75,7 @@ impl Workspace {
     /// Resolve a path that must already exist.
     pub fn resolve_existing(&self, path: &str) -> Result<PathBuf, AetherError> {
         let requested = Path::new(path);
-        let canonical = std::fs::canonicalize(requested)
+        let canonical = crate::engine::fs_guard::canonicalize(requested)
             .map_err(|_| AetherError::InvalidInput(format!("no such path: {path}")))?;
         if !self.contains(&canonical) {
             return Err(Self::deny(requested));
@@ -98,7 +99,7 @@ impl Workspace {
         if file_name == std::ffi::OsStr::new("..") || file_name == std::ffi::OsStr::new(".") {
             return Err(Self::deny(requested));
         }
-        let canonical_parent = std::fs::canonicalize(parent).map_err(|_| {
+        let canonical_parent = crate::engine::fs_guard::canonicalize(parent).map_err(|_| {
             AetherError::InvalidInput(format!(
                 "parent directory does not exist: {}",
                 parent.display()
@@ -128,7 +129,7 @@ impl Workspace {
         let mut entries = Vec::new();
         for entry in std::fs::read_dir(&dir)? {
             let entry = entry?;
-            let name = entry.file_name().to_string_lossy().to_string();
+            let name = entry.file_name().ui();
             let metadata = match entry.metadata() {
                 Ok(m) => m,
                 Err(_) => continue, // broken symlink or a race with a delete
@@ -139,7 +140,7 @@ impl Workspace {
             }
             entries.push(FsEntry {
                 name,
-                path: entry.path().to_string_lossy().to_string(),
+                path: entry.path().ui(),
                 is_dir,
                 size: if is_dir { 0 } else { metadata.len() },
             });
@@ -205,7 +206,7 @@ impl Workspace {
             )));
         }
         std::fs::write(&file, content)?;
-        Ok(file.to_string_lossy().to_string())
+        Ok(file.ui())
     }
 
     pub fn create_dir(&self, path: &str) -> Result<String, AetherError> {
@@ -217,7 +218,7 @@ impl Workspace {
             )));
         }
         std::fs::create_dir(&dir)?;
-        Ok(dir.to_string_lossy().to_string())
+        Ok(dir.ui())
     }
 
     /// A file or folder that may be renamed or thrown away: inside a root,
@@ -239,7 +240,8 @@ impl Workspace {
     pub fn rename(&self, path: &str, name: &str) -> Result<String, AetherError> {
         let item = self.changeable(path)?;
         let target = item.with_file_name(valid_name(name)?);
-        let same = std::fs::canonicalize(&target).ok() == std::fs::canonicalize(&item).ok();
+        let same = crate::engine::fs_guard::canonicalize(&target).ok()
+            == crate::engine::fs_guard::canonicalize(&item).ok();
         if target != item && std::fs::symlink_metadata(&target).is_ok() && !same {
             return Err(AetherError::Message(format!(
                 "“{}” is already there.",
@@ -247,13 +249,14 @@ impl Workspace {
             )));
         }
         std::fs::rename(&item, &target)?;
-        Ok(target.to_string_lossy().to_string())
+        Ok(target.ui())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{FsEntry, Workspace, MAX_EDITABLE_BYTES};
+    use crate::engine::fs_guard::UiPath as _;
     use std::path::Path;
 
     fn write(path: &Path, content: &str) {
@@ -268,8 +271,8 @@ mod tests {
         write(&root.join("src/a.rs"), "a");
         write(&root.join("src/b.rs"), "b");
         write(&dir.path().join("outside.txt"), "x");
-        let ws = Workspace::new(vec![root.to_string_lossy().to_string()]);
-        let at = |rel: &str| root.join(rel).to_string_lossy().to_string();
+        let ws = Workspace::new(vec![root.ui()]);
+        let at = |rel: &str| root.join(rel).ui();
 
         let renamed = ws.rename(&at("src/a.rs"), "main.rs").expect("rename");
         assert!(renamed.ends_with("main.rs"));
@@ -347,7 +350,7 @@ mod tests {
         write(&file, "fn main() {}");
 
         let ws = Workspace::new([root.path()]);
-        let path = file.to_string_lossy().to_string();
+        let path = file.ui();
         assert_eq!(
             ws.read_file(&path).expect("read must succeed"),
             "fn main() {}"
@@ -438,7 +441,7 @@ mod tests {
     fn paths_stay_inside_the_roots() {
         let root_dir = tempfile::tempdir().expect("root");
         let outside = tempfile::tempdir().expect("outside");
-        let root = std::fs::canonicalize(root_dir.path()).expect("canonical");
+        let root = crate::engine::fs_guard::canonicalize(root_dir.path()).expect("canonical");
         std::fs::create_dir(root.join("src")).expect("mkdir");
         write(&root.join("src/main.rs"), "fn main() {}");
         write(&outside.path().join("secret.txt"), "secret");
@@ -558,10 +561,7 @@ mod tests {
     #[test]
     fn drops_roots_that_do_not_exist() {
         let root = tempfile::tempdir().expect("temp dir must be created");
-        let ws = Workspace::new([
-            root.path().to_string_lossy().to_string(),
-            "/nope/missing".to_owned(),
-        ]);
+        let ws = Workspace::new([root.path().ui(), "/nope/missing".to_owned()]);
         assert_eq!(ws.roots().len(), 1);
     }
 

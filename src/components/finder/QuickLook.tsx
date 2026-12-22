@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Columns2, FolderOpen, X } from "lucide-react";
-import type { FileEntry } from "../../types";
 import { fileSize } from "../../lib/finder/format";
 import { isReadable, readBeside } from "../../lib/finder/reading";
 import { useQuickLook } from "../../lib/finder/store";

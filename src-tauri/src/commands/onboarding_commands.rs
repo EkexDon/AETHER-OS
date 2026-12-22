@@ -1,6 +1,7 @@
 //! Tauri commands for the first-run wizard and the Settings sections of the
 //! `onboarding` feature. See `engine/onboarding.rs`.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -79,9 +80,7 @@ pub async fn cmd_onboarding_detect_vaults(app: AppHandle) -> Result<Vec<VaultInf
 /// A free default location for a new vault (`~/Documents/AETHER Vault`).
 #[tauri::command]
 pub async fn cmd_onboarding_suggest_vault_path(app: AppHandle) -> Result<String, String> {
-    Ok(suggest_vault_path(&home_dir(&app)?)
-        .to_string_lossy()
-        .to_string())
+    Ok(suggest_vault_path(&home_dir(&app)?).ui())
 }
 
 /// RAM, cores and architecture for the model recommendation.
@@ -232,7 +231,7 @@ pub async fn cmd_onboarding_reset_app_data(
         handle.request_restart();
     });
     Ok(ResetOutcome {
-        backup_path: backup.to_string_lossy().to_string(),
+        backup_path: backup.ui(),
         kept,
         restarting: true,
     })

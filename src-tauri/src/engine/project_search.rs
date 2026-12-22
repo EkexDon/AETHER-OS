@@ -1,6 +1,7 @@
 //! Find in project: text search over a code folder. Follows `.gitignore`,
 //! skips binaries and huge files.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::Path;
 
 use ignore::WalkBuilder;
@@ -116,7 +117,7 @@ pub fn search_project(
         }
         if !hits.is_empty() {
             result.files.push(FileHits {
-                path: entry.path().to_string_lossy().to_string(),
+                path: entry.path().ui(),
                 relative: entry
                     .path()
                     .strip_prefix(root)

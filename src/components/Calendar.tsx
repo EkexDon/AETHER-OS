@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft, ChevronRight, Plus, Bell, Download, Trash2, MapPin, Users, Tag, Repeat,
 } from "lucide-react";
@@ -7,7 +7,7 @@ import {
   startOfMonth, endOfMonth, addWeeks, subWeeks, isSameDay, eachDayOfInterval, differenceInCalendarDays,
 } from "date-fns";
 import { useAetherStore } from "../lib/store";
-import { listCalendarEvents, deleteCalendarEvent } from "../lib/ipc";
+import { listCalendarEvents } from "../lib/ipc";
 import { CALENDAR_COLORS, DEFAULT_CALENDAR_COLOR } from "../lib/calendarColors";
 import type { CalendarEvent, CalendarView as CalendarViewType } from "../types";
 import { Button, IconButton, Input, Popover, SegmentedControl, useToast } from "../ui";

@@ -7,6 +7,7 @@
 //! Unix the command gets its own process group, so a timeout kills the whole
 //! tree — `sh` and everything it started — instead of leaving orphans behind.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -125,7 +126,7 @@ pub fn resolve_cwd(
             }
         }
     };
-    let canonical = std::fs::canonicalize(&candidate).map_err(|_| {
+    let canonical = crate::engine::fs_guard::canonicalize(&candidate).map_err(|_| {
         AetherError::InvalidInput(format!(
             "working directory does not exist: {}",
             candidate.display()
@@ -369,7 +370,7 @@ async fn run_shell_with(
 
     Ok(CommandOutput {
         command: command.to_owned(),
-        cwd: cwd.to_string_lossy().into_owned(),
+        cwd: cwd.ui(),
         exit_code,
         stdout,
         stderr,
@@ -384,7 +385,7 @@ mod tests {
     use super::*;
 
     fn canonical(dir: &tempfile::TempDir) -> PathBuf {
-        std::fs::canonicalize(dir.path()).expect("canonicalize")
+        crate::engine::fs_guard::canonicalize(dir.path()).expect("canonicalize")
     }
 
     #[test]

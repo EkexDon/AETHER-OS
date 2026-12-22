@@ -31,6 +31,7 @@ import { ExportOptionsForm } from "./ExportOptionsForm";
 import { DestinationField } from "./DestinationField";
 import { PreviewPane } from "./PreviewPane";
 import { ExportReport, type ExportResult } from "./ExportReport";
+import { isAbsolutePath } from "../../lib/paths";
 
 const FLOWS: Record<ExportFlow, { title: string; description: string; icon: LucideIcon; action: string }> = {
   html: {
@@ -142,7 +143,7 @@ export function ExportWizard({ flow, initialScope, onClose }: ExportWizardProps)
     !running &&
     !!preview &&
     !scopeError &&
-    destination.trim().startsWith("/") &&
+    isAbsolutePath(destination) &&
     (!inside || options.allow_inside_vault);
 
   const openPath = async (path: string, reveal: boolean) => {

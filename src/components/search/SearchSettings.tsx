@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "../../lib/dialog";
 import { FolderPlus, History, Keyboard, RefreshCw, X } from "lucide-react";
 import type { SearchKind, SearchSettings as Settings, SearchStatus } from "../../types";
 import {
@@ -177,7 +177,7 @@ export function SearchSettings() {
       title="Search"
       description="The launcher (⌘K) and the Search view search one local index of your notes, projects, files, apps, events, tasks, memory and AI conversations."
     >
-      <SettingsGroup title="Launcher" description="Open the launcher from anywhere on your Mac, even when AETHER-OS is in the background.">
+      <SettingsGroup title="Launcher" description="Open the launcher from anywhere on your computer, even when AETHER-OS is in the background.">
         <SettingsRow
           label="System-wide shortcut"
           hint={

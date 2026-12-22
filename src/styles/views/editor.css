@@ -1355,12 +1355,26 @@
   outline: 2px solid var(--color-focus);
 }
 
-.ProseMirror .md-math-block {
+.ProseMirror .md-math.is-display {
   display: block;
-  margin: 1em 0;
+  margin: 0.75em 0;
   padding: var(--space-2) 0;
   overflow-x: auto;
   text-align: center;
+}
+
+/* KaTeX brings margins of its own, and a block inside a line adds two empty ones. */
+.ProseMirror .md-math.is-display .md-math-picture {
+  display: block;
+}
+
+.ProseMirror .md-math .katex-display {
+  margin: 0;
+}
+
+/* No empty line below a formula that ends its paragraph. */
+.ProseMirror .md-math.is-display ~ .ProseMirror-trailingBreak:last-child {
+  display: none;
 }
 
 .ProseMirror .md-math .is-wrong {

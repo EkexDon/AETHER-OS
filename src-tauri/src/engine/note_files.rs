@@ -15,6 +15,7 @@ mod trash;
 #[cfg(test)]
 mod tests;
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -90,9 +91,9 @@ impl Vault {
     /// The UI path of a vault-relative (`/`-separated) path.
     fn ui(&self, rel: &str) -> String {
         if rel.is_empty() {
-            return self.shown.to_string_lossy().into_owned();
+            return self.shown.ui();
         }
-        self.shown.join(rel).to_string_lossy().into_owned()
+        self.shown.join(rel).ui()
     }
 
     fn abs(&self, rel: &str) -> PathBuf {
@@ -123,7 +124,7 @@ impl Vault {
                 "symbolic links cannot be changed from here: {input}"
             )));
         }
-        let canonical = std::fs::canonicalize(&candidate)?;
+        let canonical = crate::engine::fs_guard::canonicalize(&candidate)?;
         if !canonical.starts_with(&self.root) || canonical == self.root {
             return Err(invalid(format!("path is outside the vault: {input}")));
         }
@@ -156,7 +157,7 @@ impl Vault {
         } else {
             self.root.join(trimmed.trim_start_matches('/'))
         };
-        let canonical = std::fs::canonicalize(&candidate)
+        let canonical = crate::engine::fs_guard::canonicalize(&candidate)
             .map_err(|_| invalid(format!("folder not found: {trimmed}")))?;
         if canonical == self.root {
             return Ok(String::new());
@@ -413,7 +414,7 @@ pub fn move_note(
         validate_note_name(links::strip_md(name_of(&to)))?;
     }
     std::fs::create_dir_all(vault.abs(parent_of(&to)))?;
-    if !std::fs::canonicalize(vault.abs(parent_of(&to)))?.starts_with(&vault.root) {
+    if !crate::engine::fs_guard::canonicalize(vault.abs(parent_of(&to)))?.starts_with(&vault.root) {
         return Err(outside());
     }
     relocate(reader, &vault, item, to)
@@ -471,7 +472,7 @@ fn relocate(
     let mut targets: HashMap<PathBuf, ()> = HashMap::new();
     for (rel, content, count) in edits {
         // A symlinked note is edited at its target, if that is in the vault.
-        let written = std::fs::canonicalize(vault.abs(&rel))
+        let written = crate::engine::fs_guard::canonicalize(vault.abs(&rel))
             .map_err(AetherError::from)
             .and_then(|real| {
                 if !real.starts_with(&vault.root)

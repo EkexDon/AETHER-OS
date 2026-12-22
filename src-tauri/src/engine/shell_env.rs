@@ -23,6 +23,7 @@
 // tests alone.
 #![cfg_attr(not(unix), allow(dead_code))]
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -213,16 +214,55 @@ pub fn user_shell() -> Option<PathBuf> {
 /// zsh / bash / sh that exists (PowerShell on Windows).
 pub fn default_terminal_shell() -> String {
     if cfg!(windows) {
-        return "powershell.exe".to_owned();
+        // PowerShell 7 where it is installed, else the one Windows brings.
+        let newer = crate::engine::lsp::find_in_path("pwsh");
+        return newer.map_or_else(|| "powershell.exe".to_owned(), |path| path.ui());
     }
     if let Some(shell) = user_shell() {
-        return shell.to_string_lossy().into_owned();
+        return shell.ui();
     }
     ["/bin/zsh", "/bin/bash", "/usr/bin/bash", "/bin/sh"]
         .into_iter()
         .find(|p| Path::new(p).is_file())
         .unwrap_or("/bin/sh")
         .to_owned()
+}
+
+/// Whether `shell` is one of the two PowerShells.
+pub fn is_powershell(shell: &str) -> bool {
+    let name = shell.rsplit(['/', '\\']).next().unwrap_or(shell);
+    matches!(
+        name.to_lowercase().trim_end_matches(".exe"),
+        "powershell" | "pwsh"
+    )
+}
+
+/// One of the usual folders below `home`: `Documents`, `Desktop`, ….
+///
+/// People move them (OneDrive, another drive) and Linux names them in the
+/// person's language, so for the real home folder the system is asked. It
+/// need not exist.
+pub fn user_folder(home: &Path, name: &str) -> PathBuf {
+    let own = dirs::home_dir().is_some_and(|dir| same_folder(&dir, home));
+    let known = match name {
+        _ if !own => None,
+        "Desktop" => dirs::desktop_dir(),
+        "Documents" => dirs::document_dir(),
+        "Downloads" => dirs::download_dir(),
+        "Pictures" => dirs::picture_dir(),
+        "Music" => dirs::audio_dir(),
+        "Movies" | "Videos" => dirs::video_dir(),
+        _ => None,
+    };
+    known
+        // Linux points folders that were switched off at the home folder.
+        .filter(|dir| dir.is_dir() && !same_folder(dir, home))
+        .unwrap_or_else(|| home.join(name))
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| crate::engine::fs_guard::canonicalize(p).unwrap_or_else(|_| p.into());
+    real(a) == real(b)
 }
 
 /// The user's home folder (`HOME`, `USERPROFILE` on Windows).
@@ -342,7 +382,7 @@ fn existing_fallbacks(home: Option<&Path>) -> Vec<String> {
         if let Ok(entries) = std::fs::read_dir(&versions) {
             let names: Vec<String> = entries
                 .filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .map(|e| e.file_name().ui())
                 .collect();
             if let Some(latest) = latest_node_version(names.iter().map(String::as_str)) {
                 dirs.insert(0, versions.join(latest).join("bin"));
@@ -351,7 +391,7 @@ fn existing_fallbacks(home: Option<&Path>) -> Vec<String> {
     }
     dirs.into_iter()
         .filter(|d| d.is_dir())
-        .map(|d| d.to_string_lossy().into_owned())
+        .map(|d| d.ui())
         .collect()
 }
 
@@ -529,6 +569,27 @@ mod tests {
         assert!(is_system_dir("/System/Cryptexes/App/usr/bin"));
         assert!(!is_system_dir("/opt/homebrew/bin"));
         assert!(!is_system_dir("/usr/bin/../../tmp/evil"));
+    }
+
+    #[test]
+    fn tells_powershell_from_other_shells() {
+        assert!(is_powershell("powershell.exe"));
+        assert!(is_powershell(r"C:\Program Files\PowerShell\7\pwsh.EXE"));
+        assert!(!is_powershell("/bin/zsh"));
+        assert!(!is_powershell("cmd.exe"));
+    }
+
+    #[test]
+    fn usual_folders_of_another_home_are_taken_by_name() {
+        let home = tempfile::tempdir().expect("home");
+        assert_eq!(
+            user_folder(home.path(), "Documents"),
+            home.path().join("Documents")
+        );
+        // The real ones: wherever they are, never the home folder itself.
+        if let Some(home) = home_dir() {
+            assert_ne!(user_folder(&home, "Documents"), home);
+        }
     }
 
     #[test]

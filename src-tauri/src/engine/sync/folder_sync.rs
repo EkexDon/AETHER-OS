@@ -40,6 +40,7 @@
 //! Tombstones are kept for 30 days. Unreferenced blobs are garbage collected
 //! after a 7-day grace period, once a day.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -423,10 +424,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], mtime_ms: Option<i64>) -> Result<
         .parent()
         .ok_or_else(|| AetherError::Sync("path has no parent directory".into()))?;
     std::fs::create_dir_all(parent)?;
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let name = path.file_name().map(|n| n.ui()).unwrap_or_default();
     let mut suffix = [0u8; 6];
     rand::rngs::OsRng.fill_bytes(&mut suffix);
     let tmp = parent.join(format!(".{name}{TMP_MARKER}{}", hex::encode(suffix)));
@@ -461,7 +459,7 @@ fn move_unique(path: &Path, dest: &Path) -> Result<PathBuf, AetherError> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let dest_str = dest.to_string_lossy().to_string();
+    let dest_str = dest.ui();
     for n in 1..10_000u32 {
         let candidate = PathBuf::from(conflict::numbered_path(&dest_str, n));
         if !candidate.exists() {
@@ -594,7 +592,7 @@ impl Roots {
         let parent = abs
             .parent()
             .ok_or_else(|| AetherError::Sync("path has no parent".into()))?;
-        let canonical_root = std::fs::canonicalize(&root)?;
+        let canonical_root = crate::engine::fs_guard::canonicalize(&root)?;
         fs_guard::create_dir_all_within(&canonical_root, parent).map_err(|_| {
             AetherError::Sync(format!("refusing to write outside the sync roots: {path}"))
         })?;
@@ -611,9 +609,11 @@ impl Roots {
                 "refusing to touch a file outside the sync roots: {path}"
             ))
         };
-        let root = std::fs::canonicalize(self.root_of(ns)?).map_err(|_| outside())?;
+        let root =
+            crate::engine::fs_guard::canonicalize(self.root_of(ns)?).map_err(|_| outside())?;
         let parent = abs.parent().ok_or_else(outside)?;
-        let canonical_parent = std::fs::canonicalize(parent).map_err(|_| outside())?;
+        let canonical_parent =
+            crate::engine::fs_guard::canonicalize(parent).map_err(|_| outside())?;
         if !canonical_parent.starts_with(&root) {
             return Err(outside());
         }
@@ -693,10 +693,7 @@ fn scan_tree(
             let Ok(rel) = entry.path().strip_prefix(root) else {
                 return false;
             };
-            let comps: Vec<String> = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().to_string())
-                .collect();
+            let comps: Vec<String> = rel.components().map(|c| c.as_os_str().ui()).collect();
             let refs: Vec<&str> = comps.iter().map(String::as_str).collect();
             // Directories are pruned by the vault exclusion rules; files are
             // judged by `accept` below.
@@ -727,7 +724,7 @@ fn scan_tree(
         }
         if !utf8 {
             out.issues.push(SyncIssue::new(
-                rel.to_string_lossy().to_string(),
+                rel.ui(),
                 "file name is not valid UTF-8; skipped",
             ));
             continue;
@@ -1367,7 +1364,7 @@ impl RoundContext<'_> {
         // The trash folder (e.g. a symlinked `.trash`) must not lead out of
         // the root either.
         if let Some(parent) = dest.parent() {
-            let canonical_root = std::fs::canonicalize(&trash_root)?;
+            let canonical_root = crate::engine::fs_guard::canonicalize(&trash_root)?;
             fs_guard::create_dir_all_within(&canonical_root, parent).map_err(|_| {
                 AetherError::Sync(format!(
                     "refusing to move {path} to a trash folder outside the sync roots"
@@ -2361,7 +2358,7 @@ mod tests {
         assert_eq!(mtime, 1_700_000_000_000);
         let names: Vec<String> = std::fs::read_dir(dir.path().join("sub"))
             .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .map(|e| e.unwrap().file_name().ui())
             .collect();
         assert_eq!(names, vec!["file.txt"]);
     }

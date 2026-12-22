@@ -36,7 +36,9 @@ export function uriToPath(uri: string): string {
     .map(decodeURIComponent)
     .join("/");
   // file:///a/b has an empty authority segment → leading slash.
-  return decoded.startsWith("//") ? decoded.slice(1) : decoded;
+  const path = decoded.startsWith("//") ? decoded.slice(1) : decoded;
+  // file:///c%3A/x on Windows: no slash in front, and the drive as we write it.
+  return path.replace(/^\/([a-z]):\//i, (_, drive: string) => `${drive.toUpperCase()}:/`);
 }
 
 // ── Position math ────────────────────────────────────────────

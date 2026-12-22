@@ -41,7 +41,7 @@ vi.mock("../lib/ipc", () => ({
 }));
 
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Terminal } from "./Terminal";
+import { Terminal, whenPrompted } from "./Terminal";
 
 describe("Terminal", () => {
   beforeEach(() => {
@@ -165,5 +165,34 @@ describe("Terminal", () => {
       configurable: true,
       get: () => 0,
     });
+  });
+});
+
+describe("whenPrompted", () => {
+  it("waits until the shell has shown something and is quiet", () => {
+    vi.useFakeTimers();
+    let written = () => undefined as void;
+    let line = "";
+    const dispose = vi.fn();
+    const term = {
+      onWriteParsed: (listener: () => void) => ((written = listener), { dispose }),
+      buffer: { active: { length: 1, getLine: () => ({ translateToString: () => line }) } },
+    };
+    const then = vi.fn();
+    whenPrompted(term as never, then);
+    // PowerShell clears the screen at once and shows its prompt much later.
+    written();
+    vi.advanceTimersByTime(3000);
+    expect(then).not.toHaveBeenCalled();
+    line = "PS C:\\Users\\Ada>";
+    written();
+    vi.advanceTimersByTime(200);
+    written();
+    vi.advanceTimersByTime(200);
+    expect(then).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60);
+    expect(then).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

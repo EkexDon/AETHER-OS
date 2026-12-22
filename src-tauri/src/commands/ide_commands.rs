@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use tauri::State;
 
 use crate::commands::project_commands::ProjectDirsConfig;
@@ -30,11 +31,7 @@ pub(crate) fn workspace(state: &State<'_, AppState>) -> Workspace {
 
 #[tauri::command]
 pub async fn cmd_ide_roots(state: State<'_, AppState>) -> Result<Vec<String>, AetherError> {
-    Ok(workspace(&state)
-        .roots()
-        .iter()
-        .map(|p| p.to_string_lossy().to_string())
-        .collect())
+    Ok(workspace(&state).roots().iter().map(|p| p.ui()).collect())
 }
 
 #[tauri::command]

@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::path::Path;
 
 use serde_json::Value;
@@ -12,7 +13,7 @@ const LSP_EVENT: &str = "lsp-message";
 
 fn validate_root(state: &State<'_, AppState>, root_path: &str) -> Result<String, AetherError> {
     let resolved = workspace(state).resolve_existing(root_path)?;
-    Ok(resolved.to_string_lossy().to_string())
+    Ok(resolved.ui())
 }
 
 /// Start (or attach to) the language server for `language` rooted at

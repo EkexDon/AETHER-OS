@@ -36,7 +36,6 @@ import { usePlannerStore } from "../../lib/plannerStore";
 import { languageSign } from "../../lib/projects/languages";
 import { useProjectsStore } from "../../lib/projects/store";
 import { editorLabel } from "../../lib/search/actions";
-import { isMacPlatform } from "../../lib/shortcuts";
 import { useAetherStore } from "../../lib/store";
 import { todayIso } from "../../lib/vaulttasks/dates";
 import { useShellStore } from "../../shell/shellStore";
@@ -44,6 +43,7 @@ import { Badge, Button, Checkbox, IconButton, Input, Menu, MenuAction, Popover, 
 import { MarkdownRenderer } from "../MarkdownRenderer";
 import { useNow } from "../home/hooks";
 import { RemoteActions } from "./RemoteActions";
+import { fileManagerName, shortenHome } from "../../lib/paths";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Shown as the project's front page, first match wins. */
@@ -106,7 +106,7 @@ export function ProjectPage({ path, project }: { path: string; project: Project 
           </span>
           <div className="project-head-text">
             <h1>{name}</h1>
-            <p title={path}>{path.replace(/^\/Users\/[^/]+|^\/home\/[^/]+/, "~")}</p>
+            <p title={path}>{shortenHome(path)}</p>
           </div>
           <Button iconLeft={<SquareTerminal size={16} />} onClick={() => openTerminal(path)}>
             Terminal
@@ -129,7 +129,7 @@ export function ProjectPage({ path, project }: { path: string; project: Project 
                 )}
                 <MenuAction
                   icon={Folder}
-                  label={isMacPlatform() ? "Show in Finder" : "Show the folder"}
+                  label={`Show in ${fileManagerName()}`}
                   onSelect={() => {
                     close();
                     void openInFinder(path).catch(report("Could not open the folder"));

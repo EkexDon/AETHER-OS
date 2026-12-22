@@ -4,6 +4,7 @@
 //! `![[embeds]]` are rewritten into standard relative Markdown links so the
 //! bundle reads well in any Markdown tool (GitHub, VS Code, Typora, …).
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeSet, HashSet};
 use std::io::{BufWriter, Write};
 use std::path::Path;
@@ -288,7 +289,7 @@ pub fn export_bundle(
 
     let file_name = out_path
         .file_name()
-        .map(|n| n.to_string_lossy().to_string())
+        .map(|n| n.ui())
         .unwrap_or_else(|| "bundle.zip".to_owned());
     let tmp = out_path.with_file_name(format!(".{file_name}.part"));
     let result = (|| -> Result<(BundleReport, u64), AetherError> {
@@ -379,7 +380,7 @@ pub fn export_bundle(
         throttle.report(total, total, "Done", "finishing");
         Ok((
             BundleReport {
-                path: out_path.to_string_lossy().to_string(),
+                path: out_path.ui(),
                 notes: notes.len(),
                 attachments: manifest.attachments.len(),
                 converted_links: converted,

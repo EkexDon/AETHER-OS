@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn ics_destinations_are_validated() {
         let dir = tempfile::tempdir().expect("dir");
-        let root = std::fs::canonicalize(dir.path()).expect("canonicalize");
+        let root = crate::engine::fs_guard::canonicalize(dir.path()).expect("canonicalize");
         std::fs::create_dir(root.join("sub")).expect("mkdir");
         let good = root.join("calendar.ics");
         let cases = [

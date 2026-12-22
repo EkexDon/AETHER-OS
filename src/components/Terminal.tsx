@@ -20,6 +20,27 @@ import { base64ToBytes } from "../lib/bytes";
 import { onTokensChange, readTokens } from "../lib/tokens";
 import type { TerminalSession } from "../types";
 
+/**
+ * Call `then` once the shell shows its prompt: something stands on the screen
+ * and nothing more came for a moment. PowerShell takes seconds to start.
+ */
+export function whenPrompted(term: Pick<XTerm, "buffer" | "onWriteParsed">, then: () => void): void {
+  let timer = window.setTimeout(done, 10_000);
+  const listening = term.onWriteParsed(() => {
+    const screen = term.buffer.active;
+    for (let y = 0; y < screen.length; y++) {
+      if (!screen.getLine(y)?.translateToString(true).trim()) continue;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(done, 250);
+      return;
+    }
+  });
+  function done() {
+    listening.dispose();
+    then();
+  }
+}
+
 const RESIZE_DEBOUNCE_MS = 120;
 
 const TERMINAL_FONT = '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace';
@@ -252,9 +273,8 @@ const TerminalTabPane = memo(function TerminalTabPane({
           }
           onSessionSpawned(tab.clientId, session);
           bindSession(session.id);
-          // Give the shell a moment to show its prompt before typing.
           const command = tab.command;
-          if (command) window.setTimeout(() => void terminalWrite(session.id, `${command}\r`)?.catch(() => undefined), 400);
+          if (command) whenPrompted(term, () => void terminalWrite(session.id, `${command}\r`)?.catch(() => undefined));
           lastSizeRef.current = { cols: term.cols, rows: term.rows };
         })
         .catch((err) => {
@@ -422,7 +442,7 @@ export function Terminal({ defaultCwd, run }: TerminalProps = {}) {
   }, []);
 
   const handleSessionSpawned = useCallback((clientId: string, session: TerminalSession) => {
-    const shellName = session.shell.split("/").pop() ?? session.shell;
+    const shellName = session.shell.split(/[\\/]/).pop()?.replace(/\.exe$/i, "") ?? session.shell;
     setTabs((prev) =>
       prev.map((t) =>
         t.clientId === clientId

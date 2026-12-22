@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download, Upload, ChevronDown, ChevronRight, ArrowDownUp } from "lucide-react";
 import { Modal, Tabs } from "../ui";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "../lib/dialog";
 import {
   exportCalendarIcs,
   importCalendarIcs,

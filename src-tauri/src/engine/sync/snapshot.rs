@@ -16,6 +16,7 @@
 //! header authenticates a hash of `manifest.json`, any edit of the manifest
 //! is detected as soon as the index is opened.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -299,10 +300,7 @@ pub fn create_backup(
     let created_at = now_ms();
     let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
     let final_path = backup_path_for(dest_dir, &stamp);
-    let file_name = final_path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let file_name = final_path.file_name().map(|n| n.ui()).unwrap_or_default();
     let tmp_path = dest_dir.join(format!(".{file_name}.partial"));
 
     let build = || -> Result<(u64, u64, Vec<SyncIssue>), AetherError> {
@@ -398,7 +396,7 @@ pub fn create_backup(
             std::fs::rename(&tmp_path, &final_path)?;
             let archive_bytes = std::fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
             Ok(BackupReport {
-                path: final_path.to_string_lossy().to_string(),
+                path: final_path.ui(),
                 file_name,
                 created_at: rfc3339(created_at),
                 files: count,
@@ -552,7 +550,7 @@ pub fn list_backups(dir: &Path) -> Result<Vec<BackupInfo>, AetherError> {
             continue;
         }
         let archive_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        let path_str = path.to_string_lossy().to_string();
+        let path_str = path.ui();
         match read_manifest(&path) {
             Ok(m) => out.push(BackupInfo {
                 path: path_str,
@@ -620,7 +618,7 @@ pub fn verify_backup(
         });
     }
     Ok(BackupVerifyReport {
-        path: path.to_string_lossy().to_string(),
+        path: path.ui(),
         ok: issues.is_empty(),
         files_checked: checked,
         bytes,
@@ -633,7 +631,7 @@ pub fn preview_backup(path: &Path, passphrase: &str) -> Result<BackupPreview, Ae
     let opened = open_backup(path, passphrase)?;
     let bytes = opened.files.iter().map(|f| f.size).sum();
     Ok(BackupPreview {
-        path: path.to_string_lossy().to_string(),
+        path: path.ui(),
         created_at: rfc3339(opened.manifest.created_at),
         device: opened.manifest.device_name.clone(),
         device_id: opened.manifest.device_id.clone(),
@@ -674,7 +672,7 @@ fn restored_copy_path(path: &str, stamp: &str, n: u32) -> String {
 fn move_aside(path: &Path, stamp: &str) -> Result<PathBuf, AetherError> {
     let name = path
         .file_name()
-        .map(|n| n.to_string_lossy().to_string())
+        .map(|n| n.ui())
         .ok_or_else(|| AetherError::Sync("cannot move a root folder aside".into()))?;
     let parent = path
         .parent()
@@ -747,7 +745,7 @@ pub fn restore_backup(
     let mut opened = open_backup(path, passphrase)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let mut report = RestoreReport {
-        target_dir: target.target_dir.to_string_lossy().to_string(),
+        target_dir: target.target_dir.ui(),
         mode,
         restored: 0,
         unchanged: 0,
@@ -766,7 +764,7 @@ pub fn restore_backup(
     if mode == RestoreMode::Replace {
         if target.target_dir.exists() && dir_has_entries(target.target_dir) {
             let moved = move_aside(target.target_dir, &stamp)?;
-            report.moved_existing_to = Some(moved.to_string_lossy().to_string());
+            report.moved_existing_to = Some(moved.ui());
         }
         if has_app {
             let aside = target
@@ -787,7 +785,7 @@ pub fn restore_backup(
                 }
             }
             if moved_any {
-                report.app_data_moved_to = Some(aside.to_string_lossy().to_string());
+                report.app_data_moved_to = Some(aside.ui());
             }
         }
     }
@@ -1235,7 +1233,7 @@ mod tests {
         );
         let copies: Vec<String> = std::fs::read_dir(&f.vault)
             .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .map(|e| e.unwrap().file_name().ui())
             .filter(|n| n.starts_with("Inbox (restored "))
             .collect();
         assert_eq!(copies.len(), 1);

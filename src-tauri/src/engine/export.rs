@@ -22,6 +22,7 @@ pub mod html;
 pub mod pdf;
 pub mod site;
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
@@ -329,7 +330,7 @@ impl VaultModel {
     /// Scan the vault at `root`. Hidden files and folders (`.obsidian`,
     /// `.nopes`, `.git`, …) and `node_modules` are skipped.
     pub fn load(root: &Path) -> Result<Self, AetherError> {
-        let root = std::fs::canonicalize(root).map_err(|e| {
+        let root = crate::engine::fs_guard::canonicalize(root).map_err(|e| {
             AetherError::Vault(format!(
                 "vault path is not accessible: {} ({e})",
                 root.display()
@@ -365,7 +366,7 @@ impl VaultModel {
             };
             let rel = rel_path
                 .components()
-                .map(|c| c.as_os_str().to_string_lossy().to_string())
+                .map(|c| c.as_os_str().ui())
                 .collect::<Vec<_>>()
                 .join("/");
             let meta = entry.metadata().ok();
@@ -442,7 +443,7 @@ impl VaultModel {
     pub fn vault_name(&self) -> String {
         self.root
             .file_name()
-            .map(|n| n.to_string_lossy().to_string())
+            .map(|n| n.ui())
             .unwrap_or_else(|| "Vault".to_owned())
     }
 
@@ -474,7 +475,7 @@ impl VaultModel {
         } else {
             self.root.join(candidate)
         };
-        let canonical = std::fs::canonicalize(&joined)
+        let canonical = crate::engine::fs_guard::canonicalize(&joined)
             .map_err(|_| AetherError::InvalidInput(format!("no such file or folder: {path}")))?;
         if !canonical.starts_with(&self.root) {
             return Err(AetherError::InvalidInput(format!(
@@ -1351,7 +1352,7 @@ pub fn check_output_path(
     let parent = path
         .parent()
         .ok_or_else(|| AetherError::InvalidInput(format!("invalid destination: {trimmed}")))?;
-    let parent = std::fs::canonicalize(parent).map_err(|_| {
+    let parent = crate::engine::fs_guard::canonicalize(parent).map_err(|_| {
         AetherError::InvalidInput(format!(
             "destination folder does not exist: {}",
             parent.display()
@@ -1359,7 +1360,7 @@ pub fn check_output_path(
     })?;
     let resolved = parent.join(file_name);
     let resolved = if resolved.exists() {
-        std::fs::canonicalize(&resolved)?
+        crate::engine::fs_guard::canonicalize(&resolved)?
     } else {
         resolved
     };
@@ -1369,7 +1370,8 @@ pub fn check_output_path(
             resolved.display()
         )));
     }
-    let vault = std::fs::canonicalize(vault_root).unwrap_or_else(|_| vault_root.to_path_buf());
+    let vault = crate::engine::fs_guard::canonicalize(vault_root)
+        .unwrap_or_else(|_| vault_root.to_path_buf());
     if resolved == vault {
         return Err(AetherError::InvalidInput(
             "the destination cannot be the vault folder itself".into(),
@@ -1415,7 +1417,7 @@ pub fn check_output_file(
     // Look at the final component itself (check_output_path would follow a
     // symlink): writing through a link could replace a file elsewhere.
     if let (Some(parent), Some(name)) = (wanted.parent(), wanted.file_name()) {
-        if let Ok(parent) = std::fs::canonicalize(parent) {
+        if let Ok(parent) = crate::engine::fs_guard::canonicalize(parent) {
             if std::fs::symlink_metadata(parent.join(name))
                 .is_ok_and(|m| m.file_type().is_symlink())
             {
@@ -1558,7 +1560,7 @@ impl ExportEngine {
             kind,
             title: title.to_owned(),
             scope_label: scope_label.to_owned(),
-            path: path.to_string_lossy().to_string(),
+            path: path.ui(),
             created_at: chrono::Local::now().to_rfc3339(),
             items,
             bytes,
@@ -1583,10 +1585,10 @@ impl ExportEngine {
     /// `open` (not `reveal`) is restricted to folders and HTML files, so the
     /// command can never launch an arbitrary program.
     pub fn resolve_open_target(&self, path: &str, reveal: bool) -> Result<PathBuf, AetherError> {
-        let target = std::fs::canonicalize(path.trim())
+        let target = crate::engine::fs_guard::canonicalize(path.trim())
             .map_err(|_| AetherError::InvalidInput(format!("no such file or folder: {path}")))?;
         let allowed = self.list_recent().iter().any(|r| {
-            let Ok(out) = std::fs::canonicalize(&r.path) else {
+            let Ok(out) = crate::engine::fs_guard::canonicalize(&r.path) else {
                 return false;
             };
             target == out || (r.kind == ExportKind::Site && target.starts_with(&out))
@@ -1614,35 +1616,29 @@ impl ExportEngine {
 /// Open a file/folder with the default application, or reveal it in the
 /// platform file manager.
 pub fn open_path(path: &Path, reveal: bool) -> Result<(), AetherError> {
-    let mut cmd;
+    #[cfg(windows)]
+    let started = crate::engine::desktop::explorer(path, reveal);
     #[cfg(target_os = "macos")]
-    {
-        cmd = std::process::Command::new("open");
+    let started = {
+        let mut cmd = std::process::Command::new("open");
         if reveal {
             cmd.arg("-R");
         }
-        cmd.arg(path);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        cmd = std::process::Command::new("explorer");
-        if reveal {
-            cmd.arg(format!("/select,{}", path.display()));
-        } else {
-            cmd.arg(path);
-        }
-    }
+        cmd.arg(path).spawn().map(|_| ())
+    };
     #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        cmd = std::process::Command::new("xdg-open");
+    let started = {
         let target = if reveal && path.is_file() {
             path.parent().unwrap_or(path)
         } else {
             path
         };
-        cmd.arg(target);
-    }
-    cmd.spawn().map(|_| ()).map_err(|e| {
+        std::process::Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map(|_| ())
+    };
+    started.map_err(|e| {
         AetherError::Io(std::io::Error::other(format!(
             "failed to open {}: {e}",
             path.display()
@@ -1786,7 +1782,7 @@ mod tests {
             .resolve_scope(&ExportScope::Tag("META".into()))
             .expect("fm tag");
         assert_eq!(model.notes[meta[0]].rel, "Welcome.md");
-        let abs = dir.path().join("Beta.md").to_string_lossy().to_string();
+        let abs = dir.path().join("Beta.md").ui();
         let sel = model
             .resolve_scope(&ExportScope::Selection(vec![
                 abs.clone(),
@@ -1798,7 +1794,7 @@ mod tests {
 
         let outside = tempdir().expect("outside");
         write(outside.path(), "evil.md", "x");
-        let evil = outside.path().join("evil.md").to_string_lossy().to_string();
+        let evil = outside.path().join("evil.md").ui();
         assert!(model.resolve_scope(&ExportScope::Note(evil)).is_err());
         assert!(model
             .resolve_scope(&ExportScope::Note("../../etc/passwd".into()))
@@ -1941,7 +1937,7 @@ mod tests {
     fn output_files_never_overwrite_without_the_flag() {
         let vault = tempdir().expect("vault");
         let out = tempdir().expect("out");
-        let dir = std::fs::canonicalize(out.path()).expect("canonical");
+        let dir = crate::engine::fs_guard::canonicalize(out.path()).expect("canonical");
         std::fs::write(dir.join("taken.html"), "old").expect("write");
         std::fs::create_dir(dir.join("folder.html")).expect("mkdir");
         let check = |p: &Path, overwrite: bool| {
@@ -1977,28 +1973,20 @@ mod tests {
     fn output_paths_outside_vault_only_by_default() {
         let vault = tempdir().expect("vault");
         let out = tempdir().expect("out");
-        let inside = vault
-            .path()
-            .join("export.html")
-            .to_string_lossy()
-            .to_string();
+        let inside = vault.path().join("export.html").ui();
         let err = check_output_path(&inside, vault.path(), false).expect_err("inside vault");
         assert!(err.to_string().contains("inside the vault"));
         assert!(check_output_path(&inside, vault.path(), true).is_ok());
-        let vault_itself = vault.path().to_string_lossy().to_string();
+        let vault_itself = vault.path().ui();
         assert!(check_output_path(&vault_itself, vault.path(), true).is_err());
         assert!(check_output_path("relative/out.html", vault.path(), false).is_err());
-        let missing_parent = out
-            .path()
-            .join("nope/out.html")
-            .to_string_lossy()
-            .to_string();
+        let missing_parent = out.path().join("nope/out.html").ui();
         assert!(check_output_path(&missing_parent, vault.path(), false).is_err());
-        let ok = out.path().join("out.html").to_string_lossy().to_string();
+        let ok = out.path().join("out.html").ui();
         let resolved = check_output_path(&ok, vault.path(), false).expect("ok");
         assert!(resolved.ends_with("out.html"));
         std::fs::create_dir(out.path().join(".git")).expect("mkdir");
-        let in_git = out.path().join(".git/out").to_string_lossy().to_string();
+        let in_git = out.path().join(".git/out").ui();
         assert!(check_output_path(&in_git, vault.path(), false).is_err());
         assert_eq!(
             with_extension(PathBuf::from("/a/b"), "zip"),
@@ -2042,7 +2030,7 @@ mod tests {
         assert_eq!(recents[0].title, "Page again");
         assert!(recents.iter().all(|r| r.exists));
 
-        let s = |p: &Path| p.to_string_lossy().to_string();
+        let s = |p: &Path| p.ui();
         assert!(engine
             .resolve_open_target(&s(&site.join("index.html")), false)
             .is_ok());

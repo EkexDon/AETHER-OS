@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -176,7 +177,7 @@ pub async fn cmd_browser_webview_open(
                     };
                     let name = destination
                         .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
+                        .map(|n| n.ui())
                         .unwrap_or_else(|| "download".to_owned());
                     *destination = unused_path(&folder, &name);
                 }

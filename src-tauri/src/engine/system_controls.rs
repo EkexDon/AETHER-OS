@@ -3,7 +3,9 @@
 //! What a platform does not offer is reported as missing, never guessed.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(not(windows))]
+use std::process::Child;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -40,10 +42,16 @@ pub enum Shot {
     Screen,
 }
 
+/// What keeps the computer awake: a helper program, or a wish to Windows.
+#[cfg(not(windows))]
+type AwakeHelper = Child;
+#[cfg(windows)]
+type AwakeHelper = crate::engine::windows_shell::Awake;
+
 /// Holds the helper that keeps the computer awake.
 #[derive(Default)]
 pub struct SystemControls {
-    awake: Mutex<Option<Child>>,
+    awake: Mutex<Option<AwakeHelper>>,
 }
 
 fn run(program: &str, args: &[&str]) -> Option<String> {
@@ -57,6 +65,7 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
 }
 
 /// `output volume:44, input volume:46, alert volume:100, output muted:false`
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_mac_volume(text: &str) -> Option<Volume> {
     let field = |name: &str| {
         text.split(',')
@@ -70,6 +79,7 @@ fn parse_mac_volume(text: &str) -> Option<Volume> {
 }
 
 /// `Volume: 0.44 [MUTED]` (wpctl)
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_linux_volume(text: &str) -> Option<Volume> {
     let mut words = text.trim().strip_prefix("Volume:")?.split_whitespace();
     let level = words.next()?.parse::<f32>().ok()?;
@@ -80,6 +90,7 @@ fn parse_linux_volume(text: &str) -> Option<Volume> {
 }
 
 /// The Wi-Fi device in `networksetup -listallhardwareports`.
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_wifi_device(text: &str) -> Option<String> {
     let mut lines = text.lines();
     lines.find(|l| l.trim() == "Hardware Port: Wi-Fi")?;
@@ -90,6 +101,7 @@ fn parse_wifi_device(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn wifi_device() -> Option<String> {
     parse_wifi_device(&run("networksetup", &["-listallhardwareports"])?)
 }
@@ -99,12 +111,15 @@ impl SystemControls {
         ControlState {
             volume: self.volume(),
             wifi: self.wifi(),
-            awake: (!cfg!(windows)).then(|| self.is_awake()),
-            screenshot: cfg!(target_os = "macos"),
+            awake: Some(self.is_awake()),
+            screenshot: cfg!(any(target_os = "macos", windows)),
         }
     }
 
     fn volume(&self) -> Option<Volume> {
+        #[cfg(windows)]
+        return crate::engine::windows_shell::volume();
+        #[cfg(not(windows))]
         if cfg!(target_os = "macos") {
             parse_mac_volume(&run("osascript", &["-e", "get volume settings"])?)
         } else if cfg!(target_os = "linux") {
@@ -114,6 +129,12 @@ impl SystemControls {
         }
     }
 
+    #[cfg(windows)]
+    pub fn set_volume(&self, level: u8, muted: bool) -> Result<(), AetherError> {
+        crate::engine::windows_shell::set_volume(level, muted)
+    }
+
+    #[cfg(not(windows))]
     pub fn set_volume(&self, level: u8, muted: bool) -> Result<(), AetherError> {
         let level = level.min(100);
         let done = if cfg!(target_os = "macos") {
@@ -143,6 +164,9 @@ impl SystemControls {
     }
 
     fn wifi(&self) -> Option<bool> {
+        #[cfg(windows)]
+        return crate::engine::windows_shell::wifi();
+        #[cfg(not(windows))]
         if cfg!(target_os = "macos") {
             let state = run("networksetup", &["-getairportpower", &wifi_device()?])?;
             Some(state.trim_end().ends_with("On"))
@@ -153,6 +177,12 @@ impl SystemControls {
         }
     }
 
+    #[cfg(windows)]
+    pub fn set_wifi(&self, on: bool) -> Result<(), AetherError> {
+        crate::engine::windows_shell::set_wifi(on)
+    }
+
+    #[cfg(not(windows))]
     pub fn set_wifi(&self, on: bool) -> Result<(), AetherError> {
         let word = if on { "on" } else { "off" };
         let done = if cfg!(target_os = "macos") {
@@ -167,6 +197,26 @@ impl SystemControls {
         }
     }
 
+    #[cfg(windows)]
+    fn is_awake(&self) -> bool {
+        self.awake
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+    }
+
+    #[cfg(windows)]
+    pub fn set_awake(&self, on: bool) -> Result<(), AetherError> {
+        let mut helper = self.awake.lock().unwrap_or_else(|e| e.into_inner());
+        if !on {
+            *helper = None;
+        } else if helper.is_none() {
+            *helper = Some(AwakeHelper::start()?);
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
     fn is_awake(&self) -> bool {
         let mut helper = self.awake.lock().unwrap_or_else(|e| e.into_inner());
         // It can have been ended from outside.
@@ -180,6 +230,7 @@ impl SystemControls {
     }
 
     /// Keep the display and the computer from going to sleep.
+    #[cfg(not(windows))]
     pub fn set_awake(&self, on: bool) -> Result<(), AetherError> {
         let running = self.is_awake();
         let mut helper = self.awake.lock().unwrap_or_else(|e| e.into_inner());
@@ -226,11 +277,23 @@ impl SystemControls {
 
     /// Take a screenshot into `folder`; `None` when the person cancelled.
     pub fn screenshot(&self, shot: Shot, folder: &Path) -> Result<Option<PathBuf>, AetherError> {
-        if !cfg!(target_os = "macos") {
-            return say("Screenshots are only possible on a Mac so far.");
+        if !cfg!(any(target_os = "macos", windows)) {
+            return say("Screenshots are only possible on Mac and Windows so far.");
         }
         let name = chrono::Local::now().format("Screenshot %Y-%m-%d at %H.%M.%S.png");
         let target = folder.join(name.to_string());
+        // Windows' own tool asks for the part itself, whatever was wanted.
+        #[cfg(windows)]
+        {
+            let _ = shot;
+            crate::engine::windows_shell::screenshot(&target)
+        }
+        #[cfg(not(windows))]
+        self.capture(shot, target)
+    }
+
+    #[cfg(not(windows))]
+    fn capture(&self, shot: Shot, target: PathBuf) -> Result<Option<PathBuf>, AetherError> {
         let mut cmd = Command::new("screencapture");
         if shot == Shot::Select {
             cmd.arg("-i");

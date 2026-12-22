@@ -23,6 +23,7 @@
 //! that no longer exist; a non-empty folder that is not an AETHER-OS
 //! export is refused.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -605,8 +606,8 @@ pub fn export_site(
     warnings.sort();
     warnings.dedup();
     Ok(SiteReport {
-        out_dir: out_dir.to_string_lossy().to_string(),
-        index_path: out_dir.join("index.html").to_string_lossy().to_string(),
+        out_dir: out_dir.ui(),
+        index_path: out_dir.join("index.html").ui(),
         pages: pages.len(),
         tag_pages: tag_pages.len(),
         attachments: copied,
@@ -848,8 +849,8 @@ mod tests {
         assert!(alpha.contains("<span>Projects</span>"), "breadcrumb");
 
         // Every page is free of absolute paths and every relative link resolves.
-        let vault_str = vault.path().to_string_lossy().to_string();
-        let vault_canonical = model.root.to_string_lossy().to_string();
+        let vault_str = vault.path().ui();
+        let vault_canonical = model.root.ui();
         let href_re = regex::Regex::new(r##"(?:href|src)="([^"#]+)(?:#[^"]*)?""##).expect("re");
         for entry in walkdir::WalkDir::new(&out)
             .into_iter()

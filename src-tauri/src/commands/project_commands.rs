@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -120,7 +121,7 @@ fn allowed_roots(state: &State<'_, AppState>) -> Vec<PathBuf> {
             .settings()
             .file_roots
             .iter()
-            .filter_map(|r| std::fs::canonicalize(r).ok()),
+            .filter_map(|r| crate::engine::fs_guard::canonicalize(r).ok()),
     );
     roots
 }
@@ -187,7 +188,7 @@ fn validate_project_dir(dir: &str, config_dir: &Path) -> Result<String, String> 
             "project folder must be an absolute path: {trimmed:?}"
         ));
     }
-    let canonical = std::fs::canonicalize(path)
+    let canonical = crate::engine::fs_guard::canonicalize(path)
         .map_err(|_| format!("project folder does not exist: {trimmed}"))?;
     if !canonical.is_dir() {
         return Err(format!("not a folder: {trimmed}"));
@@ -197,12 +198,12 @@ fn validate_project_dir(dir: &str, config_dir: &Path) -> Result<String, String> 
             "a filesystem root or system folder cannot be a project folder: {trimmed}"
         ));
     }
-    if let Ok(data) = std::fs::canonicalize(config_dir) {
+    if let Ok(data) = crate::engine::fs_guard::canonicalize(config_dir) {
         if canonical.starts_with(&data) {
             return Err("the AETHER-OS data folder cannot be a project folder".to_owned());
         }
     }
-    Ok(trimmed.to_owned())
+    Ok(trimmed.ui())
 }
 
 /// Find code projects below `directories`. Only folders inside the
@@ -235,13 +236,13 @@ pub async fn cmd_scan_projects(
             continue;
         };
         for path in scan_directory(&dir) {
-            let path_str = path.to_string_lossy().to_string();
+            let path_str = path.ui();
             if !seen.insert(path_str.clone()) {
                 continue;
             }
             let name = path
                 .file_name()
-                .map(|n| n.to_string_lossy().to_string())
+                .map(|n| n.ui())
                 .unwrap_or_else(|| path_str.clone());
             let language = detect_language(&path).to_owned();
             let (git_branch, git_status, last_commit_msg, last_commit_date) = git_info(&path);
@@ -298,15 +299,21 @@ pub async fn cmd_open_in_finder(state: State<'_, AppState>, path: String) -> Res
     open_in_file_manager(&dir).map_err(|e| format!("Failed to open the folder: {e}"))
 }
 
-#[tauri::command]
-pub async fn cmd_get_project_dirs(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    let config_path = state.vault.config_dir().join("project_dirs.json");
+/// The project folders the person added (`<data_dir>/project_dirs.json`).
+/// Older versions stored them with backslashes on Windows.
+pub(crate) fn stored_project_dirs(config_dir: &Path) -> Result<Vec<String>, String> {
+    let config_path = config_dir.join("project_dirs.json");
     if !config_path.exists() {
         return Ok(vec![]);
     }
     let content = std::fs::read_to_string(&config_path).map_err(|e| e.to_string())?;
-    let config: ProjectDirsConfig = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    Ok(config.directories)
+    let config = serde_json::from_str::<ProjectDirsConfig>(&content).map_err(|e| e.to_string())?;
+    Ok(config.directories.iter().map(|dir| dir.ui()).collect())
+}
+
+#[tauri::command]
+pub async fn cmd_get_project_dirs(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    stored_project_dirs(state.vault.config_dir())
 }
 
 #[tauri::command]
@@ -316,16 +323,7 @@ pub async fn cmd_add_project_dir(
 ) -> Result<Vec<String>, String> {
     let dir = validate_project_dir(&dir, state.vault.config_dir())?;
     let config_path = state.vault.config_dir().join("project_dirs.json");
-    let mut directories = if config_path.exists() {
-        let content = std::fs::read_to_string(&config_path).map_err(|e| e.to_string())?;
-        let config: ProjectDirsConfig =
-            serde_json::from_str(&content).unwrap_or(ProjectDirsConfig {
-                directories: vec![],
-            });
-        config.directories
-    } else {
-        vec![]
-    };
+    let mut directories = stored_project_dirs(state.vault.config_dir())?;
     if !directories.contains(&dir) {
         directories.push(dir);
     }
@@ -343,16 +341,7 @@ pub async fn cmd_remove_project_dir(
     dir: String,
 ) -> Result<Vec<String>, String> {
     let config_path = state.vault.config_dir().join("project_dirs.json");
-    let mut directories = if config_path.exists() {
-        let content = std::fs::read_to_string(&config_path).map_err(|e| e.to_string())?;
-        let config: ProjectDirsConfig =
-            serde_json::from_str(&content).unwrap_or(ProjectDirsConfig {
-                directories: vec![],
-            });
-        config.directories
-    } else {
-        vec![]
-    };
+    let mut directories = stored_project_dirs(state.vault.config_dir())?;
     directories.retain(|d| d != &dir);
     let config = ProjectDirsConfig {
         directories: directories.clone(),
@@ -371,7 +360,7 @@ mod tests {
     fn project_paths_must_stay_inside_the_roots() {
         let root_dir = tempfile::tempdir().expect("root");
         let outside = tempfile::tempdir().expect("outside");
-        let root = std::fs::canonicalize(root_dir.path()).expect("canonicalize");
+        let root = crate::engine::fs_guard::canonicalize(root_dir.path()).expect("canonicalize");
         std::fs::create_dir(root.join("app")).expect("mkdir");
         #[cfg(unix)]
         std::os::unix::fs::symlink(outside.path(), root.join("escape")).expect("symlink");
@@ -396,7 +385,7 @@ mod tests {
     #[test]
     fn folders_to_reveal_are_directories_but_not_bundles() {
         let root_dir = tempfile::tempdir().expect("root");
-        let root = std::fs::canonicalize(root_dir.path()).expect("canonicalize");
+        let root = crate::engine::fs_guard::canonicalize(root_dir.path()).expect("canonicalize");
         std::fs::create_dir_all(root.join("project")).expect("mkdir");
         std::fs::create_dir_all(root.join("Tool.app/Contents")).expect("mkdir");
         std::fs::write(root.join("file.txt"), "").expect("file");

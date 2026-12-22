@@ -1,6 +1,7 @@
 //! Finding code projects: what makes a folder a project, its language, and
 //! where people usually keep their code.
 
+use crate::engine::fs_guard::UiPath as _;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,7 @@ fn scan(dir: &Path, depth: u32, found: &mut Vec<PathBuf>) {
         return;
     };
     for entry in entries.filter_map(|e| e.ok()) {
-        let name = entry.file_name().to_string_lossy().to_string();
+        let name = entry.file_name().ui();
         if name.starts_with('.') || SKIP.contains(&name.as_str()) || !entry.path().is_dir() {
             continue;
         }
@@ -135,18 +136,15 @@ pub fn detect_code_folders(home: &Path) -> Vec<CodeFolder> {
     let mut seen = HashSet::new();
     let mut folders: Vec<CodeFolder> = CODE_FOLDERS
         .iter()
-        .filter_map(|relative| std::fs::canonicalize(home.join(relative)).ok())
+        .filter_map(|relative| crate::engine::fs_guard::canonicalize(home.join(relative)).ok())
         // One folder under two spellings on a case-insensitive disk.
         .filter(|path| path.is_dir() && seen.insert(path.clone()))
         // A project itself is no folder of projects.
         .filter(|path| !is_project_dir(path))
         .map(|path| CodeFolder {
             project_count: scan_directory(&path).len(),
-            name: path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default(),
-            path: path.to_string_lossy().to_string(),
+            name: path.file_name().map(|n| n.ui()).unwrap_or_default(),
+            path: path.ui(),
         })
         .filter(|folder| folder.project_count > 0)
         .collect();

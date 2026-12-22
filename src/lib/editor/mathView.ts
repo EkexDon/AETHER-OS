@@ -65,6 +65,8 @@ export function mathNodeView({ node, editor, getPos }: Pick<NodeViewRendererProp
   const show = () => {
     const { tex, display } = texOf(String(current.attrs.raw));
     dom.setAttribute("aria-label", `Formula ${tex}`);
+    // `$$…$$` within a paragraph gets a line of its own as well.
+    dom.classList.toggle("is-display", display || block);
     drawFormula(picture, tex || "\\square", display || block);
   };
 

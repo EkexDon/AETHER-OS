@@ -27,7 +27,7 @@
   --color-tooltip-kbd-border: rgba(255, 253, 248, 0.12);
 
   /* ── Typography ─────────────────────────────────────────────── */
-  --font-ui: -apple-system, BlinkMacSystemFont, "IBM Plex Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "IBM Plex Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --text-2xs: 10px;

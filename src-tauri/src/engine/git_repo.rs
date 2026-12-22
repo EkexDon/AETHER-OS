@@ -158,7 +158,7 @@ impl GitRepo {
             )));
         }
         let workdir = self.workdir()?;
-        let root = std::fs::canonicalize(workdir)?;
+        let root = crate::engine::fs_guard::canonicalize(workdir)?;
         let absolute = workdir.join(&path);
         if let Some(parent) = absolute.parent() {
             fs_guard::resolve_within(&root, parent).map_err(|_| {
@@ -862,7 +862,7 @@ mod tests {
         // macOS reports /var/... as /private/var/... through libgit2.
         assert_eq!(
             repo.workdir().expect("workdir"),
-            std::fs::canonicalize(t.path()).expect("canonical temp dir")
+            crate::engine::fs_guard::canonicalize(t.path()).expect("canonical temp dir")
         );
     }
 

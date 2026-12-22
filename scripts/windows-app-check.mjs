@@ -1,0 +1,175 @@
+// Starts the real app on Windows and uses it: folders, notes, projects, the
+// terminal, the Start menu, sound and power, and every view. Run by
+// `.github/workflows/windows-app.yml`; needs `playwright-core`.
+//
+//   node scripts/windows-app-check.mjs src-tauri/target/debug/aether-core.exe shots
+import { execSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// `node scripts/windows-app-check.mjs --config` prints the setting for
+// `tauri build --config` that opens the app's web view to this script.
+if (process.argv[2] === "--config") {
+  const { windows } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app;
+  const additionalBrowserArgs = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
+  console.log(JSON.stringify({ app: { windows: windows.map((w) => ({ ...w, additionalBrowserArgs })) } }));
+  process.exit(0);
+}
+
+const [exe, shots] = process.argv.slice(2);
+const home = process.env.USERPROFILE;
+const data = join(process.env.APPDATA, "com.ekin.aetheros");
+const notes = join(home, "Documents", "AETHER Notes");
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail === "" ? "" : ` · ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`);
+};
+
+const { chromium } = await import("playwright-core");
+mkdirSync(shots, { recursive: true });
+// Only a click in a system dialog switches file access on; say yes beforehand.
+mkdirSync(join(data, "files"), { recursive: true });
+writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: true, places: [] }));
+
+// The debugging port is part of this build (`--config` above).
+const app = spawn(exe, [], { stdio: "inherit" });
+let browser;
+let page;
+let reason = "";
+for (let i = 0; i < 60 && !page && app.exitCode === null; i++) {
+  await wait(1000);
+  browser = await chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => void (reason = e.message.split("\n")[0]));
+  page = browser?.contexts().flatMap((c) => c.pages())[0];
+  // The port opens a moment before the window has its page.
+  if (browser && !page) await browser.close().catch(() => undefined);
+}
+if (!page) {
+  const running = execSync("tasklist", { encoding: "utf8" }).split("\n").filter((l) => /aether|webview/i.test(l));
+  console.log(`exit code: ${app.exitCode}\n${reason}\n${running.join("\n")}`);
+  const picture = join(process.cwd(), shots, "desktop.png").replaceAll("\\", "\\\\");
+  execSync(`powershell -NoProfile -Command "Add-Type -A System.Windows.Forms,System.Drawing; $b=New-Object Drawing.Bitmap 1024,768; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${picture}')"`);
+  throw new Error("the app did not start");
+}
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+const call = (cmd, args) =>
+  page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a).then((value) => ({ value }), (e) => ({ error: typeof e === "string" ? e : JSON.stringify(e) })), [cmd, args]);
+const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
+
+process.on("unhandledRejection", (e) => {
+  console.log(`FAIL the check itself · ${e?.stack ?? e}`);
+  app.kill();
+  process.exit(1);
+});
+
+await wait(4000);
+await shot("01-first-start");
+const wizard = await page.evaluate(() => document.body.innerText.slice(0, 200));
+check("first start", wizard.length > 20, wizard.replace(/\s+/g, " ").slice(0, 80));
+
+// ── folders and notes ──
+const suggested = (await call("cmd_onboarding_suggest_vault_path")).value;
+check("suggested notes folder", /^[A-Z]:\/.*\/AETHER Notes/.test(suggested), suggested);
+const vault = await call("cmd_onboarding_create_vault", { path: suggested });
+check("notes folder created", !vault.error && existsSync(notes), vault.error ?? vault.value.path);
+check("notes folder set", !(await call("cmd_set_vault_path", { path: suggested })).error);
+const note = await call("cmd_create_note", { relPath: "Uni/Lecture 1.md", content: "# Lecture 1\n\nSee [[Welcome]].\n" });
+check("note created", existsSync(join(notes, "Uni", "Lecture 1.md")), note);
+check("paths have slashes", !String(note.value).includes("\\"), note.value);
+
+// ── files ──
+const places = (await call("cmd_fm_places")).value ?? [];
+check("places with drives", places.some((p) => p.icon === "volume" && /C:/.test(p.name)), places.map((p) => `${p.name}=${p.path}`));
+const listing = await call("cmd_fm_list", { path: places.find((p) => p.name === "Documents")?.path ?? home, hidden: false });
+check("a folder opens", listing.value?.entries.some((e) => e.name === "AETHER Notes"), listing.error ?? listing.value.entries.map((e) => e.name));
+check("system folders stay closed", Boolean((await call("cmd_fm_list", { path: "C:/Windows", hidden: false })).error));
+
+// ── projects and code ──
+const code = join(home, "Code");
+mkdirSync(code, { recursive: true });
+check("code folder", !(await call("cmd_add_project_dir", { dir: code })).error);
+const project = await call("cmd_create_project", { parent: code, name: "Wetter App", template: "python" });
+check("project created", !project.error, project);
+const found = await call("cmd_scan_projects", { directories: (await call("cmd_get_project_dirs")).value });
+check("project found", found.value?.length === 1, found.error ?? found.value?.map((p) => p.path) ?? "nothing");
+
+// ── what Windows itself does ──
+const apps = (await call("cmd_search_apps", { force: true })).value ?? (await call("cmd_search_apps")).value;
+check("Start menu", apps?.length > 3, `${apps?.length} apps: ${apps?.slice(0, 8).map((a) => a.name).join(", ")}`);
+let icons = 0;
+for (const a of (apps ?? []).slice(0, 12)) if ((await call("cmd_app_icon", { path: a.path })).value?.startsWith("data:image/png")) icons++;
+check("app icons", icons > 0, `${icons} of ${Math.min(12, apps?.length ?? 0)}`);
+check("only known apps start", Boolean((await call("cmd_launch_app", { path: "shell:AppsFolder\\nothing" })).error));
+const controls = await call("cmd_controls_state");
+check("controls", controls.value?.screenshot && controls.value.awake === false, controls);
+await call("cmd_controls_set_awake", { on: true });
+check("stay awake", (await call("cmd_controls_state")).value.awake === true);
+await call("cmd_controls_set_awake", { on: false });
+
+// ── the window with all of it ──
+const seen = await call("cmd_onboarding_set_state", { onboarding: { completed_at: new Date().toISOString(), version_seen: "9.9.9", skipped_steps: [] } });
+check("first start marked as done", !seen.error, seen.error ?? "");
+await page.reload();
+await wait(5000);
+for (const name of ["Skip setup", "Skip", "Do this later", "Set up later", "Later", "Start", "Get started", "Close"]) {
+  const button = page.getByRole("button", { name, exact: true }).first();
+  if (await button.isVisible().catch(() => false)) {
+    console.log(`     pressed “${name}”`);
+    await button.click();
+    await wait(1200);
+  }
+}
+await shot("02-today");
+errors.length = 0;
+const click = (selector, text) =>
+  page.evaluate(([s, t]) => {
+    const hit = [...document.querySelectorAll(s)].find((b) => b.textContent.trim() === t);
+    hit?.click();
+    return Boolean(hit);
+  }, [selector, text]);
+let n = 3;
+for (const area of ["Today", "Notes", "Calendar", "Code", "Files", "Web", "System"]) {
+  if (!(await click(".dock-item", area))) {
+    check(`area ${area}`, false, "not in the dock");
+    continue;
+  }
+  await wait(900);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll(".toolbar-tab")].map((b) => b.textContent.trim()).filter((t) => !/More/.test(t)));
+  for (const tab of tabs.length ? tabs : [null]) {
+    if (tab) await click(".toolbar-tab", tab);
+    await wait(1300);
+    const view = await page.evaluate(() => {
+      const frame = document.querySelector(".view-frame:not(.is-hidden)");
+      return { text: frame?.innerText.length ?? 0, alerts: [...document.querySelectorAll("[role=alert],.ui-toast")].map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 160)) };
+    });
+    const found = errors.splice(0);
+    check(`view ${area}${tab ? ` / ${tab}` : ""}`, view.text > 0 && !found.length && !view.alerts.length, found.length || view.alerts.length ? { found, alerts: view.alerts } : "");
+    await shot(`${String(n++).padStart(2, "0")}-${area}-${tab ?? "view"}`.replace(/[^\w.-]+/g, "-").toLowerCase());
+  }
+}
+
+// ── the terminal, typed into like a person would ──
+await click(".dock-item", "Code");
+await wait(500);
+await click(".toolbar-tab", "Terminal");
+await wait(6000);
+await page.locator(".xterm-helper-textarea").first().focus().catch(() => undefined);
+await page.keyboard.type("echo ('hello ' + (6*7))");
+await page.keyboard.press("Enter");
+let screen = "";
+for (let i = 0; i < 20 && !/hello 42/.test(screen); i++) {
+  await wait(1000);
+  screen = await page.evaluate(() => [...document.querySelectorAll(".xterm-rows")].map((x) => x.innerText).join("\n"));
+}
+check("terminal", /hello 42/.test(screen), screen.replace(/\s*\n\s*/g, " | ").slice(0, 200));
+await shot("90-terminal");
+
+const log = join(data, "logs", "aether.log");
+if (existsSync(log)) console.log(readFileSync(log, "utf8").split("\n").slice(-15).join("\n"));
+await browser.close().catch(() => undefined);
+app.kill();
+console.log(failed ? `${failed} checks failed` : "all checks passed");
+process.exit(failed ? 1 : 0);

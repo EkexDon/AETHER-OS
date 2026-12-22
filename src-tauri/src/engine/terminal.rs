@@ -1,3 +1,4 @@
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
@@ -25,8 +26,7 @@ struct SessionHandle {
     shell: String,
     cwd: String,
     alive: Arc<std::sync::atomic::AtomicBool>,
-    /// To tell the shell from what runs in it; only `busy` on Unix asks.
-    #[cfg_attr(not(unix), allow(dead_code))]
+    /// To tell the shell from what runs in it.
     shell_pid: Option<u32>,
 }
 
@@ -37,9 +37,35 @@ impl SessionHandle {
         front.is_some_and(|front| self.shell_pid.is_some_and(|shell| front as u32 != shell))
     }
 
-    #[cfg(not(unix))]
+    /// End the shell and what runs in it. Closing our side of the terminal is
+    /// not enough: the reader still holds it, and a server started in it
+    /// would run on unseen.
+    #[cfg(unix)]
+    fn end(&self) {
+        let groups = [
+            self.master.process_group_leader(),
+            self.shell_pid.map(|pid| pid as i32),
+        ];
+        for group in groups.into_iter().flatten().filter(|group| *group > 1) {
+            // SAFETY: plain system call; a group that is gone is no problem.
+            unsafe { libc::kill(-group, libc::SIGHUP) };
+        }
+    }
+
+    #[cfg(windows)]
+    fn end(&self) {
+        let Some(pid) = self.shell_pid else { return };
+        let _ = crate::engine::desktop::hide_console(&mut std::process::Command::new("taskkill"))
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+
+    #[cfg(windows)]
     fn busy(&self) -> bool {
-        false
+        self.shell_pid
+            .is_some_and(crate::engine::windows_shell::runs_something)
     }
 }
 
@@ -67,7 +93,7 @@ impl TerminalManager {
         crate::engine::shell_env::home_dir()
             .filter(|home| home.is_dir())
             .or_else(|| std::env::current_dir().ok())
-            .map(|dir| dir.to_string_lossy().to_string())
+            .map(|dir| dir.ui())
             .unwrap_or_else(|| "/".to_string())
     }
 
@@ -101,6 +127,10 @@ impl TerminalManager {
 
         let mut cmd = CommandBuilder::new(&shell);
         cmd.cwd(&cwd);
+        if crate::engine::shell_env::is_powershell(&shell) {
+            // No copyright notice and advertisement in every new terminal.
+            cmd.arg("-NoLogo");
+        }
 
         if cfg!(target_os = "windows") {
             cmd.env("TERM", "xterm-256color");
@@ -111,7 +141,7 @@ impl TerminalManager {
             cmd.env("LSCOLORS", "GxFxCxDxBxegedabagaced");
         }
 
-        let slave = pair
+        let mut child = pair
             .slave
             .spawn_command(cmd)
             .map_err(|e| AetherError::InvalidInput(format!("Failed to spawn shell: {e}")))?;
@@ -127,6 +157,7 @@ impl TerminalManager {
         let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let alive_clone = Arc::clone(&alive);
         let thread_id = id.clone();
+        let shell_pid = child.process_id();
 
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
@@ -161,6 +192,8 @@ impl TerminalManager {
             alive_clone.store(false, std::sync::atomic::Ordering::Relaxed);
             // An empty chunk tells the UI that the shell has ended.
             on_output(&thread_id, &[]);
+            // Take note of its end, or the system keeps an entry for it.
+            let _ = child.wait();
         });
 
         let session_info = TerminalSession {
@@ -177,7 +210,7 @@ impl TerminalManager {
             shell,
             cwd,
             alive,
-            shell_pid: slave.process_id(),
+            shell_pid,
         };
 
         self.sessions
@@ -247,6 +280,7 @@ impl TerminalManager {
             handle
                 .alive
                 .store(false, std::sync::atomic::Ordering::Relaxed);
+            handle.end();
             drop(handle.master);
             Ok(())
         } else {
@@ -306,13 +340,21 @@ mod tests {
 
     /// A GUI launch has `/` as working directory; new tabs must still open
     /// in the home folder, with a shell that exists on this machine.
+    /// PowerShell takes a while to start.
+    const PATIENCE: Duration = Duration::from_secs(if cfg!(windows) { 40 } else { 5 });
+
+    /// Type `line` and press Enter, once the shell is ready for it.
+    fn type_line(manager: &TerminalManager, id: &str, line: &str) {
+        if cfg!(windows) {
+            std::thread::sleep(Duration::from_secs(6));
+        }
+        manager.write(id, &format!("{line}\r")).expect("type");
+    }
+
     #[test]
     fn defaults_are_the_home_folder_and_an_existing_shell() {
         if let Some(home) = crate::engine::shell_env::home_dir().filter(|h| h.is_dir()) {
-            assert_eq!(
-                TerminalManager::default_cwd(),
-                home.to_string_lossy().to_string()
-            );
+            assert_eq!(TerminalManager::default_cwd(), home.ui());
         }
         let shell = TerminalManager::default_shell();
         if cfg!(unix) {
@@ -334,12 +376,10 @@ mod tests {
         assert!(!session.id.is_empty());
         assert!(session.alive);
 
-        manager
-            .write(&session.id, "echo aether_test_42\n")
-            .expect("write should succeed");
+        type_line(&manager, &session.id, "echo aether_test_42");
 
         let mut combined = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
                 combined.extend_from_slice(&chunk);
@@ -365,6 +405,8 @@ mod tests {
     /// can render as text) arrives unmodified instead of being mangled into
     /// replacement characters. This is what used to produce rows of "tofu"
     /// glyphs for the user.
+    // The console of Windows draws the text anew, so bytes never pass as they are.
+    #[cfg(unix)]
     #[test]
     fn output_is_byte_exact_for_binary() {
         let manager = TerminalManager::new();
@@ -383,7 +425,7 @@ mod tests {
             .expect("write should succeed");
 
         let mut combined = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
                 combined.extend_from_slice(&chunk);
@@ -480,16 +522,21 @@ mod tests {
         // Emit a marker string containing multi-byte UTF-8 characters
         // (checkmark, arrow, emoji) that could straddle a read-buffer
         // boundary and get corrupted by naive from_utf8_lossy chunking.
-        manager
-            .write(
-                &session.id,
-                "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'\n",
-            )
-            .expect("write should succeed");
+        let line = if cfg!(windows) {
+            "echo ('MARKER_START' + [char]0x2714 + [char]0x2192 + 'MARKER_END')"
+        } else {
+            "printf 'MARKER_START\\xe2\\x9c\\x94\\xe2\\x86\\x92\\xf0\\x9f\\x9a\\x80MARKER_END\\n'"
+        };
+        type_line(&manager, &session.id, line);
 
-        let expected = "MARKER_START\u{2714}\u{2192}\u{1F680}MARKER_END";
+        // Windows moves the cursor around wide signs, so none is in there.
+        let expected = if cfg!(windows) {
+            "MARKER_START\u{2714}\u{2192}MARKER_END"
+        } else {
+            "MARKER_START\u{2714}\u{2192}\u{1F680}MARKER_END"
+        };
         let mut combined: Vec<u8> = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if combined
                 .windows(expected.len())
@@ -537,16 +584,12 @@ mod tests {
             })
             .expect("spawn b should succeed");
 
-        manager
-            .write(&session_a.id, "echo AAA_MARKER\n")
-            .expect("write a should succeed");
-        manager
-            .write(&session_b.id, "echo BBB_MARKER\n")
-            .expect("write b should succeed");
+        type_line(&manager, &session_a.id, "echo AAA_MARKER");
+        type_line(&manager, &session_b.id, "echo BBB_MARKER");
 
         let mut combined_a: Vec<u8> = Vec::new();
         let mut combined_b: Vec<u8> = Vec::new();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < deadline {
             if combined_a.windows(10).any(|w| w == b"AAA_MARKER")
                 && combined_b.windows(10).any(|w| w == b"BBB_MARKER")
@@ -586,6 +629,30 @@ mod tests {
 
         manager.kill(&session_a.id).expect("kill a should succeed");
         manager.kill(&session_b.id).expect("kill b should succeed");
+    }
+
+    #[test]
+    fn closing_ends_the_shell() {
+        use sysinfo::{Pid, ProcessesToUpdate, System};
+        let manager = TerminalManager::new();
+        let session = manager
+            .spawn(None, None, 80, 24, |_id, _output| {})
+            .expect("spawn");
+        let pid = manager.sessions.lock().expect("lock")[&session.id]
+            .shell_pid
+            .expect("pid");
+        manager.kill(&session.id).expect("kill");
+        let deadline = std::time::Instant::now() + PATIENCE;
+        let mut runs = true;
+        while runs && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+            let mut system = System::new();
+            system.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]));
+            runs = system
+                .process(Pid::from_u32(pid))
+                .is_some_and(|p| !matches!(p.status(), sysinfo::ProcessStatus::Zombie));
+        }
+        assert!(!runs, "the shell still runs");
     }
 
     #[test]

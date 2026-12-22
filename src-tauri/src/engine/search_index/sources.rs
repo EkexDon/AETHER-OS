@@ -2,6 +2,7 @@
 //! conversations, calendar events, tasks and applications into
 //! [`IndexDoc`]s.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +77,7 @@ fn clean(text: &str) -> String {
 fn relative_folder(path: &Path, root: &Path) -> String {
     path.parent()
         .and_then(|p| p.strip_prefix(root).ok())
-        .map(|p| p.to_string_lossy().to_string())
+        .map(|p| p.ui())
         .unwrap_or_default()
 }
 
@@ -170,10 +171,7 @@ fn scan_projects(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
         .collect();
     children.sort();
     for child in children {
-        let name = child
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
+        let name = child.file_name().map(|n| n.ui()).unwrap_or_default();
         if name.starts_with('.') || SKIP_DIRS.contains(&name.as_str()) {
             continue;
         }
@@ -194,10 +192,7 @@ pub fn discover_projects(dirs: &[PathBuf]) -> Vec<ProjectInfo> {
         .into_iter()
         .filter(|p| seen.insert(p.clone()))
         .map(|path| ProjectInfo {
-            name: path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default(),
+            name: path.file_name().map(|n| n.ui()).unwrap_or_default(),
             branch: read_git_branch(&path),
             language: detect_language(&path).to_owned(),
             path,
@@ -207,7 +202,7 @@ pub fn discover_projects(dirs: &[PathBuf]) -> Vec<ProjectInfo> {
 
 /// Index document of a project.
 pub fn project_doc(project: &ProjectInfo) -> IndexDoc {
-    let path = project.path.to_string_lossy().to_string();
+    let path = project.path.ui();
     let subtitle = match &project.branch {
         Some(branch) => format!("{} · {}", project.language, branch),
         None => project.language.clone(),
@@ -251,10 +246,7 @@ pub fn walk_files(roots: &[PathBuf], max: usize) -> FileWalk {
         if !root.is_dir() {
             continue;
         }
-        let root_name = root
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
+        let root_name = root.file_name().map(|n| n.ui()).unwrap_or_default();
         let walker = ignore::WalkBuilder::new(root)
             .hidden(true)
             .git_ignore(true)
@@ -285,22 +277,15 @@ pub fn walk_files(roots: &[PathBuf], max: usize) -> FileWalk {
                 walk.truncated = true;
                 break 'roots;
             }
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .to_string();
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
+            let rel = path.strip_prefix(root).unwrap_or(&path).ui();
+            let name = path.file_name().map(|n| n.ui()).unwrap_or_default();
             let folder = relative_folder(&path, root);
             let subtitle = if folder.is_empty() {
                 root_name.clone()
             } else {
                 format!("{root_name}/{folder}")
             };
-            let abs = path.to_string_lossy().to_string();
+            let abs = path.ui();
             walk.docs.push(IndexDoc {
                 id: format!("file:{abs}"),
                 kind: SearchKind::File,
@@ -481,7 +466,7 @@ pub fn task_doc(task: &TaskItem, projects: &[TaskProject]) -> IndexDoc {
 pub fn app_doc(app: &AppEntry) -> IndexDoc {
     let stem = Path::new(&app.path)
         .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
+        .map(|s| s.ui())
         .unwrap_or_default();
     IndexDoc {
         id: format!("app:{}", app.path),

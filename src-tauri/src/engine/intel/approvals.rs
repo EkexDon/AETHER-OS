@@ -243,7 +243,7 @@ pub fn resolve_existing_note(
     };
     for attempt in [candidate.clone(), with_md(&candidate)] {
         if attempt.is_file() {
-            let canonical = std::fs::canonicalize(&attempt)?;
+            let canonical = crate::engine::fs_guard::canonicalize(&attempt)?;
             ensure_note_inside(root, &canonical)?;
             return Ok(canonical);
         }
@@ -259,7 +259,7 @@ pub fn resolve_existing_note(
             .collect();
         match matches.as_slice() {
             [one] => {
-                let canonical = std::fs::canonicalize(&one.path)?;
+                let canonical = crate::engine::fs_guard::canonicalize(&one.path)?;
                 ensure_note_inside(root, &canonical)?;
                 return Ok(canonical);
             }
@@ -298,7 +298,7 @@ fn canonicalize_lenient(path: &Path) -> Result<PathBuf, AetherError> {
             )));
         }
     }
-    let mut out = std::fs::canonicalize(&existing)?;
+    let mut out = crate::engine::fs_guard::canonicalize(&existing)?;
     for part in rest.iter().rev() {
         if part == ".." || part == "." {
             return Err(AetherError::InvalidInput(format!(
@@ -630,10 +630,11 @@ pub fn normalize_due_date(due: Option<&str>) -> Result<Option<String>, AetherErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::fs_guard::UiPath as _;
 
     fn vault() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("vault");
-        let root = std::fs::canonicalize(dir.path()).expect("canonical");
+        let root = crate::engine::fs_guard::canonicalize(dir.path()).expect("canonical");
         (dir, root)
     }
 
@@ -650,12 +651,8 @@ mod tests {
             .filter_map(Result::ok)
             .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("md"))
             .map(|e| VaultNote {
-                path: e.path().to_string_lossy().into_owned(),
-                name: e
-                    .path()
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
+                path: e.path().ui(),
+                name: e.path().file_stem().map(|s| s.ui()).unwrap_or_default(),
                 mtime: 0,
             })
             .collect()
@@ -700,6 +697,7 @@ mod tests {
             .open(dir.path().join("intel/audit.jsonl"))
             .expect("open");
         writeln!(file, "not json").expect("write");
+        drop(file);
 
         let entries = log.list(10).expect("list");
         assert_eq!(entries.len(), 2);

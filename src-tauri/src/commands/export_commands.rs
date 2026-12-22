@@ -8,6 +8,7 @@
 //! `check_output_file` (existing files are only replaced with the
 //! `overwrite` option) and "open" targets are limited to recorded exports.
 
+use crate::engine::fs_guard::UiPath as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -108,7 +109,7 @@ pub async fn cmd_export_note_html(
         let scope = model.describe_scope(&ExportScope::Note(path.clone()), 1);
         engine.record(ExportKind::Html, &doc.title, &scope, &out, 1, bytes)?;
         Ok(NoteExportReport {
-            path: out.to_string_lossy().to_string(),
+            path: out.ui(),
             title: doc.title,
             bytes,
             attachments: doc.attachments,
@@ -201,7 +202,7 @@ pub async fn cmd_export_bundle(
         let report = bundle::export_bundle(&model, &scope, &out, &options, &emit)?;
         let title = out
             .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
+            .map(|s| s.ui())
             .unwrap_or_else(|| "Bundle".to_owned());
         let label = model.describe_scope(&scope, report.notes);
         engine.record(
@@ -264,7 +265,7 @@ pub async fn cmd_export_resolve_scope(
             .map(|&i| {
                 let n = &model.notes[i];
                 ScopeNote {
-                    path: n.abs.to_string_lossy().to_string(),
+                    path: n.abs.ui(),
                     rel: n.rel.clone(),
                     title: n.name.clone(),
                 }

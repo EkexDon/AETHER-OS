@@ -4,6 +4,7 @@
  * `aether-pins`; pure reordering lives in `src/lib/home/reorder.ts`.
  */
 import { create } from "zustand";
+import { toSlashes } from "./paths";
 import type { PinGroup, PinItem, PinKind } from "../types";
 import { moveItem, moveItemBy, reorder, reorderGroups } from "./home/reorder";
 
@@ -52,7 +53,9 @@ export function sanitizePinGroups(raw: unknown): PinGroup[] {
       if (typeof it !== "object" || it === null) continue;
       const item = it as Record<string, unknown>;
       const kind = PIN_KINDS.includes(item.kind as PinKind) ? (item.kind as PinKind) : null;
-      const ref = typeof item.ref === "string" ? item.ref.trim() : "";
+      const stored = typeof item.ref === "string" ? item.ref.trim() : "";
+      // Older versions stored files on Windows with backslashes.
+      const ref = /^[a-z]:\\/i.test(stored) ? toSlashes(stored) : stored;
       const pinId = typeof item.id === "string" && item.id ? item.id : null;
       if (!kind || !ref || !pinId || pinIds.has(pinId) || targets.has(`${kind}:${ref}`)) continue;
       pinIds.add(pinId);

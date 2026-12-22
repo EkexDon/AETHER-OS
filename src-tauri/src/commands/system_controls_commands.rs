@@ -1,5 +1,6 @@
 //! Control center, app icons and ending processes (`engine/system_controls.rs`).
 
+use crate::engine::fs_guard::UiPath as _;
 use base64::Engine as _;
 use tauri::{AppHandle, Manager, State};
 
@@ -58,8 +59,7 @@ pub async fn cmd_controls_screenshot(
         .or_else(|_| app.path().home_dir())
         .map_err(|e| AetherError::Message(format!("No place for the picture: {e}")))?;
     with_controls(&state, move |c| {
-        Ok(c.screenshot(shot, &folder)?
-            .map(|p| p.to_string_lossy().to_string()))
+        Ok(c.screenshot(shot, &folder)?.map(|p| p.ui()))
     })
     .await
 }
@@ -73,6 +73,16 @@ pub async fn cmd_quit_process(pid: u32) -> Res<()> {
 /// An installed app's icon as a data URL, `null` when it has none.
 #[tauri::command]
 pub async fn cmd_app_icon(app: AppHandle, path: String) -> Res<Option<String>> {
+    #[cfg(windows)]
+    if path.starts_with("shell:") {
+        let png = tauri::async_runtime::spawn_blocking(move || {
+            crate::engine::windows_shell::app_icon(&path, 96)
+        })
+        .await
+        .ok()
+        .flatten();
+        return Ok(png.map(as_data_url));
+    }
     let bundle = resolve_app_path(&path, &default_app_roots())?;
     let cache = app
         .path()
@@ -84,10 +94,12 @@ pub async fn cmd_app_icon(app: AppHandle, path: String) -> Res<Option<String>> {
             .await
             .ok()
             .flatten();
-    Ok(png.map(|bytes| {
-        format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        )
-    }))
+    Ok(png.map(as_data_url))
+}
+
+fn as_data_url(png: Vec<u8>) -> String {
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    )
 }

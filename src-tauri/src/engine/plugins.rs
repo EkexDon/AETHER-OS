@@ -19,6 +19,7 @@
 //! | `.staging/` | Scratch space for installs (emptied on start) |
 //! | `state.json` | Enabled flags, granted permissions, seeded examples |
 
+use crate::engine::fs_guard::UiPath as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -571,8 +572,8 @@ fn load_package(dir: &Path) -> Result<PluginManifest, AetherError> {
         .map_err(|e| invalid(format!("cannot read manifest.json: {e}")))?;
     let manifest = parse_manifest(&raw)?;
 
-    let canonical_dir = fs::canonicalize(dir)?;
-    let main = fs::canonicalize(dir.join(&manifest.main))
+    let canonical_dir = crate::engine::fs_guard::canonicalize(dir)?;
+    let main = crate::engine::fs_guard::canonicalize(dir.join(&manifest.main))
         .map_err(|_| invalid(format!("entry module \"{}\" is missing", manifest.main)))?;
     if !main.starts_with(&canonical_dir) {
         return Err(invalid(format!(
@@ -758,7 +759,7 @@ fn note_path_from_title(title: &str) -> Result<String, AetherError> {
 
 fn to_slash(path: &Path) -> String {
     path.components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .map(|c| c.as_os_str().ui())
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -771,13 +772,14 @@ fn configured_vault(vault: &VaultReader) -> Result<String, AetherError> {
 
 fn canonical_vault_root(vault: &VaultReader) -> Result<PathBuf, AetherError> {
     let path = configured_vault(vault)?;
-    fs::canonicalize(&path).map_err(|e| AetherError::Vault(format!("vault canonicalize: {e}")))
+    crate::engine::fs_guard::canonicalize(&path)
+        .map_err(|e| AetherError::Vault(format!("vault canonicalize: {e}")))
 }
 
 /// Resolve an existing note inside the canonical vault root (symlinks that
 /// leave the vault are rejected).
 fn resolve_existing_note(root: &Path, rel: &str) -> Result<PathBuf, AetherError> {
-    let canonical = fs::canonicalize(root.join(rel))
+    let canonical = crate::engine::fs_guard::canonicalize(root.join(rel))
         .map_err(|_| AetherError::Vault(format!("note not found: {rel}")))?;
     if !canonical.starts_with(root) {
         return Err(AetherError::Vault(format!(
@@ -802,7 +804,7 @@ fn ensure_parent_inside(root: &Path, abs: &Path) -> Result<(), AetherError> {
             .parent()
             .ok_or_else(|| AetherError::Vault("note path has no existing parent".into()))?;
     }
-    let canonical = fs::canonicalize(existing)?;
+    let canonical = crate::engine::fs_guard::canonicalize(existing)?;
     if !canonical.starts_with(root) {
         return Err(AetherError::Vault(format!(
             "refusing to write outside the vault: {}",
@@ -1183,7 +1185,7 @@ impl PluginManager {
                 )))
             }
         });
-        let path = dir.to_string_lossy().into_owned();
+        let path = dir.ui();
         match loaded {
             Ok(manifest) => PluginInfo {
                 enabled: entry.enabled,
@@ -1212,7 +1214,7 @@ impl PluginManager {
         let mut plugins = Vec::new();
         for entry in fs::read_dir(&self.root)? {
             let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
+            let name = entry.file_name().ui();
             if name.starts_with('.') || !entry.path().is_dir() {
                 continue;
             }

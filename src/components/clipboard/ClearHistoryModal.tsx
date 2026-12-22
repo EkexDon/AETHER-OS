@@ -48,8 +48,8 @@ export function ClearHistoryModal({ open, onClose }: ClearHistoryModalProps) {
       title="Clear clipboard history?"
       description={
         affected === 1
-          ? "1 clip will be deleted from this Mac. This cannot be undone."
-          : `${affected.toLocaleString("en-US")} clips will be deleted from this Mac. This cannot be undone.`
+          ? "1 clip will be deleted from this computer. This cannot be undone."
+          : `${affected.toLocaleString("en-US")} clips will be deleted from this computer. This cannot be undone.`
       }
       icon={Trash2}
       size="sm"
