@@ -20,8 +20,8 @@ const undo = async () => {
 };
 
 const today = todayIso();
-/** Far enough ahead that nothing in the fixtures falls on it. */
-const later = addDaysIso(today, 40);
+/** A Sunday far enough ahead that nothing in the fixtures falls on it: their stand-up repeats on Mondays and Wednesdays. */
+const later = addDaysIso(today, 49 - new Date(`${today}T12:00`).getDay());
 
 beforeEach(async () => {
   vi.stubEnv("VITE_AETHER_MOCK", "1");
