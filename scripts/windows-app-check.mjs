@@ -29,6 +29,57 @@ const check = (name, ok, detail = "") => {
 
 const { chromium } = await import("playwright-core");
 mkdirSync(shots, { recursive: true });
+
+// ── no terminal beside the app ──
+// The file itself says whether Windows opens a terminal for it: 2 is a program
+// with windows, 3 one that lives in a terminal (and closes together with it).
+const file = readFileSync(exe);
+const kind = file.readUInt16LE(file.readUInt32LE(0x3c) + 24 + 68);
+check("a program with a window, not a terminal one", kind === 2, `subsystem ${kind}`);
+// Then watch the screen: no helper (git, a language server, …) may flash one up.
+const terminals = [];
+const watcher = spawn("powershell", ["-NoProfile", "-EncodedCommand", Buffer.from(`Add-Type @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Terminals {
+  delegate bool Each(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  public static void Watch() {
+    var seen = new HashSet<IntPtr>();
+    for (bool first = true; ; first = false) {
+      EnumWindows((window, data) => {
+        var name = new StringBuilder(256);
+        GetClassName(window, name, 256);
+        var kind = name.ToString();
+        if ((kind == "ConsoleWindowClass" || kind == "CASCADIA_HOSTING_WINDOW_CLASS") && IsWindowVisible(window) && seen.Add(window) && !first) {
+          GetWindowText(window, name, 256);
+          Console.WriteLine("terminal: " + name);
+        }
+        return true;
+      }, IntPtr.Zero);
+      if (first) Console.WriteLine("watching");
+      Thread.Sleep(10);
+    }
+  }
+}
+"@
+[Terminals]::Watch()`, "utf16le").toString("base64")]);
+let watching = false;
+watcher.stdout.on("data", (text) => {
+  for (const line of String(text).split(/\r?\n/)) {
+    if (line === "watching") watching = true;
+    if (line.startsWith("terminal: ")) terminals.push(line.slice(10));
+  }
+});
+watcher.stderr.on("data", (text) => console.log(String(text).slice(0, 400)));
+for (let i = 0; i < 60 && !watching; i++) await wait(500);
+// Would it notice one? Open a real one for a second.
+spawn("cmd", ["/c", "start", "cmd", "/c", "ping -n 2 127.0.0.1 >nul"]);
+for (let i = 0; i < 20 && !terminals.length; i++) await wait(500);
+check("the check sees a terminal that opens", terminals.length === 1, terminals);
+terminals.length = 0;
 // Only a click in a system dialog switches file access on; say yes beforehand.
 mkdirSync(join(data, "files"), { recursive: true });
 writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: true, places: [] }));
@@ -62,6 +113,7 @@ const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
 process.on("unhandledRejection", (e) => {
   console.log(`FAIL the check itself · ${e?.stack ?? e}`);
   app.kill();
+  watcher.kill();
   process.exit(1);
 });
 
@@ -95,6 +147,20 @@ const project = await call("cmd_create_project", { parent: code, name: "Wetter A
 check("project created", !project.error, project);
 const found = await call("cmd_scan_projects", { directories: (await call("cmd_get_project_dirs")).value });
 check("project found", found.value?.length === 1, found.error ?? found.value?.map((p) => p.path) ?? "nothing");
+
+// ── helpers of the app: git, gh, a command of the agent, a language server ──
+const folder = found.value?.[0]?.path;
+const told = await call("cmd_intel_run_command", { command: "echo hello from the agent", cwd: folder });
+check("a command of the agent", /hello from the agent/.test(told.value?.stdout), told);
+const history = await call("cmd_git_log", { path: folder, limit: 5 });
+check("git", !history.error, history.error ?? `${history.value.length} commits`);
+const fetched = await call("cmd_git_fetch", { path: folder });
+const github = await call("cmd_github_overview", { path: folder });
+const server = await call("cmd_lsp_start", { rootPath: folder, language: "typescript" });
+console.log(`     fetch: ${JSON.stringify(fetched).slice(0, 120)}\n     gh: ${JSON.stringify(github).slice(0, 120)}\n     language server: ${JSON.stringify(server).slice(0, 160)}`);
+await wait(3000);
+await call("cmd_lsp_stop_all", {});
+check("no terminal flashed up for them", terminals.length === 0, terminals);
 
 // ── what Windows itself does ──
 const apps = (await call("cmd_search_apps", { force: true })).value ?? (await call("cmd_search_apps")).value;
@@ -166,6 +232,9 @@ for (let i = 0; i < 20 && !/hello 42/.test(screen); i++) {
 }
 check("terminal", /hello 42/.test(screen), screen.replace(/\s*\n\s*/g, " | ").slice(0, 200));
 await shot("90-terminal");
+
+check("no terminal opened beside the app", terminals.length === 0, terminals);
+watcher.kill();
 
 const log = join(data, "logs", "aether.log");
 if (existsSync(log)) console.log(readFileSync(log, "utf8").split("\n").slice(-15).join("\n"));

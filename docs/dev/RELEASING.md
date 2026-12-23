@@ -30,6 +30,7 @@ fails when one of those patterns has no match.
 | macOS | `src-tauri/Info.plist` (merged by the Tauri CLI) | texts for the Documents / Desktop / Downloads / removable / network volume privacy prompts |
 | macOS | DMG with the app and an *Applications* link (`bundle.macOS.dmg`) | drag-to-install; on CI (`CI=true`) the Finder window styling is skipped, the contents are the same |
 | Windows | `bundle.windows.nsis.installMode: "currentUser"` | installs to `%LOCALAPPDATA%\AETHER-OS` without admin rights, Start menu entry, optional desktop shortcut |
+| Windows | `windows_subsystem = "windows"` in `src-tauri/src/main.rs` | a program with a window; without it Windows opens a terminal beside it, and closing that closes the app |
 | Windows | `webviewInstallMode: downloadBootstrapper` (silent) | installs WebView2 when missing (older Windows 10) |
 | Linux | `bundle.linux.deb.depends`, `bundle.linux.rpm.depends` | runtime libraries beyond WebKitGTK/GTK that the binary links (see below) |
 | all | `engine/shell_env.rs` | apps started from Finder / Dock / desktop menus get the user's login-shell `PATH`, so language servers, Git, `npx`, the terminal and agent commands find Homebrew, cargo, nvm, … tools |

@@ -23,6 +23,10 @@ jobs:
     name: Use the app
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      # Built like the one people install: a program with a window. (Debug
+      # builds have a terminal for their messages, see src-tauri/src/main.rs.)
+      CARGO_PROFILE_DEV_DEBUG_ASSERTIONS: "false"
     steps:
       - uses: actions/checkout@v4
 

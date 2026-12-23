@@ -8,6 +8,13 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.4.2 — 2026-12-23
+
+### Fixed
+
+- Windows: no terminal opens beside AETHER any more. Closing it used to close
+  AETHER as well.
+
 ## 0.4.1 — 2026-12-22
 
 AETHER on Windows now does what it does on a Mac.

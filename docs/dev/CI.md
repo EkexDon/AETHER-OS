@@ -15,8 +15,10 @@ Three GitHub Actions workflows live in `.github/workflows/`.
 
 Builds the app on `windows-latest` with an open debugging port, starts it and
 uses it with `scripts/windows-app-check.mjs`: notes folder, drives, a project,
-Start menu, every view, and a command typed into PowerShell. The pictures of
-every view are attached to the run as `shots`.
+Start menu, every view, and a command typed into PowerShell. All the while it
+watches for terminal windows: none may open beside the app or flash up for a
+helper such as `git`. The pictures of every view are attached to the run as
+`shots`.
 
 Notes:
 

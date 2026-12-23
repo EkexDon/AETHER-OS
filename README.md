@@ -4,7 +4,7 @@
 
 ![Today in AETHER: the day as an arc from sunrise to sunset, what to continue and what is due](docs/tutorial/images/today-light.png)
 
-`v0.4.1` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 799 Rust tests · 1,706 Vitest tests
+`v0.4.2` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 799 Rust tests · 1,706 Vitest tests
 
 ---
 
