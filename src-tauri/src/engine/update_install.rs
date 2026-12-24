@@ -701,13 +701,20 @@ mod tests {
         let image = dir.path().join("AETHER.AppImage");
         std::fs::write(&image, "old").unwrap();
 
-        let release = crate::engine::updater::latest_release(
-            crate::engine::updater::LATEST_RELEASE_URL,
-            "0.0.1",
-        )
-        .await
-        .expect("GitHub")
-        .expect("a release");
+        // CI asks GitHub with its token and passes the answer on: machines there
+        // share their address, and with it the limit for anonymous questions.
+        let url = match std::env::var_os("AETHER_LATEST_RELEASE") {
+            Some(file) => {
+                let answer = std::fs::read(file).expect("the saved answer");
+                let length = answer.len();
+                serve(answer, length)
+            }
+            None => crate::engine::updater::LATEST_RELEASE_URL.to_owned(),
+        };
+        let release = crate::engine::updater::latest_release(&url, "0.0.1")
+            .await
+            .expect("GitHub")
+            .expect("a release");
         let mut packages = vec![Package::MacApp(app.clone())];
         if cfg!(target_os = "linux") {
             packages.push(Package::AppImage(image.clone()));
