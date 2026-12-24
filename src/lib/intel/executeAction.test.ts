@@ -49,12 +49,6 @@ describe("repeating events", () => {
     await run({ action: "delete_calendar_event", id: next.split("@")[0] });
     for (const n of [0, 1, 3]) expect(await titlesOn(day(n))).not.toContain("Yoga");
   });
-
-  it("explains a repeat it does not know", async () => {
-    await expect(
-      run({ action: "create_calendar_event", title: "x", start: first, repeat: "every full moon" })
-    ).rejects.toThrow(/weekdays/);
-  });
 });
 
 it("looks at the coming month when no dates are given", async () => {

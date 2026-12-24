@@ -6,12 +6,13 @@ import { clearAgentAudit, listAgentAudit } from "../../lib/ipc";
 import { useIntelStore } from "../../lib/intelStore";
 import { describeRule } from "../../lib/intel/risk";
 import type { AuditEntry, IntelSettings as Settings } from "../../types";
+import { AgentPersonalSettings } from "./AgentPersonalSettings";
 
 const THRESHOLDS = [3_000, 4_000, 6_000, 8_000, 12_000, 16_000, 32_000];
 const KEEP = [2, 4, 6, 8, 12];
 const TIMEOUTS = [15, 30, 60, 120, 300];
 const CONTEXT = [4_096, 8_192, 16_384, 32_768, 65_536, 131_072];
-const STEPS = [1, 3, 6, 9, 12];
+const STEPS = [3, 6, 9, 12];
 
 /** "just now", "5 min ago", "3 h ago", or a date. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
@@ -46,7 +47,7 @@ function StatusBadge({ entry }: { entry: AuditEntry }) {
   );
 }
 
-/** Settings → AI Intelligence: compaction, suggestions, approvals, agent activity. */
+/** Settings → Agent. */
 export function IntelSettings() {
   const toast = useToast();
   const settings = useIntelStore((s) => s.settings);
@@ -109,8 +110,9 @@ export function IntelSettings() {
   return (
     <SettingsPage
       title="Agent"
-      description="Conversation memory, writing suggestions and what the agent may do on its own."
+      description="What it knows about you, what it does by itself, and when it has to ask."
     >
+      <AgentPersonalSettings />
       <SettingsGroup
         title="Conversation memory"
         description="Long chats are summarised so the model keeps the thread without running out of context. The full transcript stays saved."
@@ -128,7 +130,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Threshold"
-          hint="How long a chat may get before older messages are summarised (a token is about 4 characters)."
+          hint="For local models: how long a chat may get before older messages are summarised (a token is about 4 characters). Cloud models get more room."
           htmlFor="intel-threshold"
           control={
             <Select
@@ -182,7 +184,7 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Steps per question"
-          hint="After a lookup the model is asked again with the result. With 1 it answers right away and never sees results."
+          hint="How often a local model may look something up or change something for one request. Cloud models get three times as many."
           htmlFor="intel-steps"
           control={
             <Select
@@ -192,7 +194,7 @@ export function IntelSettings() {
               onChange={(e) => void save({ agent_max_steps: Number(e.target.value) })}
               options={[...new Set([...STEPS, settings.agent_max_steps])]
                 .sort((a, b) => a - b)
-                .map((n) => ({ value: String(n), label: n === 1 ? "1 step" : `${n} steps` }))}
+                .map((n) => ({ value: String(n), label: `${n} steps` }))}
             />
           }
         />
@@ -228,8 +230,8 @@ export function IntelSettings() {
       </SettingsGroup>
 
       <SettingsGroup
-        title="Agent approvals"
-        description="Commands, deletions, moves and commits always ask first. Deleted notes go to .trash in your notes folder."
+        title="When it asks"
+        description="What can be undone it does right away, with an Undo button. It asks before it runs commands, removes or moves things, changes files, or sends anything out."
       >
         <SettingsRow
           label="Command timeout"
@@ -249,11 +251,11 @@ export function IntelSettings() {
         />
         <SettingsRow
           label="Always allowed"
-          hint="Rules you created in the approval dialog. Rules for dangerous actions end when AETHER-OS quits."
+          hint="What you allowed for always. For commands and for removing things that ends when AETHER closes."
           stacked
         >
           {rules.length === 0 ? (
-            <p className="ui-field-hint">No rules — every gated action asks for approval.</p>
+            <p className="ui-field-hint">Nothing. It asks every time.</p>
           ) : (
             <div className="intel-rules">
               {rules.map((rule) => (
@@ -276,8 +278,8 @@ export function IntelSettings() {
       </SettingsGroup>
 
       <SettingsGroup
-        title="Agent activity"
-        description="Every action the agent executed or you denied, newest first. Stored locally in intel/audit.jsonl."
+        title="What it did"
+        description="Everything it did or you declined, newest first. Kept on this computer only."
       >
         <div className="intel-settings-actions">
           <Button

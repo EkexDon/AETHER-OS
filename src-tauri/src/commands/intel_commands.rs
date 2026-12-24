@@ -1,7 +1,6 @@
 //! Tauri commands of the `intel` feature: conversation compaction,
 //! related-note / tag suggestions and the approval-gated agent actions
-//! (`run_command`, `delete_note`, `move_note`, `git_commit`, `create_task`,
-//! `toggle_vault_task`) with their audit log.
+//! (`run_command`, `delete_note`, `move_note`, `git_commit`, `create_task`) with their audit log.
 //!
 //! Every agent action executed here is recorded in the audit log by Rust;
 //! actions routed through other commands are recorded by the frontend via
@@ -16,12 +15,11 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::commands::ide_commands::workspace;
-use crate::engine::agent_actions::{action_kind, AgentAction};
+use crate::engine::agent_actions::AgentAction;
 use crate::engine::error::AetherError;
 use crate::engine::git_repo::GitRepo;
 use crate::engine::intel::approvals::{
-    self, AuditEntry, AuditStatus, GitCommitOutcome, MovedNote, ProjectChoice, ToggledTask,
-    TrashedNote,
+    self, AuditEntry, AuditStatus, GitCommitOutcome, MovedNote, ProjectChoice, TrashedNote,
 };
 use crate::engine::intel::compaction::{self, CompactionResult};
 use crate::engine::intel::shell_exec::{self, CommandOutput};
@@ -657,53 +655,6 @@ fn create_task(state: &AppState, action: &AgentAction) -> Result<CreatedTask, Ae
     })
 }
 
-/// Tick or untick the Markdown checkbox on a 1-based line of a vault note
-/// (a minimal one-line rewrite; see docs/features/intel.md).
-#[tauri::command]
-pub async fn cmd_intel_toggle_vault_task(
-    state: State<'_, AppState>,
-    note_path: String,
-    line: usize,
-) -> Result<ToggledTask, String> {
-    let action = AgentAction::ToggleVaultTask {
-        note_path: note_path.clone(),
-        line,
-    };
-    let started = Instant::now();
-    let result = toggle_vault_task(&state, &note_path, line);
-    audit(&state, &action, &result, started, |t| {
-        (
-            AuditStatus::Ok,
-            format!(
-                "{} \"{}\"",
-                if t.checked { "checked" } else { "unchecked" },
-                t.text
-            ),
-        )
-    });
-    to_string_err(result)
-}
-
-fn toggle_vault_task(
-    state: &AppState,
-    note_path: &str,
-    line: usize,
-) -> Result<ToggledTask, AetherError> {
-    let root = vault_root(state)?;
-    let notes = vault_notes(state)?;
-    let note = approvals::resolve_existing_note(&root, note_path, &notes)?;
-    let content = std::fs::read_to_string(&note)?;
-    let (updated, checked, text) = approvals::toggle_task_line(&content, line)?;
-    let path = note.ui();
-    state.vault.write_note(&path, &updated)?;
-    Ok(ToggledTask {
-        path,
-        line,
-        checked,
-        text,
-    })
-}
-
 /// What an action will touch, resolved before approval.
 #[derive(Debug, Default, Serialize)]
 pub struct ActionPreview {
@@ -786,52 +737,12 @@ fn fill_preview(
                     .push(format!("… and {} more", files.len() - 8));
             }
         }
-        AgentAction::ToggleVaultTask { note_path, line } => {
-            let root = vault_root(state)?;
-            let note = approvals::resolve_existing_note(&root, note_path, &vault_notes(state)?)?;
-            preview.target = Some(note.ui());
-            let content = std::fs::read_to_string(&note)?;
-            match approvals::task_line_text(&content, *line) {
-                Some((checked, text)) => preview.details.push(format!(
-                    "Line {line}: [{}] {text} → [{}]",
-                    if checked { "x" } else { " " },
-                    if checked { " " } else { "x" }
-                )),
-                None => {
-                    return Err(AetherError::InvalidInput(format!(
-                        "line {line} is not a Markdown task"
-                    )))
-                }
-            }
-        }
-        AgentAction::ImportCalendarIcs { path, .. } => {
-            preview.target = Some(path.clone());
-        }
-        AgentAction::UpdateCalendarEvent { id, .. } | AgentAction::DeleteCalendarEvent { id } => {
+        AgentAction::DeleteCalendarEvent { id } => {
             let event = state.calendar.get(id)?;
             preview.target = Some(event.title.clone());
             preview
                 .details
                 .push(format!("{} → {}", event.start, event.end));
-        }
-        AgentAction::UpdateTask {
-            task_id,
-            title,
-            status,
-            priority,
-            due_date,
-        } => {
-            let task = state.task_board.get_task(task_id)?;
-            preview.target = Some(task.title.clone());
-            let mut change = |label: &str, from: &str, to: &Option<String>| {
-                if let Some(to) = to {
-                    preview.details.push(format!("{label}: {from} → {to}"));
-                }
-            };
-            change("Title", &task.title, title);
-            change("Status", &task.status, status);
-            change("Priority", &task.priority, priority);
-            change("Due", task.due_date.as_deref().unwrap_or("none"), due_date);
         }
         _ => {}
     }
@@ -859,40 +770,21 @@ pub async fn cmd_intel_audit_list(
     to_string_err(state.intel.audit().list(limit.unwrap_or(50).clamp(1, 500)))
 }
 
-/// True for the kinds whose `cmd_intel_*` command audits itself.
-fn audited_in_rust(action: &AgentAction) -> bool {
-    matches!(
-        action,
-        AgentAction::RunCommand { .. }
-            | AgentAction::DeleteNote { .. }
-            | AgentAction::MoveNote { .. }
-            | AgentAction::GitCommit { .. }
-            | AgentAction::CreateTask { .. }
-            | AgentAction::ToggleVaultTask { .. }
-    )
-}
-
-/// Record an action the frontend executed through another command (or a
-/// denial of any action). Actions executed by `cmd_intel_*` commands are
-/// already audited and only accept `denied` here.
+/// Record a tool the interface ran through another command, or one the person
+/// declined. The `cmd_intel_*` actions write their own entries.
 #[tauri::command]
 pub async fn cmd_intel_audit_record(
     state: State<'_, AppState>,
-    action: AgentAction,
+    tool: String,
+    summary: String,
     status: AuditStatus,
     detail: Option<String>,
 ) -> Result<AuditEntry, String> {
-    if audited_in_rust(&action) && status != AuditStatus::Denied {
-        return Err(format!(
-            "invalid input: {} is audited by its own command",
-            action_kind(&action)
-        ));
-    }
     to_string_err(
         state
             .intel
             .audit()
-            .record(&action, status, detail.as_deref(), None),
+            .record_tool(&tool, &summary, status, detail.as_deref(), None),
     )
 }
 

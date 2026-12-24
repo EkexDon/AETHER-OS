@@ -93,7 +93,6 @@ interface AetherState {
   vaultNotes: VaultNote[];
   vaultStats: VaultStats | null;
   graph: GraphData;
-  agentOutput: string;
   agentContext: string[];
   contextNotes: Set<string>;
   allNotesInContext: boolean;
@@ -164,8 +163,6 @@ interface AetherState {
   setVaultNotes: (notes: VaultNote[]) => void;
   setVaultStats: (stats: VaultStats | null) => void;
   setGraph: (graph: GraphData) => void;
-  appendAgentOutput: (chunk: string) => void;
-  clearAgentOutput: () => void;
   setAgentContext: (paths: string[]) => void;
   toggleContextNote: (path: string) => void;
   setAllNotesInContext: (v: boolean) => void;
@@ -195,7 +192,6 @@ export const useAetherStore = create<AetherState>((set) => ({
   vaultNotes: [],
   vaultStats: null,
   graph: { nodes: [], edges: [] },
-  agentOutput: "",
   agentContext: [],
   contextNotes: new Set<string>(),
   allNotesInContext: true,
@@ -243,8 +239,6 @@ export const useAetherStore = create<AetherState>((set) => ({
   setVaultNotes: (vaultNotes) => set({ vaultNotes }),
   setVaultStats: (vaultStats) => set({ vaultStats }),
   setGraph: (graph) => set({ graph }),
-  appendAgentOutput: (chunk) => set((state) => ({ agentOutput: state.agentOutput + chunk })),
-  clearAgentOutput: () => set({ agentOutput: "" }),
   setAgentContext: (agentContext) => set({ agentContext }),
   toggleContextNote: (path) => set((state) => {
     const next = new Set(state.contextNotes);

@@ -80,7 +80,9 @@ Sums go straight into search (⌘K → `200 + 19%`). More of that is in **System
 
 ### Asking instead of searching
 
-⌘J opens the agent. It looks into your notes, tasks and calendar until it knows enough, answers, and names its sources. It can also write notes, plan events and change tasks. Whatever changes or deletes something important waits for your yes.
+⌘J opens the agent. It sees what you have open and works on it: *summarise this note*, *make flashcards from it*, *make the selection clearer*. It also knows your tasks, calendar, projects and files: *move my overdue tasks to days that have room*, *what did I change in the project, and do the tests still pass?* You see each step, and what it changed has an **Undo**. Before it runs a command, removes or uploads something, it asks.
+
+Tell it about yourself and it remembers: *Lena is my thesis partner*. *From now on answer in German* holds for every conversation. *Every weekday at 8 tell me what is due* makes a routine; the result waits for you on Today. All of it is in *Settings → Agent*.
 
 ![The agent](tutorial/images/agent.png)
 

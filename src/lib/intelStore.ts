@@ -1,11 +1,9 @@
 /**
- * State of the `intel` feature: settings, the current chat session (with its
- * compaction), agent action runs, the approval queue and "always allow"
- * rules, and per-note related suggestions.
+ * State of the agent: settings, the conversation, what it does right now,
+ * the approvals it waits for with the "always allow" rules, and the related
+ * notes of the editor.
  *
- * The chat session lives here (not in `AgentChat`) so it survives closing
- * and reopening the agent panel, and so approvals keep working when the
- * panel is closed while an action waits for a decision.
+ * It lives here and not in the panel, so closing the panel changes nothing.
  */
 import { create } from "zustand";
 import type {
@@ -17,9 +15,13 @@ import type {
   IntelSettings,
   RelatedSuggestion,
   SummarySource,
+  Transcript,
 } from "../types";
+import type { TurnPart } from "./intel/agentLoop";
+import type { ScreenKind } from "./intel/screen";
 import { getIntelSettings, setIntelSettings } from "./ipc";
-import { actionRisk, ruleMatches, ruleScope, type AllowRule } from "./intel/risk";
+import { actionRisk, canAlwaysAllow, ruleMatches, ruleScope, type AllowRule } from "./intel/risk";
+import { toolRisk } from "./intel/tools";
 import { isCompactionSummary } from "./intel/summary";
 import { DEFAULT_KEEP_RECENT, DEFAULT_THRESHOLD_TOKENS } from "./intel/tokens";
 
@@ -41,9 +43,15 @@ export const ALLOW_RULES_KEY = "aether-intel-allow-rules";
 /** One chat message in the current session. */
 export interface ChatMessage {
   role: "user" | "assistant";
+  /** As it is saved; an answer also lists what was done (`contentOf` in `intel/chat.ts`). */
   content: string;
-  /** Notes an answer rests on (known only for answers given since the app started). */
+  /** Notes an answer rests on. Like the fields below only known since the app started. */
   sources?: string[];
+  /** What was said and done, in order. */
+  parts?: TurnPart[];
+  /** Why an answer is not complete. */
+  ended?: "stopped" | "error";
+  error?: string;
 }
 
 /** The session's compaction state. */
@@ -66,10 +74,22 @@ export interface ChatSession {
   /** Full transcript (what the user sees). */
   messages: ChatMessage[];
   compaction: CompactionState | null;
+  /** The conversation as the model of this provider knows it. */
+  transcript: { provider: string; value: Transcript } | null;
+  /** Text from outside (a page, a file, the clipboard) was read in it. */
+  foreign: boolean;
+}
+
+/** The answer being written. */
+export interface LiveTurn {
+  prompt: string;
+  parts: TurnPart[];
+  /** Text of the running step. */
+  writing: string;
 }
 
 /** Lifecycle of one agent action. */
-export type ActionRunStatus = "queued" | "awaiting" | "running" | "done" | "error" | "denied";
+export type ActionRunStatus = "queued" | "awaiting" | "running" | "done" | "error" | "denied" | "undone";
 
 /** One agent action and its outcome. */
 export interface ActionRun {
@@ -85,17 +105,13 @@ export interface ActionRun {
   data?: string;
   /** Notes a lookup read. */
   notes?: string[];
+  /** Take the change back. */
+  undo?: () => Promise<void>;
+  /** Show the result in the app. */
+  open?: () => void;
 }
 
-/** A decision in the approval dialog. */
 export type ApprovalDecision = "approved" | "denied";
-
-/** An action waiting in the approval dialog. */
-export interface ApprovalItem {
-  runId: string;
-  action: AgentAction;
-  risk: ActionRisk;
-}
 
 /** Cached suggestions for one note. */
 export interface RelatedEntry {
@@ -117,10 +133,20 @@ interface IntelState {
   session: ChatSession;
   compacting: boolean;
   setCompacting: (v: boolean) => void;
-  appendTurn: (user: string, assistant: string, sources?: string[]) => void;
-  /** The question being answered; shown until its turn is appended. */
-  pendingPrompt: string | null;
-  setPendingPrompt: (prompt: string | null) => void;
+  /** What the agent does right now. */
+  live: LiveTurn | null;
+  /** A question that was not answered at all. */
+  failed: { prompt: string; error: string } | null;
+  startTurn: (prompt: string) => void;
+  setLive: (patch: Partial<LiveTurn>) => void;
+  finishTurn: (prompt: string, answer: ChatMessage, known: Pick<ChatSession, "transcript" | "foreign">) => void;
+  failTurn: (error: string) => void;
+  /** A question that waits until the agent is done. */
+  queued: string | null;
+  setQueued: (prompt: string | null) => void;
+  /** Parts of the screen the person took out of this conversation. */
+  hiddenScreen: ScreenKind[];
+  hideFromAgent: (kind: ScreenKind) => void;
   /** A question handed to the agent panel's input from elsewhere. */
   draft: string | null;
   setDraft: (draft: string | null) => void;
@@ -129,17 +155,17 @@ interface IntelState {
   loadConversation: (conversation: Conversation) => void;
   resetSession: () => void;
 
+  /** Everything done in this conversation; answers refer to it by id. */
   runs: ActionRun[];
-  /** Queue runs; `riskOf` raises the risk of single actions (see `approvalRisk`). */
-  addRuns: (actions: AgentAction[], riskOf?: (action: AgentAction) => ActionRisk) => ActionRun[];
+  addRun: (action: AgentAction, risk?: ActionRisk) => ActionRun;
   updateRun: (id: string, patch: Partial<Omit<ActionRun, "id" | "action">>) => void;
-  clearRuns: () => void;
+  undoRun: (id: string) => Promise<void>;
 
-  approvals: ApprovalItem[];
-  requestApproval: (run: ActionRun) => Promise<ApprovalDecision>;
-  resolveApproval: (runId: string, decision: ApprovalDecision, remember?: boolean) => void;
-  approveAll: () => void;
-  denyAll: () => void;
+  /** Runs that wait for the person, oldest first. */
+  approvals: string[];
+  askApproval: (run: ActionRun) => Promise<ApprovalDecision>;
+  answerApproval: (runId: string, decision: ApprovalDecision, always?: boolean) => void;
+  declineAll: () => void;
 
   allowRules: AllowRule[];
   isAllowed: (action: AgentAction) => boolean;
@@ -169,8 +195,8 @@ function loadPersistedRules(): AllowRule[] {
         r !== null &&
         typeof (r as AllowRule).id === "string" &&
         typeof (r as AllowRule).kind === "string" &&
-        // Dangerous rules must never survive a restart, even if tampered in.
-        (r as AllowRule).risk === "confirm"
+        // Dangerous rules never survive a restart, whatever the file says.
+        toolRisk((r as AllowRule).kind) === "confirm"
     );
   } catch {
     return [];
@@ -179,13 +205,23 @@ function loadPersistedRules(): AllowRule[] {
 
 function persistRules(rules: AllowRule[]): void {
   try {
-    localStorage.setItem(ALLOW_RULES_KEY, JSON.stringify(rules.filter((r) => r.risk === "confirm")));
+    localStorage.setItem(ALLOW_RULES_KEY, JSON.stringify(rules.filter((r) => toolRisk(r.kind) === "confirm")));
   } catch {
     // storage unavailable — rules still apply for this session
   }
 }
 
-const emptySession = (): ChatSession => ({ conversationId: null, messages: [], compaction: null });
+const emptySession = (): ChatSession => ({ conversationId: null, messages: [], compaction: null, transcript: null, foreign: false });
+
+/** Let the model know that something it did is no longer so. */
+function tellUndone(transcript: ChatSession["transcript"], run: ActionRun | undefined): ChatSession["transcript"] {
+  if (!transcript || !run) return transcript;
+  const entry = { kind: "user", context: "", text: `(I took this back: ${run.message ?? run.action.action})` };
+  return { ...transcript, value: { ...transcript.value, entries: [...transcript.value.entries, entry] } };
+}
+
+/** What a new or another conversation does not take along. */
+const CLEAN = { runs: [], failed: null, queued: null, hiddenScreen: [] };
 
 export const useIntelStore = create<IntelState>((set, get) => ({
   settings: DEFAULT_INTEL_SETTINGS,
@@ -205,20 +241,20 @@ export const useIntelStore = create<IntelState>((set, get) => ({
   session: emptySession(),
   compacting: false,
   setCompacting: (compacting) => set({ compacting }),
-  appendTurn: (user, assistant, sources) =>
+  live: null,
+  failed: null,
+  startTurn: (prompt) => set({ live: { prompt, parts: [], writing: "" }, failed: null }),
+  setLive: (patch) => set((s) => (s.live ? { live: { ...s.live, ...patch } } : {})),
+  finishTurn: (prompt, answer, known) =>
     set((s) => ({
-      session: {
-        ...s.session,
-        messages: [
-          ...s.session.messages,
-          { role: "user", content: user },
-          { role: "assistant", content: assistant, ...(sources?.length ? { sources } : {}) },
-        ],
-      },
-      pendingPrompt: null,
+      live: null,
+      session: { ...s.session, ...known, messages: [...s.session.messages, { role: "user", content: prompt }, answer] },
     })),
-  pendingPrompt: null,
-  setPendingPrompt: (pendingPrompt) => set({ pendingPrompt }),
+  failTurn: (error) => set((s) => ({ live: null, failed: s.live ? { prompt: s.live.prompt, error } : null })),
+  queued: null,
+  setQueued: (queued) => set({ queued }),
+  hiddenScreen: [],
+  hideFromAgent: (kind) => set((s) => ({ hiddenScreen: [...s.hiddenScreen.filter((k) => k !== kind), kind] })),
   draft: null,
   setDraft: (draft) => set({ draft }),
   setConversationId: (conversationId) => set((s) => ({ session: { ...s.session, conversationId } })),
@@ -226,6 +262,8 @@ export const useIntelStore = create<IntelState>((set, get) => ({
     set((s) => ({
       session: {
         ...s.session,
+        // The model goes on from the summary.
+        transcript: null,
         compaction: {
           summary: result.summary,
           compactedCount: Math.min(s.session.messages.length, previousCompacted + result.dropped_count),
@@ -254,60 +292,62 @@ export const useIntelStore = create<IntelState>((set, get) => ({
           at: 0,
         }
       : null;
-    set({ session: { conversationId: conversation.id, messages, compaction }, runs: [] });
+    set({ ...CLEAN, session: { ...emptySession(), conversationId: conversation.id, messages, compaction } });
   },
-  resetSession: () => set({ session: emptySession(), runs: [] }),
+  resetSession: () => set({ ...CLEAN, session: emptySession() }),
 
   runs: [],
-  addRuns: (actions, riskOf = actionRisk) => {
-    const runs = actions.map<ActionRun>((action) => ({
-      id: nextId("run"),
-      action,
-      risk: riskOf(action),
-      status: "queued",
-    }));
-    set((s) => ({ runs: [...s.runs, ...runs] }));
-    return runs;
+  addRun: (action, risk = actionRisk(action)) => {
+    const run: ActionRun = { id: nextId("run"), action, risk, status: "queued" };
+    set((s) => ({ runs: [...s.runs, run] }));
+    return run;
   },
   updateRun: (id, patch) => set((s) => ({ runs: s.runs.map((r) => (r.id === id ? { ...r, ...patch } : r)) })),
-  clearRuns: () => set({ runs: [] }),
+  undoRun: async (id) => {
+    const undo = get().runs.find((r) => r.id === id)?.undo;
+    if (!undo) return;
+    // Once is enough, also when it is pressed twice.
+    get().updateRun(id, { undo: undefined });
+    try {
+      await undo();
+      get().updateRun(id, { status: "undone" });
+      set((s) => ({ session: { ...s.session, transcript: tellUndone(s.session.transcript, get().runs.find((r) => r.id === id)) } }));
+    } catch (e) {
+      get().updateRun(id, { undo });
+      throw e;
+    }
+  },
 
   approvals: [],
-  requestApproval: (run) =>
+  askApproval: (run) =>
     new Promise<ApprovalDecision>((resolve) => {
       resolvers.set(run.id, resolve);
-      set((s) => ({ approvals: [...s.approvals, { runId: run.id, action: run.action, risk: run.risk }] }));
+      get().updateRun(run.id, { status: "awaiting" });
+      set((s) => ({ approvals: [...s.approvals, run.id] }));
     }),
-  resolveApproval: (runId, decision, remember = false) => {
-    const item = get().approvals.find((a) => a.runId === runId);
-    if (!item) return;
-    const settle = (id: string, d: ApprovalDecision) => {
-      resolvers.get(id)?.(d);
-      resolvers.delete(id);
-    };
-    settle(runId, decision);
-    let remaining = get().approvals.filter((a) => a.runId !== runId);
-    if (decision === "approved" && remember) {
-      const rule = get().addAllowRule(item.action);
-      const covered = remaining.filter((a) => ruleMatches(rule, a.action));
-      covered.forEach((a) => settle(a.runId, "approved"));
-      remaining = remaining.filter((a) => !covered.includes(a));
+  answerApproval: (runId, decision, always = false) => {
+    const run = get().runs.find((r) => r.id === runId);
+    if (!run || !get().approvals.includes(runId)) return;
+    const settled = new Set([runId]);
+    if (decision === "approved" && always && canAlwaysAllow(run.action)) {
+      const rule = get().addAllowRule(run.action);
+      for (const other of get().runs) {
+        if (get().approvals.includes(other.id) && ruleMatches(rule, other.action)) settled.add(other.id);
+      }
     }
-    set({ approvals: remaining });
-  },
-  approveAll: () => {
-    get().approvals.forEach((a) => {
-      resolvers.get(a.runId)?.("approved");
-      resolvers.delete(a.runId);
+    set((s) => ({ approvals: s.approvals.filter((id) => !settled.has(id)) }));
+    settled.forEach((id) => {
+      resolvers.get(id)?.(decision);
+      resolvers.delete(id);
     });
-    set({ approvals: [] });
   },
-  denyAll: () => {
-    get().approvals.forEach((a) => {
-      resolvers.get(a.runId)?.("denied");
-      resolvers.delete(a.runId);
-    });
+  declineAll: () => {
+    const waiting = get().approvals;
     set({ approvals: [] });
+    waiting.forEach((id) => {
+      resolvers.get(id)?.("denied");
+      resolvers.delete(id);
+    });
   },
 
   allowRules: loadPersistedRules(),

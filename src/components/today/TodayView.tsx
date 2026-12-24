@@ -24,6 +24,7 @@ import { GettingStarted, isStarterNote } from "./GettingStarted";
 import { Schedule } from "./Schedule";
 import { SkyHero } from "./SkyHero";
 import { TodoList } from "./TodoList";
+import { RoutineResults } from "./RoutineResults";
 import { WrapUp } from "./WrapUp";
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -97,6 +98,8 @@ export function TodayView() {
             <span className="today-ask-text">Find a note, open a project, run a command…</span>
             <Kbd shortcut="mod+k" />
           </button>
+
+          <RoutineResults today={today} />
 
           {home.loaded && (
             <GettingStarted

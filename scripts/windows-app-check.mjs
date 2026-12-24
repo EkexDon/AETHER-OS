@@ -1,10 +1,12 @@
 // Starts the real app on Windows and uses it: folders, notes, projects, the
-// terminal, the Start menu, sound and power, and every view. Run by
+// terminal, the Start menu, sound and power, every view, and the agent with a
+// stand-in for Ollama. Run by
 // `.github/workflows/windows-app.yml`; needs `playwright-core`.
 //
 //   node scripts/windows-app-check.mjs src-tauri/target/debug/aether-core.exe shots
 import { execSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 
 // `node scripts/windows-app-check.mjs --config` prints the setting for
@@ -84,6 +86,30 @@ terminals.length = 0;
 // Only a click in a system dialog switches file access on; say yes beforehand.
 mkdirSync(join(data, "files"), { recursive: true });
 writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: true, places: [] }));
+
+// ── a stand-in for Ollama ──
+// Answers like a small local model that writes its tool calls into the text.
+const action = (tool, input) => `\n\`\`\`action\n${JSON.stringify({ action: tool, ...input })}\n\`\`\``;
+const heard = [];
+function reply(messages) {
+  const last = messages.at(-1).content;
+  heard.push(last);
+  if (/Result of read_note:/.test(last)) return `I write it down.${action("create_note", { title: "Agent/Summary", content: `# Summary\n\n${/# Lecture 1/.test(last) ? "It is about lecture 1." : "nothing read"}` })}`;
+  if (/Result of run_command:/.test(last)) return /42 from the agent/.test(last) ? "The command worked." : "The command said nothing.";
+  if (/lecture/i.test(last)) return `I read the lecture.${action("read_note", { path: "Lecture 1" })}`;
+  if (/command/i.test(last)) return `I run it.${action("run_command", { command: "echo 42 from the agent" })}`;
+  return "Hello.";
+}
+createServer((request, response) => {
+  let body = "";
+  request.on("data", (chunk) => (body += chunk));
+  request.on("end", () => {
+    if (request.url === "/api/tags") return response.end(JSON.stringify({ models: [{ name: "stand-in:7b" }] }));
+    if (request.url !== "/api/chat") return response.writeHead(404).end("{}");
+    for (const word of reply(JSON.parse(body).messages).match(/\s*\S+/g)) response.write(`${JSON.stringify({ message: { role: "assistant", content: word } })}\n`);
+    response.end(`${JSON.stringify({ message: { role: "assistant", content: "" }, done: true })}\n`);
+  });
+}).listen(11434, "127.0.0.1");
 
 // The debugging port is part of this build (`--config` above).
 const app = spawn(exe, [], { stdio: "inherit" });
@@ -233,6 +259,36 @@ for (let i = 0; i < 20 && !/hello 42/.test(screen); i++) {
 }
 check("terminal", /hello 42/.test(screen), screen.replace(/\s*\n\s*/g, " | ").slice(0, 200));
 await shot("90-terminal");
+
+// ── the agent: from a question to a file, with a question in between ──
+const until = async (what, seconds = 20) => {
+  for (let i = 0; i < seconds * 2; i++) {
+    if (await what()) return true;
+    await wait(500);
+  }
+  return false;
+};
+const panel = () => page.evaluate(() => document.querySelector(".agent-chat")?.innerText.replace(/\s+/g, " ") ?? "");
+const ask = async (text) => {
+  await page.getByLabel("Message the agent").fill(text);
+  await page.keyboard.press("Enter");
+};
+await page.getByRole("button", { name: "Ask the agent" }).click();
+await wait(800);
+await ask("Summarise my lecture and write it down");
+const summary = join(notes, "Agent", "Summary.md");
+check("the agent reads a note and writes one", (await until(() => existsSync(summary))) && /It is about lecture 1/.test(readFileSync(summary, "utf8")), heard.at(-1)?.slice(0, 160));
+check("it says what it did", await until(async () => /Read “Lecture 1”.*Created the note “Summary”/.test(await panel()), 5), await panel());
+await shot("91-agent");
+await page.locator(".agent-result").getByRole("button", { name: "Undo" }).click();
+check("undo takes the note away", await until(() => !existsSync(summary), 8), await panel());
+await until(() => page.evaluate(() => !document.querySelector(".agent-answer[aria-busy]")), 8);
+await ask("Now a command please");
+check("it asks before a command", await until(() => page.locator(".agent-approval").isVisible()), await panel());
+await shot("92-agent-asks");
+await page.locator(".agent-approval").getByRole("button", { name: "Run", exact: true }).click();
+check("the command runs and it goes on", await until(async () => /The command worked\./.test(await panel())), await panel());
+check("no errors from the agent", !errors.length, errors.splice(0));
 
 check("no terminal opened beside the app", terminals.length === 0, terminals);
 watcher.kill();

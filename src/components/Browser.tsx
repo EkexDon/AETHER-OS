@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { setCurrentPage } from "../lib/webPage";
 import { ArrowLeft, ArrowRight, Bookmark as BookmarksIcon, RotateCcw, ExternalLink, Search, Star, Globe, Shield, X, Plus, Scissors } from "lucide-react";
 import {
   getBrowserInfo,
@@ -107,6 +108,12 @@ export function Browser() {
   }, [bookmarks]);
 
   const activeTab = tabs.find((t) => t.label === activeLabel) ?? null;
+  const pageUrl = activeTab?.url;
+  const pageTitle = activeTab?.title;
+  useEffect(() => {
+    setCurrentPage(pageUrl ? { url: pageUrl, title: pageTitle ?? "" } : null);
+    return () => setCurrentPage(null);
+  }, [pageUrl, pageTitle]);
 
   // Measure the browser content area. add_child() positions are relative to
   // the main window's content area — identical to getBoundingClientRect().

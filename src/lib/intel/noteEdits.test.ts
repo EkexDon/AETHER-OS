@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAetherStore } from "../store";
 import { hasWikilink, linkAppendText, noteNameFromPath, reloadOpenNote, waitForCleanNote } from "./noteEdits";
-import { parseTaskLine, toggleTaskLine } from "./taskLine";
 
 beforeEach(() => {
   useAetherStore.setState({ selectedNotePath: null, noteDirty: false, openNoteTabs: [] });
@@ -73,25 +72,5 @@ describe("editor coordination", () => {
     // Other notes are left alone.
     await reloadOpenNote("/v/other.md");
     expect(useAetherStore.getState().selectedNotePath).toBe("/v/a.md");
-  });
-});
-
-describe("task line toggle (mirrors approvals.rs)", () => {
-  const content = "# Todo\n- [ ] buy milk\n  * [x] nested done\n1. [ ] numbered\r\n- not a task\n";
-
-  it("flips exactly one checkbox and keeps line endings", () => {
-    const first = toggleTaskLine(content, 2);
-    expect(first).toMatchObject({ checked: true, text: "buy milk" });
-    expect(first.content).toBe("# Todo\n- [x] buy milk\n  * [x] nested done\n1. [ ] numbered\r\n- not a task\n");
-    expect(toggleTaskLine(first.content, 3).content).toContain("  * [ ] nested done\n");
-    expect(toggleTaskLine(content, 4).content).toContain("1. [x] numbered\r\n");
-  });
-
-  it("rejects lines that are not tasks or do not exist", () => {
-    expect(() => toggleTaskLine(content, 5)).toThrow(/not a Markdown task/);
-    expect(() => toggleTaskLine(content, 1)).toThrow();
-    expect(() => toggleTaskLine(content, 0)).toThrow(/does not exist/);
-    expect(() => toggleTaskLine(content, 99)).toThrow(/does not exist/);
-    expect(parseTaskLine("- [?] odd")).toBeNull();
   });
 });

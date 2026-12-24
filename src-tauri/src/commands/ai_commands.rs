@@ -1,9 +1,5 @@
-use std::sync::Mutex;
+use tauri::State;
 
-use tauri::{AppHandle, Emitter, State};
-
-use crate::engine::intel::agent_prompt::{self, AgentStep};
-use crate::engine::intel::compaction::{self, ConversationContext};
 use crate::engine::intel::{context, suggestions};
 use crate::engine::onboarding::validate_model_name;
 use crate::engine::vault_reader::VaultNote;
@@ -14,16 +10,6 @@ use crate::AppState;
 const RANKED_NOTES: usize = 24;
 /// Semantic matches below this cosine score are noise.
 const MIN_CONTEXT_SCORE: f32 = 0.4;
-
-/// The system prompt: instructions, the current date and the memory block
-/// (remembered facts and recent conversation topics, without the current
-/// conversation, whose summary travels in the user prompt).
-fn build_system_prompt(state: &AppState, conversation_id: Option<&str>) -> String {
-    let facts = state.memory.load_facts().unwrap_or_default();
-    let recent = state.memory.load_recent(6).unwrap_or_default();
-    let memory = compaction::build_memory_section(&facts, &recent, conversation_id);
-    agent_prompt::system_prompt(chrono::Local::now(), &memory)
-}
 
 /// Extract media references from markdown content and append a description
 /// so the AI knows what media is present in each note.
@@ -149,17 +135,6 @@ pub async fn cmd_semantic_search(
         .map_err(|e| e.to_string())
 }
 
-/// What one agent request produced.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct AgentReply {
-    /// The complete answer (also streamed over `llm-stream-chunk`).
-    pub text: String,
-    /// Notes whose text was part of the prompt, most relevant first.
-    pub context_notes: Vec<String>,
-    /// The user stopped the answer; `text` is what had arrived by then.
-    pub cancelled: bool,
-}
-
 /// Note paths related to `question`, best first: semantic neighbours when
 /// the vault is indexed and Ollama answers, fused with keyword matches.
 async fn rank_notes(state: &AppState, notes: &[VaultNote], question: &str) -> Vec<String> {
@@ -191,7 +166,7 @@ async fn rank_notes(state: &AppState, notes: &[VaultNote], question: &str) -> Ve
 
 /// Load the notes that fit `question` as one prompt block. Returns the block
 /// and the paths used. `selected` limits the choice; empty = whole vault.
-async fn note_context(
+pub(super) async fn note_context(
     state: &AppState,
     selected: &[String],
     question: &str,
@@ -236,135 +211,6 @@ async fn note_context(
         }
     }
     (parts.join("\n\n"), used)
-}
-
-/// Stream an answer from the selected provider, collecting it in `collected`.
-async fn stream_answer(
-    app: &AppHandle,
-    state: &AppState,
-    system: &str,
-    user: &str,
-    model: &str,
-    provider: Option<&str>,
-    collected: &Mutex<String>,
-) -> Result<(), String> {
-    let on_chunk = |chunk: String| {
-        if let Ok(mut text) = collected.lock() {
-            text.push_str(&chunk);
-        }
-        let _ = app.emit("llm-stream-chunk", chunk);
-    };
-    state
-        .stream_chat(provider, system, user, model, on_chunk)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Ask the agent with automatic note retrieval; resolves to the notes used.
-#[tauri::command]
-pub async fn cmd_agent_query(
-    app_handle: AppHandle,
-    state: State<'_, AppState>,
-    prompt: String,
-    model: String,
-) -> Result<Vec<String>, String> {
-    let reply = cmd_agent_query_with_notes(
-        app_handle,
-        state,
-        prompt,
-        Vec::new(),
-        model,
-        None,
-        None,
-        None,
-    )
-    .await?;
-    Ok(reply.context_notes)
-}
-
-/// Ask the agent. `note_paths` is the scope to pick context notes from (a
-/// small selection is used completely, a large one or an empty list by
-/// relevance). `conversation` carries the chat window — its compaction
-/// summary and the messages after it. `steps` are the tool rounds already
-/// taken for this question; the model continues from their results.
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub async fn cmd_agent_query_with_notes(
-    app_handle: AppHandle,
-    state: State<'_, AppState>,
-    prompt: String,
-    note_paths: Vec<String>,
-    model: String,
-    provider: Option<String>,
-    conversation: Option<ConversationContext>,
-    steps: Option<Vec<AgentStep>>,
-) -> Result<AgentReply, String> {
-    let steps = steps.unwrap_or_default();
-    let has_conversation = conversation.as_ref().is_some_and(|c| !c.is_empty());
-    let budget = compaction::prompt_budget(
-        provider.as_deref(),
-        has_conversation,
-        !steps.is_empty(),
-        state.ai.context_tokens(),
-    );
-    let collected = Mutex::new(String::new());
-    let used = Mutex::new(Vec::new());
-
-    let answer = async {
-        let (notes, paths) = note_context(&state, &note_paths, &prompt, budget.notes_chars).await;
-        if let Ok(mut used) = used.lock() {
-            *used = paths;
-        }
-        let notes = if notes.is_empty() {
-            "(No matching notes. Use search_notes to look for something specific.)".to_owned()
-        } else {
-            notes
-        };
-        let mut user_prompt = compaction::build_chat_user_prompt(
-            "Notes that may be relevant (excerpts, paths relative to the vault):",
-            &notes,
-            conversation.as_ref(),
-            &budget,
-            &prompt,
-        );
-        let work = agent_prompt::render_steps(&steps, budget.steps_chars);
-        if !work.is_empty() {
-            user_prompt.push_str("\n\n---\n\n");
-            user_prompt.push_str(&work);
-        }
-        let system_prompt =
-            build_system_prompt(&state, conversation.as_ref().and_then(|c| c.id.as_deref()));
-        stream_answer(
-            &app_handle,
-            &state,
-            &system_prompt,
-            &user_prompt,
-            &model,
-            provider.as_deref(),
-            &collected,
-        )
-        .await
-    };
-    let cancelled = tokio::select! {
-        result = answer => {
-            result?;
-            false
-        }
-        () = state.intel.cancelled() => true,
-    };
-    Ok(AgentReply {
-        text: collected.into_inner().unwrap_or_default(),
-        context_notes: used.into_inner().unwrap_or_default(),
-        cancelled,
-    })
-}
-
-/// Stop the answer that is being generated; its command resolves with the
-/// text received so far.
-#[tauri::command]
-pub async fn cmd_agent_cancel(state: State<'_, AppState>) -> Result<(), String> {
-    state.intel.cancel_answer();
-    Ok(())
 }
 
 #[tauri::command]

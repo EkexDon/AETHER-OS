@@ -20,9 +20,24 @@ pub struct Conversation {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MemoryFact {
+    /// Short and stable, so the agent can name the fact it means.
+    #[serde(default)]
+    pub id: String,
     pub fact: String,
+    /// One of the usual categories, or [`INSTRUCTION`].
     pub category: String,
     pub created_at: i64,
+    /// Last day (`YYYY-MM-DD`) it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+}
+
+/// Category of standing instructions ("answer in German").
+pub const INSTRUCTION: &str = "instruction";
+const MAX_FACT_CHARS: usize = 500;
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()[..6].to_owned()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -217,26 +232,70 @@ impl MemoryStore {
         Ok(())
     }
 
-    pub fn save_fact(&self, fact: &str, category: &str) -> Result<Vec<MemoryFact>, AetherError> {
+    /// Remember something; the new fact is the last one of the result. The same
+    /// words again only renew what is there.
+    pub fn save_fact(
+        &self,
+        fact: &str,
+        category: &str,
+        until: Option<&str>,
+    ) -> Result<Vec<MemoryFact>, AetherError> {
+        let fact: String = fact.trim().chars().take(MAX_FACT_CHARS).collect();
+        if fact.is_empty() {
+            return Err(AetherError::Message(
+                "There is nothing to remember.".to_owned(),
+            ));
+        }
+        let until = until.map(str::trim).filter(|d| !d.is_empty());
+        if until.is_some_and(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_err()) {
+            return Err(AetherError::Message(
+                "until is a day like 2026-05-04.".to_owned(),
+            ));
+        }
         let mut facts = self.load_facts()?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+        let same = facts
+            .iter()
+            .position(|f| f.fact.to_lowercase() == fact.to_lowercase() && f.category == category);
+        let id = same.map_or_else(new_id, |at| facts.remove(at).id);
         facts.push(MemoryFact {
-            fact: fact.to_owned(),
+            id,
+            fact,
             category: category.to_owned(),
-            created_at: now,
+            created_at: chrono::Utc::now().timestamp(),
+            until: until.map(str::to_owned),
         });
         self.persist_facts(&facts)?;
         Ok(facts)
     }
 
-    pub fn delete_fact(&self, fact: &str) -> Result<Vec<MemoryFact>, AetherError> {
+    /// Say a fact in new words; returns how it was.
+    pub fn update_fact(&self, id: &str, text: &str) -> Result<MemoryFact, AetherError> {
+        let text: String = text.trim().chars().take(MAX_FACT_CHARS).collect();
+        if text.is_empty() {
+            return Err(AetherError::Message("The new text is empty.".to_owned()));
+        }
         let mut facts = self.load_facts()?;
-        facts.retain(|f| f.fact != fact);
+        let fact = facts
+            .iter_mut()
+            .find(|f| f.id == id)
+            .ok_or_else(|| unknown_fact(id))?;
+        let before = fact.clone();
+        fact.fact = text;
+        fact.created_at = chrono::Utc::now().timestamp();
         self.persist_facts(&facts)?;
-        Ok(facts)
+        Ok(before)
+    }
+
+    /// Forget one fact; returns it.
+    pub fn delete_fact(&self, id: &str) -> Result<MemoryFact, AetherError> {
+        let mut facts = self.load_facts()?;
+        let at = facts
+            .iter()
+            .position(|f| f.id == id)
+            .ok_or_else(|| unknown_fact(id))?;
+        let gone = facts.remove(at);
+        self.persist_facts(&facts)?;
+        Ok(gone)
     }
 
     pub fn load_facts(&self) -> Result<Vec<MemoryFact>, AetherError> {
@@ -245,8 +304,15 @@ impl MemoryStore {
             return Ok(vec![]);
         }
         let content = std::fs::read_to_string(&path)?;
-        let parsed: FactsFile = serde_json::from_str(&content)
+        let mut parsed: FactsFile = serde_json::from_str(&content)
             .map_err(|e| AetherError::Vault(format!("facts parse: {e}")))?;
+        // Facts from before 0.6 have no id: give them one that stays.
+        if parsed.facts.iter().any(|f| f.id.is_empty()) {
+            for fact in parsed.facts.iter_mut().filter(|f| f.id.is_empty()) {
+                fact.id = new_id();
+            }
+            self.persist_facts(&parsed.facts)?;
+        }
         Ok(parsed.facts)
     }
 
@@ -256,29 +322,16 @@ impl MemoryStore {
         };
         let content = serde_json::to_string_pretty(&file)
             .map_err(|e| AetherError::Vault(format!("facts serialize: {e}")))?;
-        std::fs::write(self.facts_path(), content)?;
+        let path = self.facts_path();
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, content)?;
+        std::fs::rename(&tmp, &path)?;
         Ok(())
     }
+}
 
-    pub fn build_context_summary(&self) -> String {
-        let facts = self.load_facts().unwrap_or_default();
-        let conversations = self.load_recent(5).unwrap_or_default();
-
-        let mut out = String::new();
-        if !facts.is_empty() {
-            out.push_str("## What I know about the user\n");
-            for fact in facts.iter().rev().take(10) {
-                out.push_str(&format!("- {}\n", fact.fact));
-            }
-        }
-        if !conversations.is_empty() {
-            out.push_str("\n## Recent conversation topics\n");
-            for conv in &conversations {
-                out.push_str(&format!("- {}\n", conv.summary));
-            }
-        }
-        out
-    }
+fn unknown_fact(id: &str) -> AetherError {
+    AetherError::Message(format!("There is nothing remembered with the id {id}."))
 }
 
 #[cfg(test)]
@@ -467,18 +520,54 @@ mod tests {
     fn saves_and_deletes_facts() {
         let (store, _dir) = store();
         store
-            .save_fact("prefers Cursor", "tooling")
+            .save_fact("prefers Cursor", "tooling", None)
             .expect("fact must save");
         let facts = store
-            .save_fact("works on AETHER-OS", "projects")
+            .save_fact("works on AETHER-OS", "projects", None)
             .expect("fact must save");
         assert_eq!(facts.len(), 2);
 
-        let remaining = store
-            .delete_fact("prefers Cursor")
-            .expect("fact must delete");
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].fact, "works on AETHER-OS");
+        let gone = store.delete_fact(&facts[0].id).expect("fact must delete");
+        assert_eq!(gone.fact, "prefers Cursor");
+        assert!(store.delete_fact(&gone.id).is_err());
+        let left = store.load_facts().expect("facts");
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].fact, "works on AETHER-OS");
+    }
+
+    #[test]
+    fn facts_are_corrected_and_not_kept_twice() {
+        let (store, _dir) = store();
+        let first = store
+            .save_fact("Anna lives in Bonn", "people", None)
+            .expect("save");
+        let id = first[0].id.clone();
+        let before = store
+            .update_fact(&id, "Anna lives in Köln")
+            .expect("update");
+        assert_eq!(before.fact, "Anna lives in Bonn");
+        let facts = store
+            .save_fact(" anna lives in köln ", "people", Some("2027-01-31"))
+            .expect("again");
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].id, id);
+        assert_eq!(facts[0].until.as_deref(), Some("2027-01-31"));
+        assert!(store.save_fact("x", "general", Some("soon")).is_err());
+        assert!(store.save_fact("  ", "general", None).is_err());
+        assert!(store.update_fact("nope", "x").is_err());
+    }
+
+    #[test]
+    fn facts_from_older_versions_get_an_id_that_stays() {
+        let (store, dir) = store();
+        std::fs::write(
+            dir.path().join("facts.json"),
+            r#"{"facts":[{"fact":"Uses an M2","category":"general","created_at":5}]}"#,
+        )
+        .expect("write");
+        let id = store.load_facts().expect("facts")[0].id.clone();
+        assert_eq!(id.len(), 6);
+        assert_eq!(store.load_facts().expect("again")[0].id, id);
     }
 
     #[test]
@@ -487,35 +576,12 @@ mod tests {
         {
             let store = MemoryStore::new(dir.path()).expect("store must initialise");
             store
-                .save_fact("uses an M2 Air", "hardware")
+                .save_fact("uses an M2 Air", "hardware", None)
                 .expect("fact must save");
         }
         let reopened = MemoryStore::new(dir.path()).expect("store must reinitialise");
         let facts = reopened.load_facts().expect("facts must load");
         assert_eq!(facts.len(), 1);
         assert_eq!(facts[0].fact, "uses an M2 Air");
-    }
-
-    #[test]
-    fn context_summary_is_empty_without_memory() {
-        let (store, _dir) = store();
-        assert!(store.build_context_summary().is_empty());
-    }
-
-    #[test]
-    fn context_summary_includes_facts_and_conversation_topics() {
-        let (store, _dir) = store();
-        store
-            .save_fact("prefers Cursor", "tooling")
-            .expect("fact must save");
-        store
-            .save_conversation(vec![msg("user", "Summarise Ekins Work")], vec![])
-            .expect("conversation must save");
-
-        let summary = store.build_context_summary();
-        assert!(summary.contains("What I know about the user"));
-        assert!(summary.contains("prefers Cursor"));
-        assert!(summary.contains("Recent conversation topics"));
-        assert!(summary.contains("Summarise Ekins Work"));
     }
 }

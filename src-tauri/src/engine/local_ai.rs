@@ -297,21 +297,35 @@ impl LocalAiEngine {
         system_prompt: &str,
         user_prompt: &str,
         model: &str,
-        mut chunk_callback: F,
+        chunk_callback: F,
     ) -> Result<(), AetherError>
     where
         F: FnMut(String) + Send,
     {
         let messages = vec![
-            ChatMessage {
-                role: "system".to_owned(),
-                content: system_prompt.to_owned(),
-            },
-            ChatMessage {
-                role: "user".to_owned(),
-                content: user_prompt.to_owned(),
-            },
+            ("system", system_prompt.to_owned()),
+            ("user", user_prompt.to_owned()),
         ];
+        self.stream_messages(messages, model, chunk_callback).await
+    }
+
+    /// Streams the next message of a conversation given as (role, text).
+    pub async fn stream_messages<F>(
+        &self,
+        messages: Vec<(&'static str, String)>,
+        model: &str,
+        mut chunk_callback: F,
+    ) -> Result<(), AetherError>
+    where
+        F: FnMut(String) + Send,
+    {
+        let messages = messages
+            .into_iter()
+            .map(|(role, content)| ChatMessage {
+                role: role.to_owned(),
+                content,
+            })
+            .collect();
 
         let response = self
             .client

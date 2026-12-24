@@ -8,6 +8,7 @@ import { getView } from "../views/registry";
 import type { ViewMode } from "../views/modes";
 import { IconButton, Menu, MenuAction, MenuSeparator, Popover, cx } from "../ui";
 import { ProjectSwitcher } from "../components/projects/ProjectSwitcher";
+import { useIntelStore } from "../lib/intelStore";
 import { AgentOrb } from "./AgentOrb";
 import { ShellErrorBoundary } from "./ErrorBoundary";
 import { StatusMenu } from "./StatusMenu";
@@ -27,6 +28,8 @@ const NEW_ITEMS = ["note.new", "task.new", "calendar.newEvent", null, "capture.q
 export function Toolbar() {
   const view = useAetherStore((s) => s.view);
   const chatOpen = useAetherStore((s) => s.chatOpen);
+  const waiting = useIntelStore((s) => s.approvals.length > 0);
+  const working = useIntelStore((s) => s.live !== null);
   const setChatOpen = useAetherStore((s) => s.setChatOpen);
   const toggleLauncher = useShellStore((s) => s.toggleLauncher);
   const sidebarHidden = useAppearanceStore((s) => s.sidebarHidden);
@@ -69,8 +72,8 @@ export function Toolbar() {
           label={chatOpen ? "Hide agent" : "Ask the agent"}
           shortcut="mod+j"
           active={chatOpen}
-          className="toolbar-agent"
-          icon={<AgentOrb size={18} />}
+          className={cx("toolbar-agent", waiting && "is-waiting")}
+          icon={<AgentOrb size={18} active={working} />}
           tooltipPlacement="bottom"
           onClick={() => setChatOpen(!chatOpen)}
         />

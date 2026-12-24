@@ -646,6 +646,8 @@ mod tests {
         assert_eq!(memory_fact_id("likes tea"), memory_fact_id("likes tea"));
         assert_ne!(memory_fact_id("likes tea"), memory_fact_id("likes coffee"));
         let fact = MemoryFact {
+            id: "a1".into(),
+            until: None,
             fact: "Anna is my sister".into(),
             category: "people".into(),
             created_at: 5,

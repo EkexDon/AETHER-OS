@@ -1,59 +1,12 @@
-/**
- * Chat-level orchestration of the `intel` feature, independent of any
- * component so it keeps working while the agent panel is closed:
- *
- * - `processAgentActions`: run the actions of one model reply in order —
- *   safe ones immediately, gated ones after the approval dialog decided
- *   (all gated actions of a reply are queued at once so "Approve all" works).
- * - `compactSession`: summarise the older part of the chat.
- * - `persistSession`: save the session (one memory-store record per chat).
- */
-import type { AgentAction, CompactionResult, Conversation } from "../../types";
+/** Keeping and shortening the conversation with the agent. */
+import type { CompactionResult, Conversation } from "../../types";
 import { intelCompact, saveIntelConversation } from "../ipc";
-import { activeMessages, useIntelStore, type ActionRun, type ApprovalDecision } from "../intelStore";
+import { activeMessages, useIntelStore } from "../intelStore";
 import { useAetherStore, type AiProvider } from "../store";
-import { approvalRisk } from "./risk";
 import { estimateConversationTokens, needsCompaction } from "./tokens";
-import { recordDenied, runAgentAction } from "./executeAction";
 
-/**
- * Run the actions of one reply. Resolves when every action finished.
- * `userText` is what the user wrote: links that are not in it need approval.
- */
-export async function processAgentActions(actions: AgentAction[], userText = ""): Promise<ActionRun[]> {
-  const store = useIntelStore.getState();
-  const runs = store.addRuns(actions, (action) => approvalRisk(action, userText));
-  const decisions = new Map<string, Promise<ApprovalDecision>>();
-  for (const run of runs) {
-    if (run.risk !== "safe" && !useIntelStore.getState().isAllowed(run.action)) {
-      store.updateRun(run.id, { status: "awaiting" });
-      decisions.set(run.id, store.requestApproval(run));
-    }
-  }
-  for (const run of runs) {
-    const pending = decisions.get(run.id);
-    if (pending) {
-      const decision = await pending;
-      if (decision === "denied") {
-        useIntelStore.getState().updateRun(run.id, { status: "denied", message: "Denied — nothing was changed" });
-        recordDenied(run.action);
-        continue;
-      }
-    }
-    useIntelStore.getState().updateRun(run.id, { status: "running" });
-    try {
-      const outcome = await runAgentAction(run.action);
-      useIntelStore.getState().updateRun(run.id, { status: "done", ...outcome });
-    } catch (e) {
-      useIntelStore.getState().updateRun(run.id, {
-        status: "error",
-        message: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-  const byId = new Map(useIntelStore.getState().runs.map((r) => [r.id, r]));
-  return runs.map((r) => byId.get(r.id) ?? r);
-}
+/** A cloud model reads long conversations without trouble. */
+const CLOUD_THRESHOLD_TOKENS = 40_000;
 
 /** Save the session (replacing its previous record) and update the history list. */
 export async function persistSession(contextNotes: string[]): Promise<Conversation | null> {
@@ -77,13 +30,21 @@ export function sessionTokens(): number {
   return estimateConversationTokens(session.compaction?.summary, activeMessages(session));
 }
 
+/** Tokens after which the conversation is shortened. */
+export function compactionThreshold(): number {
+  const { compact_threshold_tokens } = useIntelStore.getState().settings;
+  return useAetherStore.getState().provider === "ollama"
+    ? compact_threshold_tokens
+    : Math.max(compact_threshold_tokens, CLOUD_THRESHOLD_TOKENS);
+}
+
 /** True when auto mode should compact now. */
 export function shouldAutoCompact(): boolean {
   const { settings, session, compacting } = useIntelStore.getState();
   if (!settings.auto_compact || compacting) return false;
   return needsCompaction(
     sessionTokens(),
-    settings.compact_threshold_tokens,
+    compactionThreshold(),
     activeMessages(session).length,
     settings.keep_recent_messages
   );

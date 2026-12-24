@@ -19,6 +19,7 @@ import { useShellStore } from "../../shell/shellStore";
 import { toast } from "../../ui/Toast";
 import { useSearchStore } from "../searchStore";
 import { openConversation } from "../agentChatBus";
+import { openAgent } from "../intel/chat";
 import { editorLabel } from "../editors";
 
 /** Options for opening a result. */
@@ -199,8 +200,7 @@ export async function createNamedNote(title: string): Promise<void> {
   }
 }
 
-/** Open the agent panel with `prompt` in its input, ready to send. */
+/** Hand a question to the agent, which starts at once. */
 export function askAgent(prompt: string): void {
-  useIntelStore.getState().setDraft(prompt);
-  useAetherStore.getState().setChatOpen(true);
+  openAgent(prompt, true);
 }

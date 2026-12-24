@@ -155,23 +155,38 @@ impl CloudAiEngine {
         user_prompt: &str,
         model: &str,
         api_key: &str,
+        chunk_callback: F,
+    ) -> Result<(), AetherError>
+    where
+        F: FnMut(String) + Send,
+    {
+        let messages = vec![
+            ("system", system_prompt.to_owned()),
+            ("user", user_prompt.to_owned()),
+        ];
+        self.stream_messages(messages, model, api_key, chunk_callback)
+            .await
+    }
+
+    /// Streams the next message of a conversation given as (role, text).
+    pub async fn stream_messages<F>(
+        &self,
+        messages: Vec<(&'static str, String)>,
+        model: &str,
+        api_key: &str,
         mut chunk_callback: F,
     ) -> Result<(), AetherError>
     where
         F: FnMut(String) + Send,
     {
         self.require_key(api_key)?;
-
-        let messages = vec![
-            CloudChatMessage {
-                role: "system".to_owned(),
-                content: system_prompt.to_owned(),
-            },
-            CloudChatMessage {
-                role: "user".to_owned(),
-                content: user_prompt.to_owned(),
-            },
-        ];
+        let messages = messages
+            .into_iter()
+            .map(|(role, content)| CloudChatMessage {
+                role: role.to_owned(),
+                content,
+            })
+            .collect();
 
         let response = self
             .client

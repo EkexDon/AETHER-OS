@@ -4,7 +4,7 @@
 
 ![Today in AETHER: the day as an arc from sunrise to sunset, what to continue and what is due](docs/tutorial/images/today-light.png)
 
-`v0.5.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 312 IPC commands · 816 Rust tests · 1,713 Vitest tests
+`v0.6.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 314 IPC commands · 812 Rust tests · 1,706 Vitest tests
 
 ---
 
@@ -32,7 +32,7 @@ The dock on the left has seven places (⌘1–⌘7). Their views are the tabs at
 
 - **Search** (⌘K, or ⌥Space from anywhere): notes, files, projects, apps, events, commands, and sums such as `200 + 19%`.
 - **New** (+): a note, a to-do written as you would say it (“hand in exercise 3 friday 18:00”), an event, a project.
-- **Agent** (⌘J): answers from your notes, tasks and calendar and names its sources. It asks before it changes anything important.
+- **Agent** (⌘J): sees what you have open, works on notes, tasks, calendar, flashcards, web pages, projects and files, and can take back what it did. It asks before anything that cannot be undone or leaves your computer.
 - **Status**: volume, Wi-Fi, stay awake, screenshot, light and dark, and what runs in the background, in one panel.
 - **Split view** (⇧⌘B, or right-click a dock icon): any two views side by side. Calendar, terminal, files, media, tools and activity also open in their own window.
 - **Quick capture** (⇧⌘N): a thought goes to today's note without leaving what you do.
@@ -55,9 +55,10 @@ The dock on the left has seven places (⌘1–⌘7). Their views are the tabs at
 ## AI
 
 - **Providers**: **Ollama** on `localhost:11434` (default, fully local), **Claude** straight from Anthropic with your own API key, or **OpenRouter** (GPT, Gemini, Claude, Qwen, Llama …). Keys are stored in the app data folder, never in the webview or the vault.
-- **Grounded answers**: the agent sees all notes, a picked subset, or the open note plus its related notes; your memory facts are always included. Semantic search uses embeddings from Ollama — `nomic-embed-text` by default, any Ollama model in Settings → Models (switching clears the vector index; re-index afterwards).
-- **Answers in steps**: the agent searches and reads notes, tasks and calendar until it knows enough, then answers with its sources. Stop it any time.
-- **Agent actions**: the model can create and append notes, write to the daily note, remember facts, save answers, open and clip URLs, create (repeating) calendar events and tasks (safe — run automatically), and **move notes, commit in a project, change tasks, update events, open links you did not write** (confirm) or **run a shell command, delete a note, delete an event** (dangerous). Confirm and dangerous actions stop at an **approval dialog** with a resolved preview and warnings; every executed or denied action goes to a local audit log (Settings → Agent). Deleted notes go to `<notes folder>/.trash/`, never away.
+- **It does things**: 48 tools, from "make flashcards from this note" to "move my overdue tasks to days that have room" and "do the tests still pass?". It works step by step until the job is done, shows each step, and every change has an **Undo**. How it works: [`docs/features/agent.md`](docs/features/agent.md).
+- **It sees your screen, not everything**: the open note, the selection, the open file or page, as chips you can take away. Semantic search uses embeddings from Ollama — `nomic-embed-text` by default, any Ollama model in Settings → Models (switching clears the vector index; re-index afterwards).
+- **It asks** before it runs a command, removes, moves or uploads something, changes a file, looks into your files or clipboard, or opens an address you did not write — in the conversation, with the exact command or the changed lines. Everything it did is in a local log (Settings → Agent).
+- **It knows you**: facts you tell it, standing instructions ("from now on …") and **routines** such as a morning overview, which appear on Today. You can see, change and remove all of it.
 - **Conversation compaction**: long chats are summarised (topic, facts, decisions, open questions, preferences) once they pass a token threshold, with a local extractive fallback when the model is offline. The model menu of the panel shows how full the window is.
 - **Related notes and tags**: while you write, the editor's footer shows "N related"; ⇧⌘R opens a drawer with semantic or keyword matches, one-click `[[links]]` and tag chips.
 - **Guidance**: the first start recommends a model for your RAM and downloads it with progress. The agent is optional; everything else works without it.
@@ -171,7 +172,7 @@ Parity tests keep the mock backend in sync with `generate_handler!` in `src-taur
 | Plugins | Web Workers + typed RPC, manifest validation in Rust | `src/lib/plugins/`, `engine/plugins.rs` |
 | Diagnostics | panic hook, error boundaries, rotating log, GitHub release check | `engine/diagnostics.rs`, `engine/updater.rs` |
 
-The backend registers **312 Tauri commands** in 34 command modules over 51 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The backend registers **314 Tauri commands** in 35 command modules over 52 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 

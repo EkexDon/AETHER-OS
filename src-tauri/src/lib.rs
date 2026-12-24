@@ -27,6 +27,7 @@ pub struct AppState {
     pub ai_config: Arc<AiConfigStore>,
     pub aether_notes: Arc<AetherNotes>,
     pub memory: Arc<MemoryStore>,
+    pub routines: engine::routines::Routines,
     pub terminal: Arc<TerminalManager>,
     pub system_monitor: Arc<SystemMonitor>,
     pub browser: Arc<BrowserManager>,
@@ -154,6 +155,7 @@ pub fn run() {
             let cloud_ai = CloudAiEngine::new()?;
             let aether_notes = AetherNotes::new(&data_dir.join("aether"))?;
             let memory = MemoryStore::new(&data_dir.join("memory"))?;
+            let routines = engine::routines::Routines::new(&data_dir);
             let terminal = TerminalManager::new();
             let system_monitor = SystemMonitor::new();
             let browser = BrowserManager::new();
@@ -213,6 +215,7 @@ pub fn run() {
                 ai_config: Arc::new(AiConfigStore::new(&data_dir.join("ai"))?),
                 aether_notes: Arc::new(aether_notes),
                 memory: Arc::new(memory),
+                routines,
                 terminal: Arc::new(terminal),
                 system_monitor: Arc::new(system_monitor),
                 browser: Arc::new(browser),
@@ -272,9 +275,9 @@ pub fn run() {
             commands::vault_commands::cmd_save_vault_asset,
             commands::ai_commands::cmd_index_vault,
             commands::ai_commands::cmd_semantic_search,
-            commands::ai_commands::cmd_agent_query,
-            commands::ai_commands::cmd_agent_query_with_notes,
-            commands::ai_commands::cmd_agent_cancel,
+            commands::agent_commands::cmd_agent_step,
+            commands::agent_commands::cmd_agent_stop,
+            commands::agent_commands::cmd_ai_answer,
             commands::ai_commands::cmd_set_openrouter_key,
             commands::ai_commands::cmd_set_claude_key,
             commands::ai_commands::cmd_list_claude_models,
@@ -338,7 +341,11 @@ pub fn run() {
             commands::memory_commands::cmd_delete_conversation,
             commands::memory_commands::cmd_save_memory_fact,
             commands::memory_commands::cmd_get_memory_facts,
+            commands::memory_commands::cmd_update_memory_fact,
             commands::memory_commands::cmd_delete_memory_fact,
+            commands::memory_commands::cmd_list_routines,
+            commands::memory_commands::cmd_save_routine,
+            commands::memory_commands::cmd_remove_routine,
             commands::terminal_commands::cmd_terminal_spawn,
             commands::terminal_commands::cmd_terminal_write,
             commands::terminal_commands::cmd_terminal_resize,
@@ -369,8 +376,6 @@ pub fn run() {
             commands::note_commands::cmd_execute_agent_action,
             commands::agent_action_commands::cmd_agent_open_url,
             commands::agent_action_commands::cmd_agent_clip_url,
-            commands::agent_action_commands::cmd_agent_add_memory_fact,
-            commands::agent_action_commands::cmd_agent_save_aether_note,
             commands::ide_commands::cmd_ide_roots,
             commands::ide_commands::cmd_ide_list_dir,
             commands::ide_commands::cmd_ide_read_file,
@@ -488,7 +493,6 @@ pub fn run() {
             commands::intel_commands::cmd_intel_move_note,
             commands::intel_commands::cmd_intel_git_commit,
             commands::intel_commands::cmd_intel_create_task,
-            commands::intel_commands::cmd_intel_toggle_vault_task,
             commands::intel_commands::cmd_intel_preview_action,
             commands::intel_commands::cmd_intel_audit_list,
             commands::intel_commands::cmd_intel_audit_record,

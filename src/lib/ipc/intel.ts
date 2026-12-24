@@ -1,11 +1,9 @@
-/** `intel` commands (`src-tauri/src/commands/intel_commands.rs`) plus the
- *  conversation-aware variant of `cmd_agent_query_with_notes`. */
+/** The agent's steps (`commands/agent_commands.rs`) and the `intel` commands
+ *  (`commands/intel_commands.rs`). */
 import type {
   ActionPreview,
   AddTagResult,
   AgentAction,
-  AgentReply,
-  AgentStep,
   AiProvider,
   AuditEntry,
   AuditStatus,
@@ -13,16 +11,16 @@ import type {
   CommandOutput,
   CompactionResult,
   Conversation,
-  ConversationContext,
   CreatedTask,
   GitCommitOutcome,
   IntelSettings,
   MovedNote,
   RelatedSuggestion,
-  ToggledTask,
+  StepReply,
+  StepRequest,
   TrashedNote,
 } from "../../types";
-import { call } from "./core";
+import { call, listenSafe, type UnlistenFn } from "./core";
 
 // ── Settings ───────────────────────────────────────────────────────────
 
@@ -34,24 +32,13 @@ export const setIntelSettings = (settings: IntelSettings) =>
 
 // ── Chat ───────────────────────────────────────────────────────────────
 
-/**
- * Ask the agent with selected notes as context *and* the chat window
- * (compaction summary + messages after it), so follow-up questions work.
- * Streams over `llm-stream-chunk` like `agentQueryWithNotes`; `steps` are
- * the tool calls already made for this question.
- */
-export const agentQueryWithConversation = (
-  prompt: string,
-  notePaths: string[],
-  model: string,
-  provider: AiProvider,
-  conversation: ConversationContext,
-  steps: AgentStep[] = []
-) =>
-  call<AgentReply>("cmd_agent_query_with_notes", { prompt, notePaths, model, provider, conversation, steps });
-
-/** Stop the answer that is streaming; false when none was running. */
-export const cancelAgentAnswer = () => call<boolean>("cmd_agent_cancel");
+/** One message of the model, with the whole conversation in view. */
+export const agentStep = (request: StepRequest) => call<StepReply>("cmd_agent_step", { request });
+/** Text of the running steps, piece by piece. */
+export const onAgentStream = (handler: (piece: { turn: string; text: string }) => void): Promise<UnlistenFn> =>
+  listenSafe<{ turn: string; text: string }>("agent-stream", handler);
+/** Stop a turn; its running step resolves with the text written so far. */
+export const stopAgentStep = (turn: string) => call<void>("cmd_agent_stop", { turn });
 
 /**
  * Run one prompt through a model and get the whole answer (no streaming, no
@@ -147,9 +134,6 @@ export const intelCreateTask = (input: {
     priority: input.priority ?? null,
     dueDate: input.dueDate ?? null,
   });
-/** `toggle_vault_task`: flip a checkbox on a 1-based line. */
-export const intelToggleVaultTask = (notePath: string, line: number) =>
-  call<ToggledTask>("cmd_intel_toggle_vault_task", { notePath, line });
 /** Resolve what an action would touch (for the approval dialog). */
 export const previewAgentAction = (action: AgentAction) =>
   call<ActionPreview>("cmd_intel_preview_action", { action });
@@ -159,7 +143,7 @@ export const previewAgentAction = (action: AgentAction) =>
 /** Newest audit entries first. */
 export const listAgentAudit = (limit = 50) => call<AuditEntry[]>("cmd_intel_audit_list", { limit });
 /** Record an action executed through another command, or a denial. */
-export const recordAgentAudit = (action: AgentAction, status: AuditStatus, detail: string | null) =>
-  call<AuditEntry>("cmd_intel_audit_record", { action, status, detail });
+export const recordAgentAudit = (tool: string, summary: string, status: AuditStatus, detail: string | null) =>
+  call<AuditEntry>("cmd_intel_audit_record", { tool, summary, status, detail });
 /** Delete the audit log. */
 export const clearAgentAudit = () => call<void>("cmd_intel_audit_clear");

@@ -1,33 +1,5 @@
-import type { AgentAction, AgentActionKind } from "../types";
-
-/** Fields an action cannot do without; everything else is optional. */
-const REQUIRED: Readonly<Record<AgentActionKind, readonly string[]>> = {
-  create_note: ["title", "content"],
-  append_note: ["path", "content"],
-  append_daily: ["content"],
-  open_url: ["url"],
-  clip_url: ["url"],
-  add_memory_fact: ["fact"],
-  save_aether_note: ["title", "content"],
-  create_calendar_event: ["title", "start"],
-  update_calendar_event: ["id"],
-  delete_calendar_event: ["id"],
-  list_calendar_events: [],
-  import_calendar_ics: ["path"],
-  search_notes: ["query"],
-  read_note: ["path"],
-  list_tasks: [],
-  run_command: ["command"],
-  delete_note: ["path"],
-  move_note: ["from", "to"],
-  git_commit: ["project_path", "message"],
-  create_task: ["title"],
-  update_task: ["task_id"],
-  toggle_vault_task: ["note_path", "line"],
-};
-
-const isKind = (kind: unknown): kind is AgentActionKind =>
-  typeof kind === "string" && Object.prototype.hasOwnProperty.call(REQUIRED, kind);
+import type { AgentAction } from "../types";
+import { checkCall, isToolName } from "./intel/tools";
 
 /** What a reply asked for, including the blocks that could not be used. */
 export interface ParsedActions {
@@ -89,26 +61,12 @@ function findBlocks(output: string): ActionBlock[] {
     }
     const value = Array.isArray(parsed?.value) ? parsed.value.map(flatten) : flatten(parsed?.value);
     const first = (Array.isArray(value) ? value[0] : value) as { action?: unknown } | null | undefined;
-    if (isAction || isKind(first?.action)) {
+    if (isAction || isToolName(String(first?.action ?? ""))) {
       blocks.push({ start: m.index, end, value, error: parsed ? null : "An action block is not valid JSON." });
     }
     opening.lastIndex = end;
   }
   return blocks;
-}
-
-function checkAction(value: unknown): string | null {
-  const action = value as Record<string, unknown> | null;
-  if (!action || typeof action !== "object" || typeof action.action !== "string") {
-    return 'An action block has no "action" name.';
-  }
-  if (!isKind(action.action)) return `There is no action "${action.action.slice(0, 40)}".`;
-  for (const field of REQUIRED[action.action]) {
-    const given = action[field];
-    const ok = field === "line" ? Number.isInteger(given) : typeof given === "string";
-    if (!ok) return `${action.action}: "${field}" is missing.`;
-  }
-  return null;
 }
 
 /**
@@ -131,9 +89,10 @@ export function parseActionBlocks(output: string): ParsedActions {
       continue;
     }
     for (const value of Array.isArray(block.value) ? block.value : [block.value]) {
-      const problem = checkAction(value);
-      if (problem) parsed.problems.push(problem);
-      else parsed.actions.push(value as AgentAction);
+      const { action, ...input } = (value ?? {}) as Record<string, unknown>;
+      const checked = checkCall(action, input);
+      if ("problem" in checked) parsed.problems.push(checked.problem);
+      else parsed.actions.push(checked.action);
     }
   }
   return parsed;
@@ -144,118 +103,144 @@ export function parseAgentActions(output: string): AgentAction[] {
   return parseActionBlocks(output).actions;
 }
 
-/**
- * Human-readable one-line description for the approval UI / chips.
- * The full set of action variants is mirrored on the Rust side in
- * `src-tauri/src/engine/agent_actions.rs`; keep them in lockstep. The
- * approval level of each variant lives in `src/lib/intel/risk.ts`.
- */
+const PLACES_SHOWN = 4;
+
+/** What a tool does, as an order: the title of an approval and the activity log. */
 export function describeAction(action: AgentAction): string {
   switch (action.action) {
-    case "create_note":
-      return `Create note "${action.title}"`;
-    case "append_note":
-      return `Append to ${action.path.split("/").pop() ?? action.path}`;
-    case "append_daily":
-      return `Add to daily note: ${action.content.slice(0, 60)}`;
-    case "open_url":
-      return `Open ${action.url}`;
-    case "clip_url":
-      return `Clip ${action.url} into vault`;
-    case "add_memory_fact":
-      return `Remember fact: ${action.fact.slice(0, 60)}`;
-    case "save_aether_note":
-      return `Save answer as AETHER Note`;
-    case "create_calendar_event":
-      return `Create event "${action.title}" on ${action.start}`;
-    case "update_calendar_event":
-      return `Update event ${action.id}`;
-    case "delete_calendar_event":
-      return `Delete event ${action.id}`;
-    case "list_calendar_events":
-      return action.from ? `Look at the calendar from ${action.from}${action.to ? ` to ${action.to}` : ""}` : "Look at the calendar";
     case "search_notes":
-      return `Search notes for "${clip(action.query, 60)}"`;
+      return action.query ? `Search the notes for “${clip(action.query, 60)}”` : "Look at the notes changed lately";
     case "read_note":
-      return `Read ${baseName(action.path)}`;
+      return `Read “${baseName(action.path)}”`;
     case "list_tasks":
-      return action.scope && action.scope !== "all" ? `Look at tasks (${action.scope})` : "Look at open tasks";
-    case "update_task": {
-      const changes = [
-        action.title && `title "${clip(action.title, 40)}"`,
-        action.status && `status ${action.status}`,
-        action.priority && `priority ${action.priority}`,
-        action.due_date && `due ${action.due_date}`,
-      ].filter(Boolean);
-      return `Change task ${action.task_id}${changes.length ? `: ${changes.join(", ")}` : ""}`;
-    }
-    case "import_calendar_ics":
-      return `Import ICS from ${action.path}`;
-    case "run_command":
-      return action.cwd ? `Run \`${clip(action.command, 80)}\` in ${action.cwd}` : `Run \`${clip(action.command, 80)}\` in the notes folder`;
-    case "delete_note":
-      return `Move ${baseName(action.path)} to the trash`;
+      return "Look at the tasks";
+    case "list_calendar_events":
+      return "Look at the calendar";
+    case "find_free_time":
+      return "Look for free time";
+    case "search_chats":
+      return `Search earlier conversations for “${clip(action.query, 60)}”`;
+    case "read_page":
+      return action.url ? `Read ${clip(action.url, 80)}` : "Read the open web page";
+    case "read_clipboard":
+      return "Read what you copied";
+    case "project_info":
+      return action.project ? `Look at ${baseName(action.project)}` : "Look at your projects";
+    case "search_code":
+      return `Search ${baseName(action.project)} for “${clip(action.query, 60)}”`;
+    case "read_file":
+    case "read_document":
+      return `Read ${baseName(action.path)}`;
+    case "git_diff":
+      return `Look at the changes in ${baseName(action.project)}`;
+    case "find_files":
+      return action.query ? `Look for files called “${clip(action.query, 60)}”` : `Look into ${baseName(action.folder ?? "")}`;
+    case "computer_status":
+      return "Look at the computer";
+    case "my_progress":
+      return "Look at your progress";
+    case "create_note":
+      return `Create the note “${clip(action.title, 60)}”`;
+    case "append_note":
+      return `Add to “${baseName(action.path)}”`;
+    case "append_daily":
+      return "Add to today’s note";
+    case "edit_note":
+      return `Change “${baseName(action.path)}”`;
+    case "rewrite_note":
+      return `Rewrite “${baseName(action.path)}”`;
     case "move_note":
-      return `Move ${baseName(action.from)} → ${action.to}`;
-    case "git_commit":
-      return `Commit in ${baseName(action.project_path)}: ${clip(action.message.split("\n")[0] ?? "", 60)}`;
+      return `Move “${baseName(action.from)}” to ${action.to}`;
+    case "delete_note":
+      return `Move “${baseName(action.path)}” to the trash`;
+    case "new_from_template":
+      return action.template ? `Create a note from ${action.template}` : "Look at the templates";
+    case "make_flashcards":
+      return `Add ${action.cards.length} flashcards to “${baseName(action.path)}”`;
     case "create_task":
-      return `Create task "${clip(action.title, 60)}"${action.project_id ? ` in ${action.project_id}` : ""}`;
-    case "toggle_vault_task":
-      return `Toggle task on line ${action.line} of ${baseName(action.note_path)}`;
+      return `Add the task “${clip(action.title, 60)}”`;
+    case "update_task":
+      return "Change a task";
+    case "set_note_task":
+      return `Change a to-do in “${baseName(action.path)}”`;
+    case "create_calendar_event":
+      return `Add “${clip(action.title, 60)}” to the calendar`;
+    case "update_calendar_event":
+      return "Change an event";
+    case "delete_calendar_event":
+      return "Delete an event";
+    case "focus":
+      return action.do === "start" ? "Start the focus timer" : "Stop the focus timer";
+    case "show":
+      return `Open ${action.note ? `“${baseName(action.note)}”` : (action.place ?? "Today")}`;
+    case "open_url":
+      return `Open ${clip(action.url, 100)}`;
+    case "clip_url":
+      return `Save ${clip(action.url, 100)} as a note`;
+    case "open_app":
+      return `Start ${action.name}`;
+    case "computer_set":
+      return action.volume !== undefined ? `Set the volume to ${action.volume} %` : action.awake ? "Keep the computer awake" : "Let the computer sleep";
+    case "move_files": {
+      const names = action.paths.slice(0, PLACES_SHOWN).map(baseName).join(", ");
+      return `Move ${action.paths.length === 1 ? names : `${action.paths.length} files`} to ${baseName(action.into)}`;
+    }
+    case "edit_file":
+      return `${action.find ? "Change" : "Create"} ${baseName(action.path)}`;
+    case "run_command":
+      return `Run ${clip(action.command, 80)}`;
+    case "git_commit":
+      return `Commit in ${baseName(action.project_path)}`;
+    case "git_pull":
+      return `Get the newest commits of ${baseName(action.project)}`;
+    case "git_push":
+      return `Upload the commits of ${baseName(action.project)}`;
+    case "add_memory_fact":
+      return `Remember: ${clip(action.fact, 100)}`;
+    case "update_memory":
+      return action.text ? `Remember instead: ${clip(action.text, 100)}` : "Forget something";
+    case "add_instruction":
+      return `From now on: ${clip(action.text, 100)}`;
+    case "set_routine":
+      return `${action.id ? "Change" : "Set up"} the routine “${action.name}”`;
+    case "remove_routine":
+      return "Remove a routine";
   }
 }
 
-/**
- * Human-readable chip label (short, no truncation, for the inline message UI).
- */
-export function actionLabel(action: AgentAction): string {
-  switch (action.action) {
-    case "create_note":
-      return `Created "${action.title}"`;
-    case "append_note":
-      return `Updated ${action.path.split("/").pop() ?? action.path}`;
-    case "append_daily":
-      return "Added to daily note";
-    case "open_url":
-      return `Opened ${shortenUrl(action.url)}`;
-    case "clip_url":
-      return `Clipped ${shortenUrl(action.url)}`;
-    case "add_memory_fact":
-      return "Remembered fact";
-    case "save_aether_note":
-      return "Saved to AETHER Notes";
-    case "create_calendar_event":
-      return `Created event "${action.title}"`;
-    case "update_calendar_event":
-      return "Updated event";
-    case "delete_calendar_event":
-      return "Deleted event";
-    case "list_calendar_events":
-      return "Looked at the calendar";
-    case "search_notes":
-      return `Searched "${clip(action.query, 40)}"`;
-    case "read_note":
-      return `Read ${baseName(action.path)}`;
-    case "list_tasks":
-      return "Looked at tasks";
-    case "update_task":
-      return "Updated task";
-    case "import_calendar_ics":
-      return "Imported calendar";
-    case "run_command":
-      return `Ran ${clip(action.command, 40)}`;
-    case "delete_note":
-      return `Trashed ${baseName(action.path)}`;
-    case "move_note":
-      return `Moved ${baseName(action.from)}`;
-    case "git_commit":
-      return `Committed in ${baseName(action.project_path)}`;
-    case "create_task":
-      return `Added task "${clip(action.title, 40)}"`;
-    case "toggle_vault_task":
-      return `Toggled task in ${baseName(action.note_path)}`;
-  }
+const DOING: Readonly<Record<string, string>> = {
+  Add: "Adding",
+  Change: "Changing",
+  Commit: "Committing",
+  Create: "Creating",
+  Delete: "Deleting",
+  Forget: "Forgetting",
+  From: "From",
+  Get: "Getting",
+  Keep: "Keeping",
+  Let: "Letting",
+  Look: "Looking",
+  Move: "Moving",
+  Open: "Opening",
+  Read: "Reading",
+  Remember: "Remembering",
+  "Remember:": "Remembering:",
+  Remove: "Removing",
+  Rewrite: "Rewriting",
+  Run: "Running",
+  Save: "Saving",
+  Search: "Searching",
+  Set: "Setting",
+  Start: "Starting",
+  Stop: "Stopping",
+  Upload: "Uploading",
+};
+
+/** What a tool is doing right now: "Reading “Plan”…" */
+export function doingAction(action: AgentAction): string {
+  const words = describeAction(action);
+  const verb = words.split(" ", 1)[0];
+  return `${DOING[verb] ?? verb}${words.slice(verb.length)}…`;
 }
 
 function clip(text: string, max: number): string {
@@ -265,21 +250,12 @@ function clip(text: string, max: number): string {
 
 function baseName(path: string): string {
   const trimmed = path.trim().replace(/[\\/]+$/, "");
-  return trimmed.split(/[\\/]/).pop() || trimmed;
-}
-
-function shortenUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    return u.hostname + (u.pathname === "/" ? "" : u.pathname).slice(0, 24);
-  } catch {
-    return url.slice(0, 40);
-  }
+  return (trimmed.split(/[\\/]/).pop() || trimmed).replace(/\.md$/i, "");
 }
 
 /**
- * Remove action blocks from AI output: people see a normal chat message and
- * the "Tools used" list instead of JSON.
+ * Remove action blocks from AI output: people see what
+ * was done instead of JSON.
  */
 export function stripActionBlocks(output: string): string {
   const parts: string[] = [];
@@ -295,11 +271,4 @@ export function stripActionBlocks(output: string): string {
 /** {@link stripActionBlocks} for a reply that is still arriving. */
 export function streamingText(output: string): string {
   return stripActionBlocks(output).replace(/(^|\n)`{1,3}[ \t]*(a(c(t(i(on?)?)?)?)?)?$/, "");
-}
-
-/**
- * Returns true if the AI output contained at least one parseable action.
- */
-export function hasActions(output: string): boolean {
-  return /```action\s*\n[\s\S]*?"action":\s*"[a-z_]+"/.test(output);
 }

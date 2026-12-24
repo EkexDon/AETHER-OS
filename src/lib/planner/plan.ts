@@ -113,6 +113,23 @@ export function freeSlot(events: CalendarEvent[], day: string, minutes: number, 
   return start + minutes <= WORK_HOURS.to ? start : null;
 }
 
+/** Every gap of at least `minutes` between the timed events of `day`, inside {@link WORK_HOURS}. */
+export function freeSlots(events: CalendarEvent[], day: string, minutes: number, now?: Date): { start: number; end: number }[] {
+  let start: number = WORK_HOURS.from;
+  if (now) start = Math.max(start, Math.ceil((now.getHours() * 60 + now.getMinutes()) / SLOT_MINUTES) * SLOT_MINUTES);
+  const busy = events
+    .map((e) => minutesOn(e, day))
+    .filter((m): m is { start: number; end: number } => m !== null)
+    .sort((a, b) => a.start - b.start);
+  const slots: { start: number; end: number }[] = [];
+  for (const block of [...busy, { start: WORK_HOURS.to, end: WORK_HOURS.to }]) {
+    const end = Math.min(block.start, WORK_HOURS.to);
+    if (end - start >= minutes) slots.push({ start, end });
+    start = Math.max(start, block.end);
+  }
+  return slots;
+}
+
 /** `HH:MM` of a minute of the day. */
 export function clock(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;

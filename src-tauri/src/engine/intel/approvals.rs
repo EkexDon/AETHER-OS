@@ -21,11 +21,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::agent_actions::{
-    action_kind, action_risk, describe_action, ActionRisk, AgentAction,
-};
+use crate::engine::agent_actions::{action_kind, describe_action, ActionRisk, AgentAction};
 use crate::engine::error::AetherError;
 use crate::engine::git_repo::GitRepo;
+use crate::engine::intel::tools::risk_of;
 use crate::engine::task_board::TaskProject;
 use crate::engine::vault_reader::VaultNote;
 
@@ -99,12 +98,30 @@ impl AuditLog {
         detail: Option<&str>,
         duration: Option<Duration>,
     ) -> Result<AuditEntry, AetherError> {
+        self.record_tool(
+            action_kind(action),
+            &describe_action(action),
+            status,
+            detail,
+            duration,
+        )
+    }
+
+    /// Append one entry for any tool, by its name and one line about it.
+    pub fn record_tool(
+        &self,
+        name: &str,
+        summary: &str,
+        status: AuditStatus,
+        detail: Option<&str>,
+        duration: Option<Duration>,
+    ) -> Result<AuditEntry, AetherError> {
         let entry = AuditEntry {
             id: uuid::Uuid::new_v4().to_string(),
             timestamp: chrono::Local::now().to_rfc3339(),
-            action: action_kind(action).to_owned(),
-            risk: action_risk(action),
-            summary: clip(&describe_action(action), 200),
+            action: clip(name, 40),
+            risk: risk_of(name),
+            summary: clip(summary, 200),
             status,
             detail: detail
                 .map(str::trim)
@@ -393,92 +410,6 @@ pub(crate) fn rename_or_copy(from: &Path, to: &Path) -> Result<(), AetherError> 
             Ok(())
         }
     }
-}
-
-/// A toggled Markdown checkbox.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ToggledTask {
-    pub path: String,
-    /// 1-based line number.
-    pub line: usize,
-    /// New state.
-    pub checked: bool,
-    /// Task text after the checkbox.
-    pub text: String,
-}
-
-/// Parse a Markdown task line: returns (byte offset of the state char,
-/// checked, text after the checkbox).
-fn parse_task_line(line: &str) -> Option<(usize, bool, String)> {
-    let indent = line.len() - line.trim_start().len();
-    let rest = &line[indent..];
-    let marker_len = if rest.starts_with("- ") || rest.starts_with("* ") || rest.starts_with("+ ") {
-        2
-    } else {
-        let digits = rest.chars().take_while(char::is_ascii_digit).count();
-        let after = &rest[digits..];
-        if digits > 0 && (after.starts_with(". ") || after.starts_with(") ")) {
-            digits + 2
-        } else {
-            return None;
-        }
-    };
-    let after_marker = &rest[marker_len..];
-    let spaces = after_marker.len() - after_marker.trim_start().len();
-    let checkbox = &after_marker[spaces..];
-    let bytes = checkbox.as_bytes();
-    if bytes.len() < 3 || bytes[0] != b'[' || bytes[2] != b']' {
-        return None;
-    }
-    let checked = match bytes[1] {
-        b' ' => false,
-        b'x' | b'X' => true,
-        _ => return None,
-    };
-    let offset = indent + marker_len + spaces + 1;
-    Some((offset, checked, checkbox[3..].trim().to_owned()))
-}
-
-/// The text of a task line, if `line` (1-based) is one.
-pub fn task_line_text(content: &str, line: usize) -> Option<(bool, String)> {
-    let raw = content.split_inclusive('\n').nth(line.checked_sub(1)?)?;
-    let text = raw.trim_end_matches(['\n', '\r']);
-    parse_task_line(text).map(|(_, checked, text)| (checked, text))
-}
-
-/// Flip the checkbox on `line` (1-based). Only that one character changes.
-pub fn toggle_task_line(content: &str, line: usize) -> Result<(String, bool, String), AetherError> {
-    let lines: Vec<&str> = content.split_inclusive('\n').collect();
-    let index = line
-        .checked_sub(1)
-        .filter(|i| *i < lines.len())
-        .ok_or_else(|| {
-            AetherError::InvalidInput(format!(
-                "line {line} does not exist (the note has {} lines)",
-                lines.len()
-            ))
-        })?;
-    let raw = lines[index];
-    let body = raw.trim_end_matches(['\n', '\r']);
-    let (offset, checked, text) = parse_task_line(body).ok_or_else(|| {
-        AetherError::InvalidInput(format!(
-            "line {line} is not a Markdown task: {}",
-            clip(body.trim(), 80)
-        ))
-    })?;
-    let mut updated = String::with_capacity(raw.len());
-    updated.push_str(&raw[..offset]);
-    updated.push(if checked { ' ' } else { 'x' });
-    updated.push_str(&raw[offset + 1..]);
-    let mut out = String::with_capacity(content.len());
-    for (i, l) in lines.iter().enumerate() {
-        if i == index {
-            out.push_str(&updated);
-        } else {
-            out.push_str(l);
-        }
-    }
-    Ok((out, !checked, text))
 }
 
 // ── Git ───────────────────────────────────────────────────────────────
@@ -851,34 +782,6 @@ mod tests {
             "exists"
         );
         assert!(resolve_move_target(&root, &from, " ").is_err());
-    }
-
-    #[test]
-    fn toggles_exactly_one_checkbox() {
-        let content =
-            "# Todo\n- [ ] buy milk\n  * [x] nested done\n1. [ ] numbered\r\n- not a task\n";
-        let (out, checked, text) = toggle_task_line(content, 2).expect("toggle");
-        assert!(checked);
-        assert_eq!(text, "buy milk");
-        assert_eq!(
-            out,
-            "# Todo\n- [x] buy milk\n  * [x] nested done\n1. [ ] numbered\r\n- not a task\n"
-        );
-        let (out, checked, _) = toggle_task_line(&out, 3).expect("toggle");
-        assert!(!checked);
-        assert!(out.contains("  * [ ] nested done\n"));
-        let (out, checked, _) = toggle_task_line(&out, 4).expect("toggle");
-        assert!(checked);
-        assert!(out.contains("1. [x] numbered\r\n"));
-        assert!(toggle_task_line(content, 5).is_err());
-        assert!(toggle_task_line(content, 1).is_err());
-        assert!(toggle_task_line(content, 0).is_err());
-        assert!(toggle_task_line(content, 99).is_err());
-        assert_eq!(
-            task_line_text(content, 3),
-            Some((true, "nested done".to_owned()))
-        );
-        assert_eq!(task_line_text(content, 1), None);
     }
 
     #[test]

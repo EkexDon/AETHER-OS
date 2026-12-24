@@ -33,9 +33,9 @@ describe("findNote", () => {
   });
 });
 
-it("reads a note with the line numbers toggle_vault_task needs", async () => {
+it("reads a note with the line numbers set_note_task needs", async () => {
   const path = `${MOCK_VAULT_ROOT}/Welcome.md`;
-  const result = await readNote("welcome", MOCK_VAULT_ROOT);
+  const result = await readNote({ action: "read_note", path: "welcome" }, MOCK_VAULT_ROOT);
   const second = mockVault.read(path).split("\n")[1];
   expect(result.data).toContain(`Welcome.md\n1| `);
   expect(result.data).toContain(`\n2| ${second}`);

@@ -250,10 +250,9 @@ api.ai.query(prompt: string, options?: { notes?: string[] }): Promise<string>
 
 Sends `prompt` (≤ 20 000 characters) to the model selected in the agent
 panel, with the given notes (vault-relative, ≤ 50, needs `vault:read`) as
-context, and resolves with the full answer. Queries run one at a time and
-share the agent's streaming channel: while one runs the agent panel shows
-"Thinking…", and a query started while the agent is already answering
-rejects with "The AI agent is busy …". Budget: 180 s.
+context, and resolves with the full answer. The model gets no tools and
+nothing of what the agent remembers about the person. Queries run one at a
+time. Budget: 180 s.
 
 ### `api.storage` — no permission
 

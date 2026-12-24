@@ -39,29 +39,56 @@ export interface CompactionResult {
   model_error: string | null;
 }
 
-/** The chat window sent with a question (`cmd_agent_query_with_notes`). */
+/** The chat so far, for a conversation the model has not seen. */
 export interface ConversationContext {
   id: string | null;
   summary: string | null;
   history: ChatMessageRecord[];
 }
 
-/** One finished step of a multi-step answer (`engine/intel/agent_prompt.rs`). */
-export interface AgentStep {
-  /** What the model wrote, action blocks included. */
-  assistant: string;
-  /** What the app returned for the actions. */
-  results: string;
+/** What came of a tool call (`engine/intel/transcript.rs`). */
+export interface ToolResult {
+  id: string;
+  name: string;
+  content: string;
+  is_error: boolean;
 }
 
-/** Outcome of `cmd_agent_query_with_notes`. */
-export interface AgentReply {
-  /** The complete answer (also streamed over `llm-stream-chunk`). */
+/**
+ * The conversation as the model knows it. Only Rust reads it; the interface
+ * keeps it between the steps and may add results at the end.
+ */
+export interface Transcript {
+  system: string;
+  entries: unknown[];
+}
+
+/** One step of the agent (`commands/agent_commands.rs`). */
+export interface StepRequest {
+  turn: string;
+  provider: string;
+  model: string;
+  transcript: Transcript | null;
+  results: ToolResult[];
+  /** A word from the app, such as "this is your last step". */
+  note: string | null;
+  question: {
+    text: string;
+    /** Notes to take excerpts from; empty = all. */
+    note_paths: string[];
+    screen: string | null;
+    conversation: ConversationContext | null;
+  } | null;
+}
+
+export interface StepReply {
+  transcript: Transcript;
   text: string;
-  /** Notes whose text was part of the prompt, most relevant first. */
+  /** Tools to run; models without real tool calls write them into `text`. */
+  calls: { id: string; name: string; input: unknown }[];
+  native: boolean;
   context_notes: string[];
-  /** The user stopped the answer; `text` is what had arrived by then. */
-  cancelled: boolean;
+  stopped: boolean;
 }
 
 /** Why a note was suggested. */
@@ -131,15 +158,6 @@ export interface CreatedTask {
   project: TaskProject;
   /** The "Inbox" project had to be created. */
   created_project: boolean;
-}
-
-/** A toggled Markdown checkbox. */
-export interface ToggledTask {
-  path: string;
-  /** 1-based line number. */
-  line: number;
-  checked: boolean;
-  text: string;
 }
 
 /** What an action will touch, resolved before approval. */

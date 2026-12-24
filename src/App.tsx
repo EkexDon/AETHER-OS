@@ -7,7 +7,7 @@ import { getView } from "./views/registry";
 import { useAreaStore } from "./views/areas";
 import type { ViewMode } from "./views/modes";
 import { VaultSidebar } from "./components/VaultSidebar";
-import { AgentChat } from "./components/AgentChat";
+import { AgentPanel } from "./components/agent/AgentPanel";
 import { Launcher } from "./components/launcher/Launcher";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { QuickCapture } from "./components/QuickCapture";
@@ -195,7 +195,7 @@ export function App() {
                 onMouseDown={() => startDrag("chat")}
               />
               <ShellErrorBoundary label="AI agent panel">
-                <AgentChat width={chatWidth} />
+                <AgentPanel width={chatWidth} />
               </ShellErrorBoundary>
             </>
           )}

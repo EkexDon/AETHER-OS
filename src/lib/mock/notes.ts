@@ -51,17 +51,8 @@ export function executeVaultAction(action: AgentAction): string {
       return `Appended to: ${action.path}`;
     case "append_daily":
       return `Added to daily note: ${mockVault.appendDaily(action.content)}`;
-    case "add_memory_fact":
-      throw new Error(
-        `invalid input: add_memory_fact must go through cmd_add_memory_fact (got ${action.fact} / ${action.category})`
-      );
-    case "save_aether_note":
-      throw new Error(`invalid input: save_aether_note must go through cmd_save_aether_note (got title="${action.title}")`);
-    case "open_url":
-    case "clip_url":
-      throw new Error("invalid input: open_url and clip_url must be routed through their dedicated commands");
     default:
-      throw new Error(`invalid input: ${action.action} must go through its dedicated calendar command`);
+      throw new Error(`invalid input: ${action.action} has its own command`);
   }
 }
 

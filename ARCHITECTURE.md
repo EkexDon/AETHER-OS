@@ -100,7 +100,7 @@ src/lib/ipc/<domain>.ts        one documented wrapper per command, typed with sr
 - `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with a readable message (`src/lib/errors.ts` drops the technical prefix).
 - `listenSafe(event, handler)` delivers event payloads; it resolves to a no-op unlisten in a plain browser and never throws there.
 - Top-level command arguments are camelCase in JS (Tauri renames Rust's snake_case); nested structs keep their serde (snake_case) field names.
-- Events (backend → webview): `llm-stream-chunk`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`, `update-progress`.
+- Events (backend → webview): `agent-stream`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`, `update-progress`.
 
 ## Mock mode
 
@@ -138,7 +138,7 @@ Features that change a note behind the editor's back make the editor re-read it 
 
 ### An agent question
 
-`AgentChat` → `intel/agentLoop.ts` → `cmd_agent_query_with_notes(prompt, notePaths, model, provider, conversation, steps)` → the prompt builder (`ai_commands.rs` + `intel/compaction.rs`) adds memory facts, note context (budgeted per provider: small for local 4k models), the compaction summary and the newest messages → `local_ai` or `cloud_ai` streams tokens as `llm-stream-chunk` → the frontend parses ```` ```action ```` blocks (`lib/agentActions.ts`) → `intel/pipeline.ts` runs safe actions, queues gated ones for approval, executes in order (`intel/executeAction.ts`) and records the result → results of lookups (`search_notes`, `read_note`, `list_tasks`, `list_calendar_events`) go back to the model as `steps` until it answers without a lookup, the step limit is reached or the user stops it (`cmd_agent_cancel`) → after the reply, auto-compaction runs when the window passes the threshold → the session is saved as one `MemoryStore` record (`cmd_intel_save_conversation`).
+`ask()` (`src/lib/intel/chat.ts`) → `runAgentTurn` (`agentLoop.ts`) → `cmd_agent_step(request)` (`commands/agent_commands.rs`) adds the time, what is on the screen and note excerpts to the question, appends it to the `Transcript` and lets the model write one message: Claude with real tool calls (`engine/claude_ai.rs`), Ollama and OpenRouter with ```` ```action ```` blocks in the text. The text streams as `agent-stream { turn, text }` → `checkCall` (`lib/intel/tools.ts`) checks each call against `tools.json` → `approvalRisk` decides whether to ask → the runners in `lib/intel/run/` use the same commands as the views → every result goes back with the next step, until no call is left, the steps are used up, or `cmd_agent_stop(turn)`. Then the conversation is saved and, when it is long, shortened. Details: [`docs/features/agent.md`](docs/features/agent.md).
 
 ### A launcher query
 
@@ -150,8 +150,8 @@ Nothing that removes data or runs code happens without a visible, explicit step.
 
 | Surface | Mechanism |
 | --- | --- |
-| Agent actions | Every `AgentAction` has a risk (`action_risk` in `engine/agent_actions.rs`, mirrored by `actionRisk` in `src/lib/intel/risk.ts`). **safe** runs automatically; **confirm** (`move_note`, `git_commit`, `toggle_vault_task`, `update_calendar_event`, `import_calendar_ics`) and **dangerous** (`run_command`, `delete_note`, `delete_calendar_event`) wait for the `ApprovalModal`. `cmd_intel_preview_action` resolves what will happen (working directory, note path, files of a commit, the task line) and adds warnings for destructive shell patterns. Esc / close denies. |
-| "Always allow" | Per action kind; commands scoped to a directory subtree. Confirm-rules persist on the device (`localStorage`), dangerous-rules live in memory until quit. Revocable in Settings → Agent. |
+| Agent | `tools.json` sorts every tool: **safe** (looks something up, or can be undone) runs at once and offers *Undo*; **confirm** and **dangerous** wait for an `ApprovalCard` in the conversation. `lib/intel/preview.ts` works out what will happen (folder, files of a commit, the changed lines), with warnings for destructive commands and foreign addresses. Text from outside raises the bar, see [`agent.md`](docs/features/agent.md#when-it-asks). |
+| "Always" | For a command: exactly this one in this folder, until the app closes. For some *confirm* tools: on this computer (`localStorage`). Never for addresses, file changes, pushes, memory and routines. Revocable in Settings → Agent. |
 | Audit | Actions executed by `cmd_intel_*` are audited in Rust; others and every denial via `cmd_intel_audit_record` → `<app data>/intel/audit.jsonl` (trimmed past 2 MB). |
 | Soft deletes | `delete_note` moves to `<vault>/.trash/<timestamp>-<name>.md`; sync deletions go to `<vault>/.trash/` (vault) or `<app data>/sync/trash/`; clipboard deletes are committed after a 5 s Undo; pin removal has Undo. |
 | Reversible writes | Every note save is a Git version; *Restore* creates a new `restore:` version. `move_note` never overwrites; exports refuse to clobber a non-AETHER folder; `create_note` never overwrites. |
@@ -160,28 +160,9 @@ Nothing that removes data or runs code happens without a visible, explicit step.
 
 ## Engines in detail
 
-### AI agent actions
+### Agent
 
-The system prompt (`commands/ai_commands.rs`) teaches the model to emit ```` ```action ```` JSON blocks; the frontend parser extracts them on every response. Pure-vault actions go through `cmd_execute_agent_action`; actions that need another engine are routed through `cmd_agent_*` (`open_url`, `clip_url` — fetch in Rust, Markdown conversion with `turndown` in the webview —, `add_memory_fact`, `save_aether_note`) or the `cmd_intel_*` commands (`run_command`, `delete_note`, `move_note`, `git_commit`, `create_task`, `toggle_vault_task`). `lib/agentModelSupport.ts` flags model families that are known to ignore the format (`tools: unreliable`).
-
-| Action | Risk | Command |
-| --- | --- | --- |
-| `create_note`, `append_note`, `append_daily` | safe | `cmd_execute_agent_action` |
-| `add_memory_fact`, `save_aether_note` | safe | `cmd_agent_*` |
-| `open_url`, `clip_url` | safe when the user wrote the link, else confirm | `cmd_agent_*` |
-| `search_notes`, `read_note`, `list_tasks`, `list_calendar_events` | safe | read-only lookups; the result goes back to the model |
-| `create_calendar_event { title, start, …, repeat? }` | safe | calendar commands |
-| `create_task { project_id?, title, … }` | safe | `cmd_intel_create_task` (project id or name, default *Inbox*) |
-| `move_note { from, to }` | confirm | `cmd_intel_move_note` — never overwrites, rewrites links to the note |
-| `git_commit { project_path, message }` | confirm | `cmd_intel_git_commit` — staged changes, or all when nothing is staged; repo must be inside a project dir |
-| `update_task { task_id, … }` | confirm | `cmd_update_task` |
-| `toggle_vault_task { note_path, line }` | confirm | `cmd_intel_toggle_vault_task` — one-character rewrite |
-| `update_calendar_event`, `import_calendar_ics` | confirm | calendar commands |
-| `run_command { command, cwd? }` | dangerous | `cmd_intel_run_command` — `sh -lc`, stdin closed, `AETHER_AGENT=1`, cwd inside a project dir or the vault, 60 s timeout (15 s–5 min), process group killed on timeout, 64 KB per stream |
-| `delete_note { path }` | dangerous | `cmd_intel_delete_note` — moves to `<vault>/.trash/`, restorable to its folder |
-| `delete_calendar_event { id }` | dangerous | `cmd_delete_calendar_event` |
-
-Conversation memory: `cmd_agent_query_with_notes` accepts `conversation { id, summary, history }`; `cmd_intel_compact` summarises all but the last N messages with the current model (structured: topic, facts, decisions, open questions, preferences) and falls back to an extractive summary. Details: [`docs/features/intel.md`](docs/features/intel.md).
+`engine/intel/tools.json` is the list of its tools; `tools.rs` turns it into JSON Schema for Claude and into lines of text for other models, `lib/intel/tools.ts` checks calls with it. `agent_prompt.rs` holds who it is, `transcript.rs` the conversation, `memory_store.rs` what it knows about the person, `routines.rs` what it does by itself. `cmd_intel_compact` summarises all but the last messages with the current model and falls back to an extractive summary. Details: [`docs/features/agent.md`](docs/features/agent.md) and [`docs/features/intel.md`](docs/features/intel.md).
 
 ### Search index
 
@@ -254,7 +235,7 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 - **Webview isolation.** The UI has no direct filesystem, process or shell access; all privileged work is a `#[tauri::command]` in Rust. Paths from the UI — and from synced indexes, restored backups and model-proposed actions — are untrusted: `engine/fs_guard.rs` canonicalises them (for paths that do not exist yet, the deepest existing ancestor), requires the result to stay inside the vault, a configured project directory or the app data directory, rejects `.`/`..` in the missing tail, and creates directories only after that check, so a symlinked folder cannot be used to write outside a root. Ids that become file names (calendar events, task projects and items, AI notes) are validated by `check_file_id` in the same module; crash reports, conversations, clips and plugins validate their ids in their own engines.
 - **The vault is read and written.** AETHER-OS writes notes (editor, capture, clipper, agent, note tasks, related-note links, sync downloads, restores), creates `<vault>/.git` for note history (plus a `.gitignore` for new repositories) and `<vault>/.trash/` for soft deletes. An existing Git repository is used as is; remotes, branches and config are never touched. History can be switched off.
-- **The person's folders** are closed until a native dialog says otherwise; see [Files](#files-the-persons-own-folders). The agent has no access to them.
+- **The person's folders** are closed until a native dialog says otherwise; see [Files](#files-the-persons-own-folders). The agent asks before it looks for or reads files there.
 - **Agent execution.** `run_command` needs an explicit approval (or a session-scoped rule), runs only with a working directory inside a project directory or the vault, gets a minimal environment (`PATH`, `HOME`, `LANG`, `TERM`, `AETHER_AGENT=1` — no inherited secrets), has a timeout and 64 KB output caps with a truncation marker, and kills its process group on timeout. Destructive note operations are soft deletes. See [the approval model](#destructive-action-approval-model).
 - **Media in notes.** The webview has no file access, so images, audio, video and PDFs embedded in notes (`![](x.png)`, `![[x.png]]`) are loaded through `cmd_read_vault_asset`: the path must resolve inside the vault, the extension must be on an allowlist, files are capped at 25 MB, and the bytes come back base64-encoded (`src/lib/vaultAssets.ts` caches them per path).
 - **Plugin sandbox.** Workers without DOM, IPC, network or storage; explicit, revocable permissions enforced twice (webview host and Rust); HTTPS GET only to granted hosts; panels rendered from validated data, never HTML.
@@ -269,7 +250,7 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 ## IPC reference
 
-The backend registers **312 commands** in **34 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
+The backend registers **314 commands** in **35 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
 
 <!-- IPC:BEGIN -->
 #### Vault — `commands/vault_commands.rs` (9)
@@ -292,8 +273,6 @@ The backend registers **312 commands** in **34 modules** (`generate_handler!` in
 | --- | --- | --- |
 | `cmd_index_vault` | — | `IndexingResult` |
 | `cmd_semantic_search` | `query: String`, `limit: usize` | `Vec<VectorMatch>` |
-| `cmd_agent_query` | `prompt: String`, `model: String` | `Vec<String>` |
-| `cmd_agent_query_with_notes` | `prompt: String`, `notePaths: Vec<String>`, `model: String`, `provider: Option<String>`, `conversation: Option<ConversationContext>`, `steps: Option<Vec<AgentStep>>` | `AgentReply` |
 | `cmd_set_openrouter_key` | `key: Option<String>` | `bool` |
 | `cmd_set_claude_key` | `key: Option<String>` | `bool` |
 | `cmd_list_claude_models` | — | `Vec<String>` |
@@ -302,7 +281,6 @@ The backend registers **312 commands** in **34 modules** (`generate_handler!` in
 | `cmd_list_cloud_models` | — | `Vec<String>` |
 | `cmd_list_local_models` | — | `Vec<String>` |
 | `cmd_get_health` | — | `SystemHealth` |
-| `cmd_agent_cancel` | — | — |
 
 #### AI Notes — `commands/aether_note_commands.rs` (3)
 
@@ -325,16 +303,20 @@ The backend registers **312 commands** in **34 modules** (`generate_handler!` in
 | `cmd_remove_project_dir` | `dir: String` | `Vec<String>` |
 | `cmd_detect_code_folders` | — | `Vec<CodeFolder>` |
 
-#### Memory & conversations — `commands/memory_commands.rs` (6)
+#### Memory & conversations — `commands/memory_commands.rs` (10)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_save_conversation` | `messages: Vec<ChatMessageRecord>`, `contextNotes: Vec<String>` | `Conversation` |
 | `cmd_get_recent_conversations` | `limit: Option<usize>` | `Vec<Conversation>` |
 | `cmd_delete_conversation` | `id: String` | — |
-| `cmd_save_memory_fact` | `fact: String`, `category: String` | `Vec<MemoryFact>` |
+| `cmd_save_memory_fact` | `fact: String`, `category: String`, `until: Option<String>` | `Vec<MemoryFact>` |
 | `cmd_get_memory_facts` | — | `Vec<MemoryFact>` |
-| `cmd_delete_memory_fact` | `fact: String` | `Vec<MemoryFact>` |
+| `cmd_update_memory_fact` | `id: String`, `fact: String` | `MemoryFact` (as it was) |
+| `cmd_delete_memory_fact` | `id: String` | `MemoryFact` |
+| `cmd_list_routines` | — | `Vec<Routine>` |
+| `cmd_save_routine` | `routine: Routine` | `Routine` |
+| `cmd_remove_routine` | `id: String` | `Routine` |
 
 #### Terminal — `commands/terminal_commands.rs` (5)
 
@@ -384,14 +366,20 @@ The backend registers **312 commands** in **34 modules** (`generate_handler!` in
 | `cmd_clip_url` | `url: String` | `ClippedPage` |
 | `cmd_execute_agent_action` | `action: AgentAction` | `String` |
 
-#### Agent actions (routed) — `commands/agent_action_commands.rs` (4)
+#### Agent — `commands/agent_commands.rs` (3)
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `cmd_agent_step` | `request: StepRequest` | `StepReply` |
+| `cmd_agent_stop` | `turn: String` | — |
+| `cmd_ai_answer` | `prompt: String`, `notePaths: Vec<String>`, `model: String`, `provider: Option<String>` | `String` (for plugins) |
+
+#### Agent on the web — `commands/agent_action_commands.rs` (2)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_agent_open_url` | `url: String` | `AgentActionResult` |
 | `cmd_agent_clip_url` | `url: String` | `AgentActionResult` |
-| `cmd_agent_add_memory_fact` | `fact: String`, `category: String` | `AgentActionResult` |
-| `cmd_agent_save_aether_note` | `title: String`, `content: String` | `AgentActionResult` |
 
 #### IDE workspace (sandboxed FS) — `commands/ide_commands.rs` (8)
 
@@ -565,7 +553,7 @@ Semantics, validation and events: [`docs/features/vaulttasks.md`](docs/features/
 | `cmd_vault_tasks_stats` | — | `VaultTaskStats` |
 | `cmd_vault_tasks_rescan` | — | `Vec<VaultTaskItem>` |
 
-#### AI intelligence — compaction, suggestions, approvals — `commands/intel_commands.rs` (18)
+#### AI intelligence — compaction, suggestions, approvals — `commands/intel_commands.rs` (17)
 
 Semantics, validation and events: [`docs/features/intel.md`](docs/features/intel.md).
 
@@ -583,10 +571,9 @@ Semantics, validation and events: [`docs/features/intel.md`](docs/features/intel
 | `cmd_intel_move_note` | `from: String`, `to: String` | `MovedNote` |
 | `cmd_intel_git_commit` | `projectPath: String`, `message: String` | `GitCommitOutcome` |
 | `cmd_intel_create_task` | `projectId: Option<String>`, `title: String`, `description: Option<String>`, `priority: Option<String>`, `dueDate: Option<String>` | `CreatedTask` |
-| `cmd_intel_toggle_vault_task` | `notePath: String`, `line: usize` | `ToggledTask` |
 | `cmd_intel_preview_action` | `action: AgentAction` | `ActionPreview` |
 | `cmd_intel_audit_list` | `limit: Option<usize>` | `Vec<AuditEntry>` |
-| `cmd_intel_audit_record` | `action: AgentAction`, `status: AuditStatus`, `detail: Option<String>` | `AuditEntry` |
+| `cmd_intel_audit_record` | `tool: String`, `summary: String`, `status: AuditStatus`, `detail: Option<String>` | `AuditEntry` |
 | `cmd_intel_audit_clear` | — | — |
 | `cmd_intel_complete` | `system: String`, `user: String`, `model: String`, `provider: Option<String>` | `String` |
 

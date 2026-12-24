@@ -1,22 +1,7 @@
-# AI intelligence layer — `intel` (roadmap 4.3 + 4.2 + 2.4 phase 2)
+# Long conversations, related notes, activity log — `intel`
 
-Three things that make the agent smarter and safer: long chats are
-**compacted** into a structured memory instead of overflowing the model's
-context, the editor suggests **related notes and tags** while you write,
-and the agent can now propose **destructive actions** (shell commands,
-deleting / moving notes, commits, task changes) that only run after you
-approve them — with every executed or denied action in a local **audit log**.
-
-## Why
-
-- The chat used to send only the current question to the model, so
-  follow-ups ("and the second point?") had no context, and there was no way
-  to keep long conversations inside a 4k-token local model.
-- Linking is what turns a folder of Markdown into a knowledge base; finding
-  the right note to link while writing should not need a search.
-- Agent actions were all auto-executed. Anything that runs code or removes
-  data needs a human in the loop, a clear preview of what it touches and a
-  trail of what happened.
+What stands around the agent. The agent itself, its tools and its approvals:
+[`agent.md`](agent.md).
 
 ## How to use
 
@@ -58,73 +43,24 @@ approve them — with every executed or denied action in a local **audit log**.
   into the frontmatter `tags:` (inline list, comma list or block list, keeping
   the style; a missing key is added as `tags: [tag]`) or appended as `#tag`
   when the note has no frontmatter.
-- The agent's context bar gets a **“N related”** chip: one click uses the
-  open note plus its related notes as chat context (click again for all
-  notes).
 - Edits wait for the editor's autosave and then reload the note, so an
   insert can never be overwritten by pending typing.
 
-### Agent actions with approval
+### Commands of the agent
 
-| Action | Risk | What it does |
-| --- | --- | --- |
-| `search_notes`, `read_note`, `list_tasks`, `list_calendar_events` | safe | Lookups: the result goes back to the model, which may look up more before it answers. |
-| `create_note`, `append_note`, `append_daily`, `add_memory_fact`, `save_aether_note`, `create_calendar_event`, `create_task` | safe | Runs automatically. |
-| `open_url`, `clip_url` | safe / confirm | Runs automatically for a link you wrote; a link from anywhere else needs approval. |
-| `move_note { from, to }`, `git_commit { project_path, message }`, `toggle_vault_task { note_path, line }`, `update_task`, `update_calendar_event`, `import_calendar_ics` | confirm | Needs one approval. |
-| `run_command { command, cwd? }`, `delete_note { path }`, `delete_calendar_event` | dangerous | Needs an explicit approval. |
+`run_command` runs `sh -lc <command>` (login shell, your profile's `PATH`;
+`cmd /C` on Windows) with stdin closed, a 60 s limit (15 s–5 min in the
+settings) and 64 KB of output per stream. The environment is minimal, so keys
+in the app's own environment are not passed on. The folder must be inside a
+project directory or the vault. When the time is up the whole process group
+is ended.
 
-- The **approval dialog** lists every gated action of a reply. The current
-  one shows its full details (command in mono, resolved working directory,
-  resolved note path, files a commit would include, the task line that will
-  flip) plus **warnings** for destructive commands (`rm -rf`, `sudo`, force
-  pushes, `curl | sh`, …). Buttons: **Approve**, **Deny**, **Approve all**,
-  **Deny all**; Escape / closing denies what is pending. Safe actions of the
-  same reply run meanwhile; order is kept.
-- **Always allow**: the switch in the dialog creates a rule — for commands
-  scoped to the working directory (and below). Rules for *dangerous* actions
-  last until the app quits; rules for *confirm* actions are remembered on
-  this device. Revoke them in Settings → Agent.
-- Results appear as cards in *Tools used*; `run_command` output is an
-  expandable terminal block (stdout, stderr in red, exit code, duration).
-- **Agent activity** (Settings → Agent, or *AI: show agent
-  activity*) lists the last 50 executed or denied actions.
+`delete_note` moves the note to `<vault>/.trash/`. `move_note` never
+overwrites and rewrites the links to the note. `git_commit` commits what is
+staged, or everything when nothing is.
 
-Action semantics:
-
-- `run_command` runs `sh -lc <command>` (login shell, your profile's `PATH`;
-  `cmd /C` on Windows) with stdin closed, a 60 s timeout (configurable
-  15 s–5 min) and 64 KB of captured output per stream; longer output ends
-  with the marker `[… output truncated at 64 KiB]`. The environment is
-  minimal — only `PATH`, `HOME`, `LANG`, `TERM` and `AETHER_AGENT=1` (plus
-  the Windows essentials) — so API keys and other secrets in the app's own
-  environment are not inherited. `cwd` defaults to the vault; relative paths resolve
-  against the vault; the directory must be inside a project directory or the
-  vault. On timeout the whole process group is killed.
-- `delete_note` never deletes: the note moves to
-  `<vault>/.trash/<YYYYmmdd-HHMMSS>-<name>.md` (hidden from the vault scan).
-  Restore it to its folder from *Trash* in the sidebar.
-- `move_note` never overwrites and keeps the `.md` extension; folders are
-  created. Links to the note are rewritten across the vault.
-- `git_commit` commits what is staged, or stages every change first when
-  nothing is; it refuses empty commits. The repository must be inside a
-  project directory (same rule as the Git panel of the code editor).
-- **Answering in steps**: up to six lookup rounds per question (Settings → AI
-  Intelligence). The notes used are listed under the answer; Stop or Esc ends it and keeps what was written. A model that does not
-  follow the format gets told what was wrong once per round.
-- `create_calendar_event` takes `repeat` (`daily`, `weekdays`, `weekly`,
-  `biweekly`, `monthly`, `yearly`) and `repeat_until`. The ids of repeating
-  events end in `@<date>`: with it an update or deletion changes that day
-  only, without it all of them.
-- `create_task` takes a project id **or name**; without one it goes to an
-  **Inbox** project (created on demand). Priority `none|low|medium|high|urgent`,
-  due date `YYYY-MM-DD`.
-- `toggle_vault_task` flips `[ ]` ↔ `[x]` on a 1-based line of a note (only
-  that character changes). This deliberately duplicates a minimal part of the
-  `vaulttasks` feature's engine so `intel` does not depend on it.
-- Note paths may be absolute, vault-relative (with or without `.md`) or a
-  bare, unique note name. Paths outside the vault, in hidden folders or not
-  ending in `.md` are rejected.
+The activity log (Settings → Agent) lists the last 50 things it did or you
+declined.
 
 ### Keyboard shortcuts & commands
 
@@ -133,7 +69,7 @@ Action semantics:
 | ⌘⇧R | Notes: show related notes (in the Notes view) |
 | — | AI: compact conversation |
 | — | AI: show agent activity (opens Settings → Agent) |
-| Esc | Close the Related drawer / deny all pending approvals |
+| Esc | Close the Related drawer; in the agent: stop |
 
 ## For other features: open a saved conversation
 
@@ -178,37 +114,23 @@ agent is still answering. Tests: `src/lib/intel/pipeline.test.ts`.
 | `cmd_intel_move_note` | `from`, `to` | `{ from, to }` |
 | `cmd_intel_git_commit` | `projectPath`, `message` | `{ commit_id, branch, files, staged_all }` |
 | `cmd_intel_create_task` | `projectId?`, `title`, `description?`, `priority?`, `dueDate?` | `{ task, project, created_project }` |
-| `cmd_intel_toggle_vault_task` | `notePath`, `line` | `{ path, line, checked, text }` |
 | `cmd_intel_preview_action` | `action` | `ActionPreview { target, details, warnings, error }` |
 | `cmd_intel_audit_list` | `limit?` (50, ≤ 500) | `AuditEntry[]` newest first |
-| `cmd_intel_audit_record` | `action`, `status`, `detail?` | `AuditEntry` (for actions routed through other commands, and denials) |
+| `cmd_intel_audit_record` | `tool`, `summary`, `status`, `detail?` | `AuditEntry` (for tools that run through other commands, and declined ones) |
 | `cmd_intel_audit_clear` | — | — |
-| `cmd_agent_query_with_notes` *(extended)* | + `conversation? { id, summary, history }` | streams over `llm-stream-chunk` |
 
-Rust: `engine/intel.rs` (engine, settings) with `intel/compaction.rs`,
-`intel/suggestions.rs`, `intel/approvals.rs` (audit log, note / git / task
-operations), `intel/shell_exec.rs`; commands in
-`commands/intel_commands.rs`; new `AgentAction` variants, `ActionRisk` and
-`action_risk` in `engine/agent_actions.rs`; the system prompt and prompt
-builder in `commands/ai_commands.rs`. Frontend: `src/lib/intelStore.ts`,
-`src/lib/intel/*` (tokens, risk, summary, keywords, noteEdits, taskLine,
-related, executeAction, pipeline, commands), `src/lib/agentChatBus.ts`,
-`src/components/intel/*`, `src/styles/views/intel.css`, wired into
-`src/components/AgentChat.tsx`.
+Rust: `engine/intel.rs` with `intel/compaction.rs`, `intel/suggestions.rs`,
+`intel/approvals.rs` (activity log, note, git and task operations) and
+`intel/shell_exec.rs`; commands in `commands/intel_commands.rs`. Frontend:
+`src/lib/intelStore.ts`, `src/lib/intel/*`, `src/components/intel/*`.
 
 ## Mock mode
 
-`npm run dev:mock`: compaction returns a canned summary after 800 ms;
-related notes and tags use the real keyword scorer (a TypeScript port) over
-the demo vault; `add_tag`, trash, move, toggle, commit and create-task work
-against the vault / git / task mocks; `run_command` validates the working
-directory and returns plausible fake output for `ls`, `pwd`, `echo`,
-`git status|log`, `npm|cargo test` (nothing is executed). The fake LLM
-answers explicit requests with the matching action block — try
-``run `git status` in the demo app``, *delete the note Quick Capture* or
-*move the Reading List note to the archive* (all three need approval). It
-does not emit `git_commit`, `create_task` or `toggle_vault_task` blocks;
-their mock handlers are covered by tests (see `docs/dev/MOCK-MODE.md`).
+`npm run dev:mock`: compaction returns a canned summary after 800 ms; related
+notes and tags use the real keyword scorer (a TypeScript port) over the demo
+vault; `run_command` returns plausible output for `ls`, `pwd`, `echo`,
+`git status|log`, `npm|cargo test` (nothing is executed). The fake agent is
+described in [`MOCK-MODE.md`](../dev/MOCK-MODE.md).
 
 ## Limitations
 
@@ -218,7 +140,6 @@ their mock handlers are covered by tests (see `docs/dev/MOCK-MODE.md`).
   and Ollama; otherwise suggestions come from the keyword fallback over
   titles and the first 3 KB of each note.
 - The optional LLM tag ranking only re-orders existing tags.
-- `move_note` does not rewrite wikilinks pointing to the old name.
 - `run_command` is not interactive (no stdin, no TTY) and detached daemons
   started by a command are killed with its process group.
 - "Always allow" for dangerous actions intentionally never survives a

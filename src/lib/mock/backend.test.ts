@@ -202,7 +202,7 @@ describe("mock vault", () => {
     expect(status).toBe(`Created note: ${MOCK_VAULT_ROOT}/Agent Note.md`);
     await expect(
       invoke("cmd_execute_agent_action", { action: { action: "open_url", url: "https://example.com" } })
-    ).rejects.toMatch(/dedicated commands/);
+    ).rejects.toMatch(/has its own command/);
   });
 
   it("moves the demo content when the vault path changes", async () => {
@@ -223,49 +223,49 @@ describe("mock AI", () => {
     for (let i = 1; i < matches.length; i++) expect(matches[i - 1].score).toBeGreaterThanOrEqual(matches[i].score);
   });
 
-  it("streams an answer word by word over llm-stream-chunk and resolves when done", async () => {
-    vi.useFakeTimers();
-    const chunks: string[] = [];
-    const unlisten = mockEvents.listen<string>("llm-stream-chunk", (c) => chunks.push(c));
-    let chunksWhenDone = -1;
-    const notePaths = (await invoke<VaultNote[]>("cmd_get_vault_notes")).map((n) => n.path);
-    const done = invoke("cmd_agent_query_with_notes", {
-      prompt: "Wie ist der Stand meiner Masterarbeit?",
-      notePaths,
+  const step = (text: string, provider = "ollama") => ({
+    request: {
+      turn: "t1",
+      provider,
       model: "qwen2.5:7b",
-      provider: "ollama",
-    }).then(() => {
-      chunksWhenDone = chunks.length;
-    });
-    await vi.advanceTimersByTimeAsync(95);
-    expect(chunks.length).toBeGreaterThan(0);
-    expect(chunksWhenDone).toBe(-1);
-    await vi.runAllTimersAsync();
-    await done;
-    unlisten();
-    expect(chunks.length).toBeGreaterThan(20);
-    expect(chunksWhenDone).toBe(chunks.length);
-    const answer = chunks.join("");
-    expect(answer).toContain("**Kurz gesagt:**");
-    expect(answer).toContain("[[Masterarbeit]]");
-    expect(answer).toContain("qwen2.5:7b");
+      transcript: null,
+      results: [],
+      note: null,
+      question: { text, note_paths: [], screen: null, conversation: null },
+    },
   });
 
-  it("emits an action block when the user asks to remember something", async () => {
+  it("streams an answer word by word and resolves when done", async () => {
     vi.useFakeTimers();
-    const chunks: string[] = [];
-    const unlisten = mockEvents.listen<string>("llm-stream-chunk", (c) => chunks.push(c));
-    const done = invoke("cmd_agent_query_with_notes", {
-      prompt: "Please remember that I prefer dark mode",
-      notePaths: [],
-      model: "qwen2.5:7b",
+    const pieces: string[] = [];
+    const unlisten = mockEvents.listen<{ turn: string; text: string }>("agent-stream", (p) => pieces.push(p.text));
+    let whenDone = -1;
+    const done = invoke<{ text: string }>("cmd_agent_step", step("Wie ist der Stand meiner Masterarbeit?")).then((reply) => {
+      whenDone = pieces.length;
+      return reply;
     });
+    await vi.advanceTimersByTimeAsync(330);
+    expect(pieces.length).toBeGreaterThan(0);
+    expect(whenDone).toBe(-1);
     await vi.runAllTimersAsync();
-    await done;
+    const { text } = await done;
     unlisten();
-    const block = /```action\n([\s\S]*?)\n```/.exec(chunks.join(""));
-    expect(block).not.toBeNull();
-    expect(JSON.parse(block![1])).toMatchObject({ action: "add_memory_fact", category: "general" });
+    expect(whenDone).toBe(pieces.length);
+    expect(pieces.join("")).toBe(text);
+    expect(text).toContain("**Kurz gesagt:**");
+    expect(text).toContain("[[Masterarbeit]]");
+  });
+
+  it("writes tool calls into the text, or sends them apart as Claude does", async () => {
+    vi.useFakeTimers();
+    const ask = async (provider: string) => {
+      const reply = invoke<{ text: string; calls: unknown[] }>("cmd_agent_step", step("Please remember that I prefer dark mode", provider));
+      await vi.runAllTimersAsync();
+      return reply;
+    };
+    expect((await ask("ollama")).text).toContain('```action\n{"action":"add_memory_fact"');
+    await invoke("cmd_set_claude_key", { key: "sk-ant-test" });
+    expect((await ask("claude")).calls).toEqual([expect.objectContaining({ name: "add_memory_fact" })]);
   });
 
   it("indexes the vault in about 1.5 s", async () => {
@@ -294,7 +294,7 @@ describe("mock AI", () => {
     expect(await invoke("cmd_set_openrouter_key", { key: "sk-or-test" })).toBe(true);
     expect((await invoke<string[]>("cmd_list_cloud_models")).length).toBeGreaterThan(0);
 
-    const ask = () => invoke("cmd_agent_query_with_notes", { prompt: "Hi", notePaths: [], model: "claude-opus-5-6", provider: "claude" });
+    const ask = () => invoke("cmd_agent_step", step("Hi", "claude"));
     await expect(ask()).rejects.toMatch(/No Claude API key yet/);
     await expect(invoke("cmd_set_claude_key", { key: "sk-or-test" })).rejects.toMatch(/OpenRouter key/);
     expect(await invoke("cmd_set_claude_key", { key: "sk-ant-test" })).toBe(true);
