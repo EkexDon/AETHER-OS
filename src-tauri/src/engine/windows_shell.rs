@@ -307,8 +307,8 @@ unsafe fn bitmap_pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
 /// BGRA with colors multiplied by alpha → RGBA without.
 fn to_rgba(mut pixels: Vec<u8>) -> Vec<u8> {
     // Old icons have no alpha at all; they are solid.
-    let solid = pixels.chunks_exact(4).all(|p| p[3] == 0);
-    for p in pixels.chunks_exact_mut(4) {
+    let solid = pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+    for p in pixels.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         if solid {
             p[3] = 255;
