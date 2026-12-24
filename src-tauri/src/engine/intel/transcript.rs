@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::compaction::clip;
+use crate::engine::memory_store::ChatMessageRecord;
 
 /// A tool the model wants to use.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -66,6 +67,31 @@ pub struct Transcript {
 const NOT_RUN: &str = "Not run: the user stopped before this.";
 
 impl Transcript {
+    /// Begin with a chat the model has not seen, messages shortened to
+    /// `message_chars`. A conversation starts with the person, always.
+    pub fn from_chat(system: String, chat: &[ChatMessageRecord], message_chars: usize) -> Self {
+        let entries = chat
+            .iter()
+            .skip_while(|message| message.role != "user")
+            .map(|message| {
+                let text = clip(&message.content, message_chars);
+                if message.role == "user" {
+                    Entry::User {
+                        context: String::new(),
+                        text,
+                    }
+                } else {
+                    Entry::Assistant {
+                        text,
+                        calls: Vec::new(),
+                        raw: None,
+                    }
+                }
+            })
+            .collect();
+        Self { system, entries }
+    }
+
     /// Roughly how much a model has to read, in characters.
     pub fn size(&self) -> usize {
         let entries: usize = self
@@ -227,6 +253,25 @@ mod tests {
         // Nothing to answer, nothing added.
         t.answer_open_calls(vec![], None);
         assert_eq!(t.entries.len(), n);
+    }
+
+    #[test]
+    fn a_saved_chat_begins_with_the_person() {
+        let message = |role: &str, content: &str| ChatMessageRecord {
+            role: role.into(),
+            content: content.into(),
+        };
+        let chat = [
+            message("assistant", "the end of an old answer"),
+            message("user", "Hi"),
+            message("assistant", &"x".repeat(50)),
+        ];
+        let t = Transcript::from_chat("s".into(), &chat, 10);
+        assert_eq!(t.entries.len(), 2);
+        assert!(matches!(&t.entries[0], Entry::User { text, .. } if text == "Hi"));
+        assert!(
+            matches!(&t.entries[1], Entry::Assistant { text, .. } if text.chars().count() == 10)
+        );
     }
 
     #[test]

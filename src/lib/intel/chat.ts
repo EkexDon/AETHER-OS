@@ -97,13 +97,11 @@ export async function ask(text: string): Promise<void> {
         notePaths: allNotesInContext ? [] : [...contextNotes],
         screen: describeScreen(screenItems().filter((i) => !hiddenScreen.includes(i.kind))),
         transcript: fresh,
-        conversation: fresh
-          ? null
-          : {
-              id: session.conversationId,
-              summary: session.compaction?.summary ?? null,
-              history: activeMessages(session).map(({ role, content }) => ({ role, content })),
-            },
+        conversation: {
+          id: session.conversationId,
+          summary: session.compaction?.summary ?? null,
+          history: activeMessages(session).map(({ role, content }) => ({ role, content })),
+        },
         foreign: session.foreign,
         onProgress: (parts, writing) => useIntelStore.getState().setLive({ parts, writing }),
       },

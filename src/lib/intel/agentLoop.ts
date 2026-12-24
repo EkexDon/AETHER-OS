@@ -32,7 +32,7 @@ export interface TurnInput {
   screen?: string | null;
   /** Go on with this conversation … */
   transcript?: Transcript | null;
-  /** … or start from this one. */
+  /** … or start from this one, also when the other has become too long. */
   conversation?: ConversationContext | null;
   /** Text from outside was read before in this conversation. */
   foreign?: boolean;
@@ -62,7 +62,8 @@ export interface RunningTurn {
 }
 
 const LAST_STEP = "This is your last step for this request. Tell the user what you found or did, without another tool.";
-const MODEL_LIMIT = 14_000;
+/** Tools shorten their results themselves and say so; this is only a net. */
+const MAX_RESULT_CHARS = 24_000;
 
 let counter = 0;
 export const newTurn = (): RunningTurn => ({ id: `turn-${Date.now().toString(36)}-${counter++}`, stopped: false });
@@ -114,7 +115,7 @@ async function runCalls(
   const store = useIntelStore.getState();
   const results = new Map<string, ToolResult>();
   const answer = (call: Call, content: string, is_error = false) =>
-    results.set(call.id, { id: call.id, name: call.name, content: content.slice(0, MODEL_LIMIT + 2_000), is_error });
+    results.set(call.id, { id: call.id, name: call.name, content: content.slice(0, MAX_RESULT_CHARS), is_error });
 
   const planned: { call: Call; run: ActionRun; decision: Promise<"approved" | "denied"> | null }[] = [];
   for (const call of calls) {

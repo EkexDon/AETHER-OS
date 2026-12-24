@@ -95,30 +95,11 @@ fn begin(state: &AppState, chat: Option<&ConversationContext>, message_chars: us
             about.push_str(summary);
         }
     }
-    let entries = chat
-        .map(|c| c.history.as_slice())
-        .unwrap_or_default()
-        .iter()
-        .map(|message| {
-            let text = compaction::clip(&message.content, message_chars);
-            if message.role == "user" {
-                Entry::User {
-                    context: String::new(),
-                    text,
-                }
-            } else {
-                Entry::Assistant {
-                    text,
-                    calls: Vec::new(),
-                    raw: None,
-                }
-            }
-        })
-        .collect();
-    Transcript {
-        system: agent_prompt::system_prompt(&about),
-        entries,
-    }
+    Transcript::from_chat(
+        agent_prompt::system_prompt(&about),
+        chat.map(|c| c.history.as_slice()).unwrap_or_default(),
+        message_chars,
+    )
 }
 
 /// Let the model write the next message.
@@ -205,6 +186,7 @@ pub async fn cmd_agent_step(
 
     let written = Mutex::new(String::new());
     let mut context_notes = Vec::new();
+    let mut asked = false;
     let answer = async {
         if let Some(question) = &request.question {
             let chars = compaction::notes_chars(provider, state.ai.context_tokens());
@@ -215,6 +197,7 @@ pub async fn cmd_agent_step(
                 agent_prompt::moment(chrono::Local::now(), question.screen.as_deref(), &notes),
                 question.text.clone(),
             );
+            asked = true;
         }
         ask(&state, provider, &request.model, &transcript, |piece| {
             if let Ok(mut written) = written.lock() {
@@ -230,6 +213,10 @@ pub async fn cmd_agent_step(
         () = state.intel.turn_stopped(&request.turn) => None,
     };
     let stopped = answered.is_none();
+    if let (false, Some(question)) = (asked, &request.question) {
+        // Stopped while the notes were still being looked up.
+        transcript.push_user(String::new(), question.text.clone());
+    }
     let entry = answered.unwrap_or_else(|| Entry::Assistant {
         text: written.into_inner().unwrap_or_default(),
         calls: Vec::new(),
