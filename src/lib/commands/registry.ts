@@ -282,7 +282,7 @@ export const CORE_COMMANDS: CommandContribution[] = [
     group: COMMAND_GROUPS.agent,
     icon: Bot,
     shortcut: "mod+j",
-    keywords: ["chat", "assistant", "ai", "ollama", "openrouter"],
+    keywords: ["chat", "assistant", "ai", "ollama", "claude", "openrouter"],
     run: (ctx) => ctx.toggleAgentPanel(),
   },
   ...areaCommands,

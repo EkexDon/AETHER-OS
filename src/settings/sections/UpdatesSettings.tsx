@@ -7,6 +7,7 @@ import { APP_VERSION } from "../../lib/onboarding/appVersion";
 import { openExternalUrl } from "../../lib/onboarding/external";
 import { useShellStore } from "../../shell/shellStore";
 import { Badge, Button, Spinner, Switch, useToast } from "../../ui";
+import { UpdateAction } from "../../components/onboarding/UpdateAction";
 import { SettingsGroup, SettingsRow } from "../layout";
 
 const ReleaseNotes = lazy(() => import("../../components/onboarding/ReleaseNotes"));
@@ -69,7 +70,7 @@ export function UpdatesSettings() {
 
   return (
     <>
-      <SettingsGroup title="Updates" description="AETHER-OS asks GitHub for new releases. It never downloads or installs anything by itself.">
+      <SettingsGroup title="Updates" description="AETHER-OS asks GitHub for new releases. It downloads and installs one only when you press Update.">
         <SettingsRow
           label="Installed version"
           hint={info ? `Tauri ${info.tauri_version} · ${info.os} ${info.arch}` : undefined}
@@ -114,7 +115,7 @@ export function UpdatesSettings() {
             </div>
             <p className="ob-muted">
               {update.update_available
-                ? `You are on ${update.current}.${published ? ` Released ${published}.` : ""} Download it from the release page.`
+                ? `You are on ${update.current}.${published ? ` Released ${published}.` : ""}${update.can_install ? "" : " Download it from the release page."}`
                 : published
                   ? `Latest release ${update.latest}, published ${published}.`
                   : "No newer release has been published."}
@@ -133,14 +134,13 @@ export function UpdatesSettings() {
               </div>
             )}
             <div className="obs-inline">
-              <Button
-                size="sm"
-                variant={update.update_available ? "primary" : "ghost"}
-                iconRight={<ArrowUpRight size={14} />}
-                onClick={() => void openRelease(update.url)}
-              >
-                Open release page
-              </Button>
+              {update.update_available ? (
+                <UpdateAction update={update} onOpenRelease={() => void openRelease(update.url)} />
+              ) : (
+                <Button size="sm" variant="ghost" iconRight={<ArrowUpRight size={14} />} onClick={() => void openRelease(update.url)}>
+                  Open release page
+                </Button>
+              )}
             </div>
           </div>
         </SettingsGroup>

@@ -339,7 +339,7 @@ fn sentences(text: &str) -> Vec<String> {
     for (i, ch) in chars.iter().enumerate() {
         current.push(*ch);
         let boundary =
-            matches!(ch, '.' | '!' | '?') && chars.get(i + 1).map_or(true, |c| c.is_whitespace());
+            matches!(ch, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|c| c.is_whitespace());
         if boundary {
             let s = current.trim().to_owned();
             if !s.is_empty() {
@@ -691,10 +691,7 @@ pub struct ConversationContext {
 impl ConversationContext {
     /// True when there is neither a summary nor history to send.
     pub fn is_empty(&self) -> bool {
-        self.summary
-            .as_deref()
-            .map_or(true, |s| s.trim().is_empty())
-            && self.history.is_empty()
+        self.summary.as_deref().is_none_or(|s| s.trim().is_empty()) && self.history.is_empty()
     }
 }
 
@@ -720,7 +717,7 @@ pub fn prompt_budget(
     has_steps: bool,
     local_context_tokens: u32,
 ) -> PromptBudget {
-    let mut budget = if provider == Some("openrouter") {
+    let mut budget = if matches!(provider, Some("openrouter" | "claude")) {
         PromptBudget {
             notes_chars: 16_000,
             summary_chars: MAX_SUMMARY_CHARS,
@@ -1128,6 +1125,10 @@ mod tests {
         assert_eq!(
             prompt_budget(Some("openrouter"), true, false, 4_096),
             prompt_budget(Some("openrouter"), true, false, 32_768)
+        );
+        assert_eq!(
+            prompt_budget(Some("claude"), true, false, 4_096),
+            prompt_budget(Some("openrouter"), true, false, 4_096)
         );
     }
 

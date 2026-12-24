@@ -17,8 +17,12 @@ Builds the app on `windows-latest` with an open debugging port, starts it and
 uses it with `scripts/windows-app-check.mjs`: notes folder, drives, a project,
 Start menu, every view, and a command typed into PowerShell. All the while it
 watches for terminal windows: none may open beside the app or flash up for a
-helper such as `git`. The pictures of every view are attached to the run as
-`shots`.
+helper such as `git`.
+
+Then `scripts/windows-update-check.mjs` installs the same build as version
+0.0.1 and lets it update itself: it finds the newest published release,
+downloads it, checks the checksum, ends, and the new version starts in its
+place. The pictures of every view are attached to the run as `shots`.
 
 Notes:
 

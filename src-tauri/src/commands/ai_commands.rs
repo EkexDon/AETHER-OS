@@ -254,23 +254,10 @@ async fn stream_answer(
         }
         let _ = app.emit("llm-stream-chunk", chunk);
     };
-    if provider == Some("openrouter") {
-        let api_key = state
-            .ai_config
-            .openrouter_key()
-            .ok_or("OpenRouter API key is missing. Set it in Settings → AI Providers.")?;
-        state
-            .cloud_ai
-            .stream_chat_response(system, user, model, &api_key, on_chunk)
-            .await
-            .map_err(|e| e.to_string())
-    } else {
-        state
-            .ai
-            .stream_chat_response(system, user, model, on_chunk)
-            .await
-            .map_err(|e| e.to_string())
-    }
+    state
+        .stream_chat(provider, system, user, model, on_chunk)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Ask the agent with automatic note retrieval; resolves to the notes used.
@@ -392,6 +379,32 @@ pub async fn cmd_set_openrouter_key(
     Ok(state.ai_config.openrouter_key().is_some())
 }
 
+/// Store (or clear with `None`) the key for Anthropic's own API. Returns
+/// whether a key is stored now.
+#[tauri::command]
+pub async fn cmd_set_claude_key(
+    state: State<'_, AppState>,
+    key: Option<String>,
+) -> Result<bool, String> {
+    state
+        .ai_config
+        .set_claude_key(key.as_deref())
+        .map_err(|e| e.to_string())?;
+    Ok(state.ai_config.claude_key().is_some())
+}
+
+/// The Claude models the stored key may use, newest first. Fails with the
+/// reason when Anthropic does not accept the key.
+#[tauri::command]
+pub async fn cmd_list_claude_models(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let key = state.ai_config.claude_key().unwrap_or_default();
+    state
+        .claude
+        .list_models(&key)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// The Ollama model used for note embeddings (default `nomic-embed-text`).
 #[tauri::command]
 pub async fn cmd_get_embedding_model(state: State<'_, AppState>) -> Result<String, String> {
@@ -443,11 +456,13 @@ pub async fn cmd_list_local_models(state: State<'_, AppState>) -> Result<Vec<Str
 pub async fn cmd_get_health(state: State<'_, AppState>) -> Result<SystemHealth, String> {
     let ollama_online = state.ai.check_ollama_status().await;
     let openrouter_configured = state.ai_config.openrouter_key().is_some();
+    let claude_configured = state.ai_config.claude_key().is_some();
     let vault_connected = state.vault.detect_vault_path().is_some();
 
     Ok(SystemHealth {
         ollama_online,
         openrouter_configured,
+        claude_configured,
         vault_connected,
     })
 }
@@ -456,5 +471,6 @@ pub async fn cmd_get_health(state: State<'_, AppState>) -> Result<SystemHealth, 
 pub struct SystemHealth {
     pub ollama_online: bool,
     pub openrouter_configured: bool,
+    pub claude_configured: bool,
     pub vault_connected: bool,
 }

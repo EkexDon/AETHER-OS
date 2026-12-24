@@ -22,7 +22,7 @@ import { PullModelControl } from "./PullModelControl";
 /**
  * Guidance instead of silent failures: explains why local AI is not working
  * (Ollama offline, default model missing), with copyable commands, a retry,
- * a one-click model download and the switch to OpenRouter.
+ * a one-click model download and the switch to a cloud model.
  */
 export function OllamaGuideModal() {
   const toast = useToast();
@@ -94,7 +94,7 @@ export function OllamaGuideModal() {
       description={description}
       footerStart={
         <Button variant="ghost" size="sm" iconLeft={<Cloud size={14} />} onClick={useCloud}>
-          Use OpenRouter instead
+          Use Claude or OpenRouter
         </Button>
       }
       footer={

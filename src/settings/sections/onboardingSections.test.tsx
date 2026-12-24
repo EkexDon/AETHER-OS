@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../lib/commands/registry";
 import { mockInvoke, resetMockState, setMockLatency } from "../../lib/mock/backend";
 import { DEFAULT_PREFS, useOnboardingStore } from "../../lib/onboardingStore";
@@ -8,6 +8,7 @@ import { useToastStore } from "../../ui";
 import type { OnboardingState } from "../../types";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { DataPrivacySettings, clearAppStorage, frontendLines, previewReload } from "./DataPrivacySettings";
+import { useUpdateStore } from "../../lib/updateStore";
 import { UpdatesSettings, formatLastCheck } from "./UpdatesSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { EditorSettings } from "./EditorSettings";
@@ -30,9 +31,9 @@ beforeEach(() => {
   useAetherStore.setState({
     vaultPath: "/Users/demo/Documents/Second-Brain",
     vaultStats: { note_count: 33, total_tasks: 10, open_tasks: 4, total_cards: 2, total_tags: 12, total_links: 40 },
-    health: { ollama_online: true, openrouter_configured: false, vault_connected: true },
+    health: { ollama_online: true, openrouter_configured: false, claude_configured: false, vault_connected: true },
     provider: "ollama",
-    modelByProvider: { ollama: "gemma2:2b", openrouter: "anthropic/claude-sonnet-4" },
+    modelByProvider: { ollama: "gemma2:2b", claude: "claude-opus-5-6", openrouter: "anthropic/claude-sonnet-4" },
   });
 });
 
@@ -137,8 +138,21 @@ describe("Updates section", () => {
     expect(screen.getByText("Never checked")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
     expect(await screen.findByText(/is available/, undefined, { timeout: 2000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open release page" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Release page" })).toBeInTheDocument();
     expect(screen.getByText("Checked just now")).toBeInTheDocument();
+
+    // One press downloads it, the next one restarts into it.
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    expect(await screen.findByRole("progressbar", { name: "Downloading the update" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Restart to finish" }, { timeout: 4000 })).toBeInTheDocument();
+
+    // A copy that cannot replace itself links to the release page instead.
+    act(() => {
+      useUpdateStore.setState({ phase: "idle", version: null });
+      useOnboardingStore.setState((s) => ({ update: s.update && { ...s.update, can_install: false } }));
+    });
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open release page" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Check for updates once a day" }));
     expect(useOnboardingStore.getState().prefs.autoCheckUpdates).toBe(true);
@@ -215,6 +229,34 @@ describe("General, Editor, Vault, AI and About sections", () => {
     fireEvent.click(screen.getByRole("radio", { name: "OpenRouter" }));
     expect(useAetherStore.getState().provider).toBe("openrouter");
     expect(await screen.findByDisplayValue("nomic-embed-text")).toBeInTheDocument();
+  });
+
+  it("connects Claude with a key, picks a model and forgets the key again", async () => {
+    render(<AiProviderSettings />);
+    const group = screen.getByRole("heading", { name: "Cloud — Claude" }).closest("section") as HTMLElement;
+    const field = within(group).getByLabelText("API key");
+    fireEvent.change(field, { target: { value: "sk-or-v1-abc" } });
+    fireEvent.click(within(group).getByRole("button", { name: "Save key" }));
+    expect(await within(group).findByRole("alert")).toHaveTextContent("This is an OpenRouter key");
+    expect(field).toHaveValue("sk-or-v1-abc");
+
+    fireEvent.change(field, { target: { value: "sk-ant-api03-abc" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await within(group).findByRole("status")).toHaveTextContent("Connected — 4 models available.");
+    expect(field).toHaveValue(""); // the key is never shown again
+    expect(within(group).getByText("Key configured")).toBeInTheDocument();
+    // Ollama answers, so the choice of the person stays.
+    expect(useAetherStore.getState().provider).toBe("ollama");
+
+    const model = await within(group).findByRole("combobox", { name: "Claude model" });
+    expect(within(model).getByRole("option", { name: "Claude Haiku 5.5" })).toBeInTheDocument();
+    fireEvent.change(model, { target: { value: "claude-haiku-5-5" } });
+    expect(useAetherStore.getState().modelByProvider.claude).toBe("claude-haiku-5-5");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(within(group).getByText("No key")).toBeInTheDocument());
+    expect(useAetherStore.getState().provider).toBe("ollama");
   });
 
   it("switches the embedding model and offers to re-index", async () => {

@@ -3,15 +3,15 @@ import { Archive, ArrowUp, Bookmark, Check, Copy, FileText, History, Layers, Rot
 import { Button, IconButton, confirmAction, cx, useToast } from "../ui";
 import { useShellStore } from "../shell/shellStore";
 import { AgentOrb } from "../shell/AgentOrb";
+import { PROVIDER_NAMES, listProviderModels, modelLabel, providerReady } from "../lib/aiProviders";
 import { useAetherStore } from "../lib/store";
+import type { AiProvider } from "../types";
 import {
   createAetherNote,
   deleteConversation,
   getAetherNotes,
   getRecentConversations,
   isDesktopRuntime,
-  listCloudModels,
-  listLocalModels,
   onStreamChunk,
 } from "../lib/ipc";
 import { streamingText, stripActionBlocks } from "../lib/agentActions";
@@ -92,8 +92,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   const draft = useIntelStore((s) => s.draft);
   const selectedNotePath = useAetherStore((s) => s.selectedNotePath);
   const [showEarlier, setShowEarlier] = useState(false);
-  const [localModels, setLocalModels] = useState<string[]>([]);
-  const [cloudModels, setCloudModels] = useState<string[]>([]);
+  const [modelLists, setModelLists] = useState<Partial<Record<AiProvider, string[]>>>({});
   const [slashIndex, setSlashIndex] = useState(0);
 
   const currentModel = modelByProvider[provider];
@@ -106,17 +105,10 @@ export function AgentChat({ width = 340 }: { width?: number }) {
   );
   const compactable = !busy && !compacting && windowMessages.length > Math.max(1, settings.keep_recent_messages);
 
-  const providerModels = useMemo(
-    () =>
-      provider === "ollama"
-        ? localModels.length > 0
-          ? localModels
-          : [currentModel]
-        : cloudModels.length > 0
-          ? cloudModels
-          : [currentModel],
-    [provider, localModels, cloudModels, currentModel]
-  );
+  const providerModels = useMemo(() => {
+    const models = modelLists[provider];
+    return models?.length ? models : [currentModel];
+  }, [provider, modelLists, currentModel]);
 
   const slash = parseSlashInput(input);
   const slashMatches = useMemo(() => (slash ? filterModels(providerModels, slash.query) : []), [slash, providerModels]);
@@ -141,15 +133,15 @@ export function AgentChat({ width = 340 }: { width?: number }) {
     if (!settingsLoaded && isDesktopRuntime()) void useIntelStore.getState().loadSettings().catch(() => {});
   }, [settingsLoaded]);
 
+  const ready = providerReady(provider, health);
+  const hasModels = !!modelLists[provider]?.length;
   useEffect(() => {
-    if (provider !== "ollama" || localModels.length > 0) return;
-    void listLocalModels().then(setLocalModels).catch(() => {});
-  }, [provider, localModels.length]);
-
-  useEffect(() => {
-    if (provider !== "openrouter" || cloudModels.length > 0 || !health?.openrouter_configured) return;
-    void listCloudModels().then(setCloudModels).catch(() => {});
-  }, [provider, cloudModels.length, health?.openrouter_configured]);
+    // Ollama is asked in any case: it may have started since the last check.
+    if (hasModels || (provider !== "ollama" && !ready)) return;
+    void listProviderModels(provider)
+      .then((models) => setModelLists((lists) => ({ ...lists, [provider]: models })))
+      .catch(() => {});
+  }, [provider, ready, hasModels]);
 
   const handleModelChange = useCallback(
     (model: string) => setModelForProvider(provider, model),
@@ -329,7 +321,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
 
   const streamed = useMemo(() => (busy ? streamingText(agentOutput) : ""), [busy, agentOutput]);
   const showPlaceholder = session.messages.length === 0 && !agentOutput && !busy;
-  const noModel = !!health && (provider === "ollama" ? !health.ollama_online : !health.openrouter_configured);
+  const noModel = !!health && !ready;
   const visibleConversations = conversations.filter((c) => conversationTitle(c.summary).toLowerCase().includes(historySearch.trim().toLowerCase()));
 
   /** Escape closes the topmost list of the panel and returns to the input. */
@@ -541,8 +533,8 @@ export function AgentChat({ width = 340 }: { width?: number }) {
       {slash && (
         <div className="slash-menu" role="listbox" aria-label="Model picker">
           <div className="slash-menu-header">
-            Models · {provider === "ollama" ? "Ollama" : "OpenRouter"}
-            {health?.openrouter_configured === false && provider === "openrouter" && " (no key)"}
+            Models · {PROVIDER_NAMES[provider]}
+            {provider !== "ollama" && noModel && " (no key)"}
           </div>
           <div className="slash-menu-list">
             {slashMatches.length === 0 && <div className="slash-menu-empty">No matching models</div>}
@@ -557,7 +549,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
                 onMouseEnter={() => setSlashIndex(i)}
                 onClick={() => applySlashModel(model)}
               >
-                {model}
+                {modelLabel(model)}
                 {model === currentModel && <span className="slash-menu-check">current</span>}
               </div>
             ))}
@@ -615,7 +607,7 @@ export function AgentChat({ width = 340 }: { width?: number }) {
             model={currentModel}
             models={providerModels}
             onModel={handleModelChange}
-            ready={provider === "ollama" ? !!health?.ollama_online : !!health?.openrouter_configured}
+            ready={ready}
             actsReliably={supportsAgentActions(currentModel, provider)}
             tokens={windowTokens}
             threshold={settings.compact_threshold_tokens}

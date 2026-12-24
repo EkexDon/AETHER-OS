@@ -20,7 +20,7 @@ Five short steps, all of which can wait:
 1. **Hello.**
 2. **Notes.** Choose a folder with Markdown files (an Obsidian vault works as it is), or let AETHER make a new one.
 3. **Code.** Choose the folder your projects live in. AETHER suggests the usual ones.
-4. **Agent.** The agent is optional. It runs on your computer through [Ollama](https://ollama.com), or in the cloud with an OpenRouter key.
+4. **Agent.** The agent is optional. It runs on your computer through [Ollama](https://ollama.com), or in the cloud with an API key for Claude or OpenRouter.
 5. **Make it yours.** Light or dark, and a color.
 
 Changed your mind? ⌘K → *Run setup again*.
@@ -188,7 +188,7 @@ A browser with tabs and bookmarks, and the usual keys (⌘L, ⌘T, ⌘W, ⌘R). 
 
 ### The agent does not answer
 
-It needs a model. Open the agent (⌘J): when Ollama is not running, it says so and shows the commands to install and start it. A cloud model works with an OpenRouter key in *Settings → Models*.
+It needs a model. Open the agent (⌘J): when Ollama is not running, it says so and shows the commands to install and start it. A cloud model works with an API key for Claude or OpenRouter in *Settings → Models*.
 
 ### The agent does not take actions
 

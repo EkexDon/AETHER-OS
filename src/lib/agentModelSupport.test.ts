@@ -12,6 +12,7 @@ describe("supportsAgentActions", () => {
     expect(supportsAgentActions("openai/gpt-4o-mini", "openrouter")).toBe(true);
     expect(supportsAgentActions("anthropic/claude-3.5-sonnet", "openrouter")).toBe(true);
     expect(supportsAgentActions("google/gemini-2.0-flash", "openrouter")).toBe(true);
+    expect(supportsAgentActions("claude-haiku-5-5", "claude")).toBe(true);
   });
 
   it("returns false for known-bad small models", () => {

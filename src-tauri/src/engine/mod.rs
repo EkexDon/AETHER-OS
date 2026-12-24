@@ -21,6 +21,7 @@ pub mod web_clipper;
 pub mod workspace;
 
 pub mod ai_config;
+pub mod claude_ai;
 pub mod cloud_ai;
 pub mod task_board;
 
@@ -30,6 +31,7 @@ pub mod diagnostics;
 pub mod fs_guard;
 pub mod shell_env;
 pub mod sqlite;
+pub mod update_install;
 pub mod updater;
 
 // Feature engines (SWARM-CONTRACT §3): add `pub mod <feature>;` directly

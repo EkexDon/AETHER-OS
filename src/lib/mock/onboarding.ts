@@ -308,7 +308,7 @@ export const onboardingHandlers: MockHandlerMap = {
     });
     return [
       entry("aether", true, 48_200, "Saved agent answers"),
-      entry("ai", true, 212, "AI provider settings, including the OpenRouter key"),
+      entry("ai", true, 212, "AI provider settings, including your Claude and OpenRouter keys"),
       entry("calendar", true, 18_900, "Calendar events and reminder settings"),
       entry("crash-reports", true, 2_140, "Local crash reports"),
       entry("logs", true, 96_400, "Application log (rotates at 5 MB, keeps 3 old files)"),

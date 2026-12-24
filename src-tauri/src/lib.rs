@@ -6,10 +6,11 @@ use std::sync::Arc;
 use commands::browser_commands::BrowserWebviews;
 use engine::{
     aether_notes::AetherNotes, ai_config::AiConfigStore, browser::BrowserManager,
-    calendar::Calendar, calendar_notifier::CalendarNotifier, cloud_ai::CloudAiEngine,
-    diagnostics::Diagnostics, local_ai::LocalAiEngine, lsp::LspManager, memory_store::MemoryStore,
-    system_monitor::SystemMonitor, task_board::TaskBoardEngine, terminal::TerminalManager,
-    vault_reader::VaultReader, vector_db::VectorEngine, web_clipper::WebClipper,
+    calendar::Calendar, calendar_notifier::CalendarNotifier, claude_ai::ClaudeEngine,
+    cloud_ai::CloudAiEngine, diagnostics::Diagnostics, error::AetherError, local_ai::LocalAiEngine,
+    lsp::LspManager, memory_store::MemoryStore, system_monitor::SystemMonitor,
+    task_board::TaskBoardEngine, terminal::TerminalManager, vault_reader::VaultReader,
+    vector_db::VectorEngine, web_clipper::WebClipper,
 };
 use tauri::Manager;
 
@@ -20,6 +21,8 @@ pub struct AppState {
     pub ai: Arc<LocalAiEngine>,
     /// Cloud client (OpenRouter).
     pub cloud_ai: Arc<CloudAiEngine>,
+    /// Claude over Anthropic's own API.
+    pub claude: Arc<ClaudeEngine>,
     /// AI provider settings (API keys), stored app-side only.
     pub ai_config: Arc<AiConfigStore>,
     pub aether_notes: Arc<AetherNotes>,
@@ -81,6 +84,42 @@ pub struct AppState {
     // @anchor:state-field:planner
 }
 
+impl AppState {
+    /// Ask the model of the chosen provider (`claude`, `openrouter`, else
+    /// Ollama), handing over the answer piece by piece.
+    pub(crate) async fn stream_chat<F>(
+        &self,
+        provider: Option<&str>,
+        system: &str,
+        user: &str,
+        model: &str,
+        on_text: F,
+    ) -> Result<(), AetherError>
+    where
+        F: FnMut(String) + Send,
+    {
+        match provider {
+            Some("claude") => {
+                let key = self.ai_config.claude_key().unwrap_or_default();
+                self.claude
+                    .stream_chat_response(system, user, model, &key, on_text)
+                    .await
+            }
+            Some("openrouter") => {
+                let key = self.ai_config.openrouter_key().unwrap_or_default();
+                self.cloud_ai
+                    .stream_chat_response(system, user, model, &key, on_text)
+                    .await
+            }
+            _ => {
+                self.ai
+                    .stream_chat_response(system, user, model, on_text)
+                    .await
+            }
+        }
+    }
+}
+
 pub fn run() {
     // First, while the process is still single-threaded: give a Finder /
     // Dock / desktop-menu launch the user's shell PATH (language servers,
@@ -97,6 +136,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(commands::app_commands::QuitGuard::default())
+        .manage(commands::updater_commands::Updates::default())
         .on_menu_event(commands::app_commands::on_menu_event)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -169,6 +209,7 @@ pub fn run() {
                 vectors: Arc::new(vectors),
                 ai: Arc::new(ai),
                 cloud_ai: Arc::new(cloud_ai),
+                claude: Arc::new(ClaudeEngine::new()),
                 ai_config: Arc::new(AiConfigStore::new(&data_dir.join("ai"))?),
                 aether_notes: Arc::new(aether_notes),
                 memory: Arc::new(memory),
@@ -235,6 +276,8 @@ pub fn run() {
             commands::ai_commands::cmd_agent_query_with_notes,
             commands::ai_commands::cmd_agent_cancel,
             commands::ai_commands::cmd_set_openrouter_key,
+            commands::ai_commands::cmd_set_claude_key,
+            commands::ai_commands::cmd_list_claude_models,
             commands::ai_commands::cmd_get_embedding_model,
             commands::ai_commands::cmd_set_embedding_model,
             commands::ai_commands::cmd_list_cloud_models,
@@ -379,6 +422,8 @@ pub fn run() {
             commands::diagnostics_commands::cmd_open_app_data_dir,
             commands::diagnostics_commands::cmd_get_app_info,
             commands::updater_commands::cmd_check_for_updates,
+            commands::updater_commands::cmd_download_update,
+            commands::updater_commands::cmd_install_update,
             commands::app_commands::cmd_quit_confirmed,
             commands::app_commands::cmd_set_unsaved_files,
             // Feature commands: add `commands::<feature>_commands::cmd_…,`

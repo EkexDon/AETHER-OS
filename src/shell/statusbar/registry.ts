@@ -18,6 +18,7 @@ import { PluginStatusItems } from "../../components/plugins/PluginStatusItems";
 import { SyncStatusItem } from "../../components/sync/SyncStatusItem";
 // @anchor:status-import:sync
 import { OllamaStatusItem } from "../../components/onboarding/OllamaStatusItem";
+import { UpdateStatusItem } from "../../components/onboarding/UpdateStatusItem";
 // @anchor:status-import:onboarding
 // @anchor:status-import:files
 // @anchor:status-import:templates
@@ -88,6 +89,7 @@ export function useStatusItems(placement: "menu" | "toolbar" = "menu"): StatusIt
 // `registerStatusItem({ ... });` line directly above their anchor.
 // Items must render something visible (or null); invisible, always-mounted
 // hosts belong in `src/shell/FeatureHosts.tsx`.
+registerStatusItem({ id: "core.update", order: 10, component: UpdateStatusItem, placement: "toolbar" });
 registerStatusItem({ id: "core.vault", label: "Notes folder", order: 100, component: VaultStatusItem });
 registerStatusItem({ id: "core.indexing", label: "Search index", order: 110, component: IndexingStatusItem });
 registerStatusItem({ id: "core.providers", label: "AI models", order: 200, component: ProvidersStatusItem });

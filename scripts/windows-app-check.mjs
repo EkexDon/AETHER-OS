@@ -8,11 +8,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // `node scripts/windows-app-check.mjs --config` prints the setting for
-// `tauri build --config` that opens the app's web view to this script.
+// `tauri build --config` that opens the app's web view to this script. It
+// calls itself 0.0.1, so there is a newer release to update to.
 if (process.argv[2] === "--config") {
   const { windows } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app;
   const additionalBrowserArgs = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
-  console.log(JSON.stringify({ app: { windows: windows.map((w) => ({ ...w, additionalBrowserArgs })) } }));
+  console.log(JSON.stringify({ version: "0.0.1", app: { windows: windows.map((w) => ({ ...w, additionalBrowserArgs })) } }));
   process.exit(0);
 }
 

@@ -611,7 +611,7 @@ impl StudyEngine {
         let mut later = 0;
         for card in cards
             .iter()
-            .filter(|c| deck.map_or(true, |d| c.parsed.deck == d))
+            .filter(|c| deck.is_none_or(|d| c.parsed.deck == d))
         {
             let state = data.states.get(&card.parsed.id);
             if state.is_some_and(|s| s.suspended) {
@@ -621,7 +621,7 @@ impl StudyEngine {
                 None => new.push(card),
                 Some(s) if s.phase == Phase::New => new.push(card),
                 Some(s) if s.phase == Phase::Review => {
-                    if s.due_day.map_or(true, |d| d <= today) {
+                    if s.due_day.is_none_or(|d| d <= today) {
                         reviews.push((s.due_day, card));
                     }
                 }
@@ -630,7 +630,7 @@ impl StudyEngine {
                         learning.push((s.due, card));
                     } else if s.due <= now.timestamp() + LEARN_AHEAD_SECS {
                         ahead.push((s.due, card));
-                    } else if s.due_day.map_or(true, |d| d <= today) {
+                    } else if s.due_day.is_none_or(|d| d <= today) {
                         later += 1;
                     }
                 }
@@ -771,7 +771,7 @@ impl StudyEngine {
         let data = lock(&self.data);
         Ok(cards
             .iter()
-            .filter(|c| deck.map_or(true, |d| c.parsed.deck == d))
+            .filter(|c| deck.is_none_or(|d| c.parsed.deck == d))
             .map(|c| Self::view(c, &data, now))
             .collect())
     }
@@ -809,7 +809,7 @@ impl StudyEngine {
     pub fn undo(&self, now: DateTime<FixedOffset>) -> Result<Option<String>, AetherError> {
         let mut data = lock(&self.data);
         let today = study_day(now);
-        if data.reviews.last().map_or(true, |r| r.day < today) {
+        if data.reviews.last().is_none_or(|r| r.day < today) {
             return Ok(None);
         }
         self.append_log(&LogLine::Undo)?;

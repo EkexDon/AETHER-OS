@@ -1,5 +1,6 @@
 import { Database, FolderClosed } from "lucide-react";
 import { useAetherStore } from "../../lib/store";
+import { PROVIDER_NAMES, providerReady } from "../../lib/aiProviders";
 import { useHomeStore } from "../../lib/homeStore";
 import { relativeTime } from "../../lib/home/format";
 import { Spinner, Tooltip } from "../../ui";
@@ -55,34 +56,35 @@ export function IndexingStatusItem() {
   );
 }
 
-/** Ollama / OpenRouter connection dots; opens the AI settings. */
+/** One dot per model provider: Ollama always, a cloud provider once it has a key or is chosen; opens the AI settings. */
 export function ProvidersStatusItem() {
   const health = useAetherStore((s) => s.health);
+  const chosen = useAetherStore((s) => s.provider);
   const openSettings = useShellStore((s) => s.openSettings);
-  const ollama = !!health?.ollama_online;
-  const openrouter = !!health?.openrouter_configured;
+  const shown = (["ollama", "claude", "openrouter"] as const).filter((p) => p === "ollama" || p === chosen || providerReady(p, health));
   return (
     <>
-      <Tooltip
-        content={ollama ? "Ollama is running locally" : "Ollama is offline — start it with `ollama serve`"}
-        placement="top"
-      >
-        <button type="button" className="statusbar-item" onClick={() => openSettings("ai")}>
-          <span className={`statusbar-dot ${ollama ? "is-online" : "is-offline"}`} aria-hidden="true" />
-          <span className="statusbar-muted">Ollama</span>
-          <span className="sr-only">{ollama ? "online" : "offline"}</span>
-        </button>
-      </Tooltip>
-      <Tooltip
-        content={openrouter ? "OpenRouter API key configured" : "No OpenRouter key — add one in Settings"}
-        placement="top"
-      >
-        <button type="button" className="statusbar-item" onClick={() => openSettings("ai")}>
-          <span className={`statusbar-dot ${openrouter ? "is-online" : "is-idle"}`} aria-hidden="true" />
-          <span className="statusbar-muted">OpenRouter</span>
-          <span className="sr-only">{openrouter ? "configured" : "not configured"}</span>
-        </button>
-      </Tooltip>
+      {shown.map((provider) => {
+        const ready = providerReady(provider, health);
+        const name = PROVIDER_NAMES[provider];
+        const local = provider === "ollama";
+        const tip = local
+          ? ready
+            ? "Ollama is running locally"
+            : "Ollama is offline — start it with `ollama serve`"
+          : ready
+            ? `${name} API key configured`
+            : `No ${name} key — add one in Settings`;
+        return (
+          <Tooltip key={provider} content={tip} placement="top">
+            <button type="button" className="statusbar-item" onClick={() => openSettings("ai")}>
+              <span className={`statusbar-dot ${ready ? "is-online" : local ? "is-offline" : "is-idle"}`} aria-hidden="true" />
+              <span className="statusbar-muted">{name}</span>
+              <span className="sr-only">{local ? (ready ? "online" : "offline") : ready ? "configured" : "not configured"}</span>
+            </button>
+          </Tooltip>
+        );
+      })}
     </>
   );
 }

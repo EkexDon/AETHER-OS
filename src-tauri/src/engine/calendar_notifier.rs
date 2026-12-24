@@ -211,7 +211,7 @@ fn keep_delivered(key: &str, ids: &HashSet<String>, oldest: chrono::NaiveDate) -
         && key
             .split_once('@')
             .and_then(|(_, date)| recurrence::parse_date(date))
-            .map_or(true, |date| date >= oldest)
+            .is_none_or(|date| date >= oldest)
 }
 
 /// Reminders whose trigger time lies just before `now` and that were not

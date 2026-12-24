@@ -103,6 +103,24 @@ pub fn cmd_set_unsaved_files(guard: State<'_, QuitGuard>, count: usize) {
     guard.unsaved.store(count, Ordering::SeqCst);
 }
 
+/// Running terminals, and whether the person wants to be asked about them.
+fn running_terminals(state: &AppState) -> (usize, bool) {
+    let confirm = state
+        .onboarding
+        .get_general_prefs()
+        .map(|prefs| prefs.confirm_quit_with_terminals)
+        .unwrap_or(true);
+    (state.terminal.live_count(), confirm)
+}
+
+/// What would be lost if the app ended now; `None` when nothing would.
+pub fn open_work<R: Runtime>(app: &AppHandle<R>) -> Option<QuitRequested> {
+    let (terminals, confirm) = running_terminals(&app.state::<AppState>());
+    let unsaved = app.state::<QuitGuard>().unsaved.load(Ordering::SeqCst);
+    let terminals = if confirm { terminals } else { 0 };
+    (terminals + unsaved > 0).then_some(QuitRequested { terminals, unsaved })
+}
+
 /// Handle a user quit request. Returns `true` when the caller must cancel it:
 /// the main window was brought forward and `quit-requested` was emitted.
 /// Without app state, a main window or a deliverable event the quit passes.
@@ -114,12 +132,7 @@ pub fn intercept_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
-    let terminals = state.terminal.live_count();
-    let confirm = state
-        .onboarding
-        .get_general_prefs()
-        .map(|prefs| prefs.confirm_quit_with_terminals)
-        .unwrap_or(true);
+    let (terminals, confirm) = running_terminals(&state);
     let unsaved = guard.unsaved.load(Ordering::SeqCst);
     // Unsaved work is always asked about, whatever the setting for terminals.
     if !guard.should_prompt(terminals + unsaved, confirm || unsaved > 0, Instant::now()) {

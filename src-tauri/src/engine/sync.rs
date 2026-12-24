@@ -494,7 +494,7 @@ impl SyncEngine {
             total,
         };
         lock(&self.runtime).busy = Some(progress.clone());
-        if total < 50 || done % 25 == 0 || done == total {
+        if total < 50 || done.is_multiple_of(25) || done == total {
             self.emit(SyncEvent::Progress(progress));
         }
     }
@@ -1545,7 +1545,7 @@ impl SyncEngine {
             return false;
         }
         let every = i64::from(settings.backup_every_hours) * 3_600_000;
-        rt.last_backup_at.map_or(true, |at| now_ms() - at >= every)
+        rt.last_backup_at.is_none_or(|at| now_ms() - at >= every)
     }
 
     /// Run the scheduled backup (with catch-up) and prune old ones.
@@ -1621,7 +1621,7 @@ impl SyncEngine {
             if settings.enabled && settings.sync_dir.is_some() {
                 let interval =
                     Duration::from_secs(settings.interval_seconds.max(MIN_INTERVAL_SECONDS));
-                let due = requested || last_round.map_or(true, |t| t.elapsed() >= interval);
+                let due = requested || last_round.is_none_or(|t| t.elapsed() >= interval);
                 if due {
                     last_round = Some(Instant::now());
                     // Errors are recorded in the status and retried next time.

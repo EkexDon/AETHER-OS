@@ -14,7 +14,7 @@ import changelog from "../../../CHANGELOG.md?raw";
 import { releaseNotesFor } from "../../lib/onboarding/changelog";
 import { APP_VERSION } from "../../lib/onboarding/appVersion";
 
-const ONLINE = { ollama_online: true, openrouter_configured: false, vault_connected: false };
+const ONLINE = { ollama_online: true, openrouter_configured: false, claude_configured: false, vault_connected: false };
 
 beforeEach(() => {
   vi.stubEnv("VITE_AETHER_MOCK", "1");
@@ -37,7 +37,7 @@ beforeEach(() => {
     vaultNotes: [],
     health: ONLINE,
     provider: "ollama",
-    modelByProvider: { ollama: "gemma2:2b", openrouter: "anthropic/claude-sonnet-4" },
+    modelByProvider: { ollama: "gemma2:2b", claude: "claude-opus-5-6", openrouter: "anthropic/claude-sonnet-4" },
   });
 });
 
@@ -107,7 +107,17 @@ describe("OnboardingWizard", () => {
     act(() => useAetherStore.setState({ health: { ...ONLINE, ollama_online: false } }));
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: "In the cloud" }));
+    // A key for Claude; one of another provider is refused with the reason.
+    fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+    fireEvent.change(screen.getByLabelText("Claude API key"), { target: { value: "sk-or-v1-test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This is an OpenRouter key");
+    expect(useAetherStore.getState().provider).toBe("ollama");
+    fireEvent.change(screen.getByLabelText("Claude API key"), { target: { value: "sk-ant-api03-test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(useAetherStore.getState().provider).toBe("claude"));
+
+    fireEvent.click(screen.getByRole("radio", { name: "OpenRouter" }));
     fireEvent.change(screen.getByLabelText("OpenRouter API key"), { target: { value: "sk-or-v1-test" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(useAetherStore.getState().provider).toBe("openrouter"));
@@ -154,11 +164,11 @@ describe("OnboardingWizard", () => {
     expect(screen.getByRole("dialog", { name: "Ollama isn't running" })).toBeInTheDocument();
     expect(await screen.findByText("brew install ollama")).toBeInTheDocument();
     expect(screen.getByText("ollama serve")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Use OpenRouter instead" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use Claude or OpenRouter" })).toBeInTheDocument();
   });
 
   it("offers the missing default model for download", async () => {
-    useAetherStore.setState({ modelByProvider: { ollama: "llama3.1:8b", openrouter: "x" } });
+    useAetherStore.setState({ modelByProvider: { ollama: "llama3.1:8b", claude: "x", openrouter: "x" } });
     useOnboardingStore.setState({ ollamaGuideOpen: true });
     render(<OllamaGuideModal />);
     expect(await screen.findByRole("dialog", { name: "Model not installed" })).toBeInTheDocument();

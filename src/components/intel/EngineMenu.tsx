@@ -1,5 +1,6 @@
 import { ChevronDown, Settings2 } from "lucide-react";
-import type { AiProvider } from "../../lib/store";
+import { modelLabel, providerProblem } from "../../lib/aiProviders";
+import type { AiProvider } from "../../types";
 import { useShellStore } from "../../shell/shellStore";
 import { Button, Popover, SegmentedControl, Select, cx } from "../../ui";
 import { TokenMeter } from "./TokenMeter";
@@ -11,7 +12,7 @@ export function EngineMenu(props: {
   model: string;
   models: string[];
   onModel: (model: string) => void;
-  /** Ollama runs, or a cloud key is saved. */
+  /** Ollama runs, or the key is saved. */
   ready: boolean;
   /** Whether the model is known to follow the action format. */
   actsReliably: boolean;
@@ -22,16 +23,17 @@ export function EngineMenu(props: {
   onCompact?: () => void;
 }) {
   const { provider, model, ready } = props;
-  const problem = ready ? null : provider === "ollama" ? "Ollama is not running." : "No OpenRouter key yet.";
+  const problem = ready ? null : providerProblem(provider);
+  const label = modelLabel(model).split("/").pop();
   return (
     <Popover
       placement="top-start"
       width={292}
       aria-label="Model"
       trigger={
-        <button type="button" className={cx("agent-chip", !ready && "is-off")} aria-label={`Model: ${model}${problem ? `. ${problem}` : ""}`}>
+        <button type="button" className={cx("agent-chip", !ready && "is-off")} aria-label={`Model: ${label}${problem ? `. ${problem}` : ""}`}>
           <span className="agent-chip-dot" aria-hidden="true" />
-          <span className="agent-chip-text">{model.split("/").pop()}</span>
+          <span className="agent-chip-text">{label}</span>
           <ChevronDown size={12} aria-hidden="true" />
         </button>
       }
@@ -46,10 +48,11 @@ export function EngineMenu(props: {
             onChange={props.onProvider}
             options={[
               { value: "ollama", label: "This computer" },
-              { value: "openrouter", label: "Cloud" },
+              { value: "claude", label: "Claude" },
+              { value: "openrouter", label: "OpenRouter" },
             ]}
           />
-          <Select aria-label="Model" value={model} onChange={(e) => props.onModel(e.target.value)} options={props.models.map((m) => ({ value: m, label: m }))} />
+          <Select aria-label="Model" value={model} onChange={(e) => props.onModel(e.target.value)} options={props.models.map((m) => ({ value: m, label: modelLabel(m) }))} />
           {problem && <p className="engine-problem">{problem}</p>}
           {!props.actsReliably && <p className="engine-problem">This model answers, but often fails to take actions.</p>}
           <div className="engine-memory">

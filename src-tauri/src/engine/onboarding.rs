@@ -1216,7 +1216,7 @@ pub struct DataLocation {
 fn describe_entry(name: &str) -> &'static str {
     match name {
         "config.json" => "Vault connection (which folder AETHER-OS reads)",
-        "ai" => "AI provider settings, including the OpenRouter key",
+        "ai" => "AI provider settings, including your Claude and OpenRouter keys",
         "vectors" => "Semantic search index (embeddings of your notes)",
         "aether" => "Saved agent answers",
         "memory" => "Agent memory facts and recent conversations",

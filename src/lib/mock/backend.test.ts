@@ -282,16 +282,25 @@ describe("mock AI", () => {
     expect(result!.indexed).toBeLessThanOrEqual(result!.total);
   });
 
-  it("reports health and models, and gates OpenRouter on a key", async () => {
+  it("reports health and models, and gates Claude and OpenRouter on a key", async () => {
     expect(await invoke("cmd_get_health")).toEqual({
       ollama_online: true,
       openrouter_configured: false,
+      claude_configured: false,
       vault_connected: true,
     });
     expect(await invoke("cmd_list_local_models")).toEqual(["qwen2.5:7b", "llama3.2:1b", "gemma2:2b"]);
     await expect(invoke("cmd_list_cloud_models")).rejects.toMatch(/OpenRouter API key is missing/);
     expect(await invoke("cmd_set_openrouter_key", { key: "sk-or-test" })).toBe(true);
     expect((await invoke<string[]>("cmd_list_cloud_models")).length).toBeGreaterThan(0);
+
+    const ask = () => invoke("cmd_agent_query_with_notes", { prompt: "Hi", notePaths: [], model: "claude-opus-5-6", provider: "claude" });
+    await expect(ask()).rejects.toMatch(/No Claude API key yet/);
+    await expect(invoke("cmd_set_claude_key", { key: "sk-or-test" })).rejects.toMatch(/OpenRouter key/);
+    expect(await invoke("cmd_set_claude_key", { key: "sk-ant-test" })).toBe(true);
+    expect(await invoke("cmd_list_claude_models")).toContain("claude-opus-5-6");
+    expect(await invoke("cmd_get_health")).toMatchObject({ claude_configured: true });
+    expect(await invoke("cmd_set_claude_key", { key: null })).toBe(false);
   });
 });
 

@@ -1850,17 +1850,13 @@ pub fn sync_round(
     let index_changed = publish_index(ctx, state, published.clone())?;
     let device_stale = state
         .device_published_at
-        .map_or(true, |at| now - at > DEVICE_REFRESH_MS);
+        .is_none_or(|at| now - at > DEVICE_REFRESH_MS);
     if index_changed || device_stale || !ctx.store.device_path(ctx.device_id).is_file() {
         publish_device(ctx, file_count, now)?;
         state.device_published_at = Some(now);
     }
 
-    if all_indexes_readable
-        && state
-            .last_gc_at
-            .map_or(true, |at| now - at > GC_INTERVAL_MS)
-    {
+    if all_indexes_readable && state.last_gc_at.is_none_or(|at| now - at > GC_INTERVAL_MS) {
         collect_garbage(ctx, &indexes, &published, now)?;
         state.last_gc_at = Some(now);
     }

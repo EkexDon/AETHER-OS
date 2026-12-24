@@ -4,7 +4,7 @@
 
 ![Today in AETHER: the day as an arc from sunrise to sunset, what to continue and what is due](docs/tutorial/images/today-light.png)
 
-`v0.4.2` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 308 IPC commands · 799 Rust tests · 1,706 Vitest tests
+`v0.5.0` · Tauri 2 + React 18 + Rust · macOS, Windows, Linux · 312 IPC commands · 816 Rust tests · 1,713 Vitest tests
 
 ---
 
@@ -54,7 +54,7 @@ The dock on the left has seven places (⌘1–⌘7). Their views are the tabs at
 
 ## AI
 
-- **Providers**: **Ollama** on `localhost:11434` (default, fully local) or **OpenRouter** (Claude, GPT, Gemini, Qwen, Llama …). The OpenRouter key is stored in the app data folder, never in the webview or the vault.
+- **Providers**: **Ollama** on `localhost:11434` (default, fully local), **Claude** straight from Anthropic with your own API key, or **OpenRouter** (GPT, Gemini, Claude, Qwen, Llama …). Keys are stored in the app data folder, never in the webview or the vault.
 - **Grounded answers**: the agent sees all notes, a picked subset, or the open note plus its related notes; your memory facts are always included. Semantic search uses embeddings from Ollama — `nomic-embed-text` by default, any Ollama model in Settings → Models (switching clears the vector index; re-index afterwards).
 - **Answers in steps**: the agent searches and reads notes, tasks and calendar until it knows enough, then answers with its sources. Stop it any time.
 - **Agent actions**: the model can create and append notes, write to the daily note, remember facts, save answers, open and clip URLs, create (repeating) calendar events and tasks (safe — run automatically), and **move notes, commit in a project, change tasks, update events, open links you did not write** (confirm) or **run a shell command, delete a note, delete an event** (dangerous). Confirm and dangerous actions stop at an **approval dialog** with a resolved preview and warnings; every executed or denied action goes to a local audit log (Settings → Agent). Deleted notes go to `<notes folder>/.trash/`, never away.
@@ -160,7 +160,7 @@ Parity tests keep the mock backend in sync with `generate_handler!` in `src-taur
 | Note editor | TipTap (ProseMirror) + `tiptap-markdown` | `src/components/NoteEditor.tsx` |
 | IDE | Monaco (bundled), LSP sidecars, `git2` | `src/components/IdeView.tsx`, `engine/lsp.rs`, `engine/git_repo.rs` |
 | Terminal | `portable-pty` + xterm.js | `engine/terminal.rs`, `src/components/Terminal.tsx` |
-| AI | Ollama / OpenRouter over `reqwest` streaming; JSON vector index | `engine/local_ai.rs`, `engine/cloud_ai.rs`, `engine/vector_db.rs`, `engine/intel/` |
+| AI | Ollama / OpenRouter over `reqwest` streaming, Claude over Anthropic's Rust SDK; JSON vector index | `engine/local_ai.rs`, `engine/claude_ai.rs`, `engine/cloud_ai.rs`, `engine/vector_db.rs`, `engine/intel/` |
 | Files & media | path checks and trash in Rust, media through Tauri's asset protocol file by file | `engine/file_manager.rs`, `src/components/finder/` |
 | System | volume, Wi-Fi, stay awake, screenshots, processes, app icons | `engine/system_controls.rs`, `src/components/tools/` |
 | Search | SQLite FTS5 (bm25) + fuzzy + semantic, reciprocal-rank fusion, frecency | `engine/search_index.rs` |
@@ -171,7 +171,7 @@ Parity tests keep the mock backend in sync with `generate_handler!` in `src-taur
 | Plugins | Web Workers + typed RPC, manifest validation in Rust | `src/lib/plugins/`, `engine/plugins.rs` |
 | Diagnostics | panic hook, error boundaries, rotating log, GitHub release check | `engine/diagnostics.rs`, `engine/updater.rs` |
 
-The backend registers **308 Tauri commands** in 34 command modules over 49 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+The backend registers **312 Tauri commands** in 34 command modules over 51 engine modules. Full component diagram, IPC tables per domain, the anchor mechanism and the security model: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
@@ -188,7 +188,7 @@ The backend registers **308 Tauri commands** in 34 command modules over 49 engin
 | Vault connection | `<app data>/config.json` |
 | Project folders | `<app data>/project_dirs.json` |
 | Access to your folders, added places | `<app data>/files/` |
-| AI provider settings, OpenRouter key | `<app data>/ai/ai_config.json` |
+| AI provider settings, Claude and OpenRouter keys | `<app data>/ai/ai_config.json` |
 | Vector embeddings | `<app data>/vectors/` |
 | Memory facts, chat sessions + summaries | `<app data>/memory/facts.json`, `memory/conversations/` |
 | AI Notes | `<app data>/aether/notes/` |
@@ -211,7 +211,7 @@ Settings → Data & Privacy lists these with sizes and can reset app data (the f
 
 **Media in notes:** `![alt](path)` and `![[file.png|300]]` images show in the editor; the rendered previews (Search, AI Notes, exports) also play video, audio and PDF and understand `![[file.png|300]]`. Paths resolve relative to the note, the vault root, or `attachments/` / `assets/` folders, and the files are read through Rust from inside the vault. Web images in AI answers and plugin panels load only when you click them.
 
-**Privacy:** outbound requests go only to `localhost:11434` (Ollama), `https://openrouter.ai` (when you use a cloud model), `https://api.github.com/repos/EkexDon/AETHER-OS/releases/latest` (update check), GitHub for the repositories you clone, fetch or push, URLs you clip or open, and HTTPS hosts a plugin was granted. No telemetry; crash reports stay local.
+**Privacy:** outbound requests go only to `localhost:11434` (Ollama), `https://api.anthropic.com` or `https://openrouter.ai` (when you use a model there with your key), `https://api.github.com/repos/EkexDon/AETHER-OS/releases/latest` (update check), GitHub for an update you ask for and the repositories you clone, fetch or push, URLs you clip or open, and HTTPS hosts a plugin was granted. No telemetry; crash reports stay local.
 
 ---
 

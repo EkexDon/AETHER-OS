@@ -30,7 +30,7 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 │            templates · study/ (card parser, FSRS-5 scheduler, review log)         │
 │            search_index/ (SQLite FTS5 + fuzzy + frecency + RRF, apps, files)      │
 │            export/ (pulldown-cmark + syntect → HTML, site, bundle, print doc)     │
-│ AI         local_ai (Ollama) · cloud_ai (OpenRouter) · ai_config                  │
+│ AI         local_ai (Ollama) · claude_ai · cloud_ai (OpenRouter) · ai_config      │
 │            agent_actions (action enum + risk) · intel/ (compaction, suggestions,  │
 │            approvals + audit log, shell_exec)                                     │
 │ Code       workspace (sandboxed FS) · git_repo (git2) · git_remote · github (gh)  │
@@ -48,7 +48,7 @@ Contents: [Components](#components) · [Frontend](#frontend) · [Registries and 
 └───────────────┬──────────────────────────────────────────────────────────────────┘
                 ▼
    <vault>/ (Markdown, .git, .trash)   <app data>/ (one subfolder per engine)
-   localhost:11434 (Ollama) · https://openrouter.ai · api.github.com (update check)
+   localhost:11434 (Ollama) · api.anthropic.com · openrouter.ai · api.github.com (update check)
 ```
 
 Each engine owns a subfolder of the app data directory (`Engine::new(&data_dir.join("<feature>"))`), returns `T` and has `#[cfg(test)]` tests against `tempfile` directories. The command layer maps errors to strings with `.map_err(|e| e.to_string())`. `setup()` in `lib.rs` creates `Diagnostics` first (so a failing engine is logged), then every engine, then `app.manage(AppState { … })`; background threads (clipboard watcher, search indexer, history watcher, sync loop, calendar notifier) start there.
@@ -100,7 +100,7 @@ src/lib/ipc/<domain>.ts        one documented wrapper per command, typed with sr
 - `call(command, args)` uses Tauri's `invoke` in the desktop shell, the DEV mock backend under `npm run dev:mock`, and throws `IpcUnavailableError` in a plain browser. Rejections are rethrown as `Error` with a readable message (`src/lib/errors.ts` drops the technical prefix).
 - `listenSafe(event, handler)` delivers event payloads; it resolves to a no-op unlisten in a plain browser and never throws there.
 - Top-level command arguments are camelCase in JS (Tauri renames Rust's snake_case); nested structs keep their serde (snake_case) field names.
-- Events (backend → webview): `llm-stream-chunk`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`.
+- Events (backend → webview): `llm-stream-chunk`, `terminal-output`, `lsp-message`, `browser-webview-nav`, `browser-webview-title`, `clipboard-changed`, `launcher-open`, `search-index-progress`, `search-index-updated`, `history-commit`, `export-progress`, `sync-status`, `sync-progress`, `ollama-pull-progress`, `quit-requested`, `update-progress`.
 
 ## Mock mode
 
@@ -235,7 +235,16 @@ Browser tabs are native webviews embedded as child views of the main window (Tau
 
 ### Update check
 
-`engine/updater.rs` asks `https://api.github.com/repos/EkexDon/AETHER-OS/releases/latest` (8 s timeout, `User-Agent: AETHER-OS/<version>`, no credentials) and compares versions with a strict SemVer 2.0 parser. It only reports; nothing is downloaded. A repository without releases counts as up to date; offline and rate limits surface as readable errors. The daily automatic check is opt-in.
+`engine/updater.rs` asks `https://api.github.com/repos/EkexDon/AETHER-OS/releases/latest` (8 s timeout, `User-Agent: AETHER-OS/<version>`, no credentials) and compares versions with a strict SemVer 2.0 parser. A repository without releases counts as up to date; offline and rate limits surface as readable errors. The daily automatic check is opt-in.
+
+### Installing an update
+
+`engine/update_install.rs` runs only when the person presses *Update now* (`cmd_download_update`) and then *Restart to finish* (`cmd_install_update`). It finds out how this copy was installed and takes the matching file of the newest release: `-setup.exe` or `.msi` on Windows, `…universal.app.tar.gz` on macOS, the AppImage on Linux. Copies from a `.deb` / `.rpm`, from source, or started from the disk image are left alone; the UI links to the release page.
+
+- File names and links must belong to `github.com/EkexDon/AETHER-OS/releases/download/`; redirects are followed only to `github.com` and `*.githubusercontent.com` over HTTPS. A version that is not newer is refused.
+- The SHA-256 of the file must match the release's `SHA256SUMS.txt`, after the download and again right before the installation. This protects against broken and swapped downloads, not against someone who can publish releases of this repository.
+- Unsaved code files and running terminals are asked about first (`QuitRequested`).
+- Windows starts the installer (progress only, then the new version) and quits. macOS checks the signature seal of the new `.app`, swaps the folders and puts the old one back when that fails; the AppImage is swapped the same way. Then the app starts again.
 
 ### Shared SQLite helper
 
@@ -251,7 +260,7 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 - **Plugin sandbox.** Workers without DOM, IPC, network or storage; explicit, revocable permissions enforced twice (webview host and Rust); HTTPS GET only to granted hosts; panels rendered from validated data, never HTML.
 - **Sync crypto.** Only ciphertext and keyed hashes reach the sync folder (Argon2id, AES-256-GCM, BLAKE3; audited crates; test vectors for each primitive). The passphrase is never stored; the derived key is written to `sync/key.bin` (0600) only with the opt-in "remember on this device". Visible metadata: blob count and sizes, modification times, device ids.
 - **Clipboard.** Likely secrets (token formats, JWTs, PEM keys, card numbers, high-entropy strings) are dropped before storage; capture can be paused; everything stays local.
-- **Network.** Ollama only at `localhost:11434`; cloud AI only at `https://openrouter.ai` (the key lives in `<app data>/ai/ai_config.json`, never in webview storage, never logged or returned to the UI); the update check is an anonymous GET to the GitHub releases API. Other requests happen only on explicit user action (clip or open a URL) or through a plugin's granted HTTPS hosts. Exports reference no network resource unless the user enables mermaid rendering (`cdn.jsdelivr.net`).
+- **Network.** Ollama only at `localhost:11434`; cloud AI only at `https://api.anthropic.com` and `https://openrouter.ai`, whichever the person chose (the keys live in `<app data>/ai/ai_config.json`, readable by the owner only, never in webview storage, never logged or returned to the UI); the update check is an anonymous GET to the GitHub releases API, and an update is downloaded from GitHub when the person asks for it. Other requests happen only on explicit user action (clip or open a URL) or through a plugin's granted HTTPS hosts. Exports reference no network resource unless the user enables mermaid rendering (`cdn.jsdelivr.net`).
 - **CSP** (`tauri.conf.json`): `default-src 'self'`, `connect-src` limited to self, the asset protocol, Ollama and localhost, `worker-src 'self' blob:` for plugins.
 - **Diagnostics** stay in the app data directory; there is no telemetry. `redact_secrets` replaces API keys, bearer tokens and `key=value` secrets with `[REDACTED]` in every log line and crash report before it is written and again when it is read back.
 - **External launches.** The update check only hands the UI `https://github.com/EkexDon/AETHER-OS/…` URLs (exact host, no credentials or custom port; anything else falls back to the releases page). A custom external editor must be a plain macOS application name and is only launched via `open -a`; app and installer bundles are never opened as projects.
@@ -260,7 +269,7 @@ Clipboard and search use `engine/sqlite.rs` with the bundled SQLite from `rusqli
 
 ## IPC reference
 
-The backend registers **308 commands** in **34 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
+The backend registers **312 commands** in **34 modules** (`generate_handler!` in `src-tauri/src/lib.rs` is the definitive list; this reference is generated from it and the Rust signatures). Arguments are shown with their JS (camelCase) names; `—` means none / unit. Feature modules link to their feature doc for validation rules and events.
 
 <!-- IPC:BEGIN -->
 #### Vault — `commands/vault_commands.rs` (9)
@@ -286,6 +295,8 @@ The backend registers **308 commands** in **34 modules** (`generate_handler!` in
 | `cmd_agent_query` | `prompt: String`, `model: String` | `Vec<String>` |
 | `cmd_agent_query_with_notes` | `prompt: String`, `notePaths: Vec<String>`, `model: String`, `provider: Option<String>`, `conversation: Option<ConversationContext>`, `steps: Option<Vec<AgentStep>>` | `AgentReply` |
 | `cmd_set_openrouter_key` | `key: Option<String>` | `bool` |
+| `cmd_set_claude_key` | `key: Option<String>` | `bool` |
+| `cmd_list_claude_models` | — | `Vec<String>` |
 | `cmd_get_embedding_model` | — | `String` |
 | `cmd_set_embedding_model` | `model: String` | `String` |
 | `cmd_list_cloud_models` | — | `Vec<String>` |
@@ -462,11 +473,13 @@ The backend registers **308 commands** in **34 modules** (`generate_handler!` in
 | `cmd_open_app_data_dir` | — | — |
 | `cmd_get_app_info` | — | `AppInfo` |
 
-#### Update check — `commands/updater_commands.rs` (1)
+#### Updates — `commands/updater_commands.rs` (3)
 
 | Command | Arguments | Returns |
 | --- | --- | --- |
 | `cmd_check_for_updates` | — | `UpdateInfo` |
+| `cmd_download_update` | — | `String` (the version) |
+| `cmd_install_update` | `confirmed: bool` | `Option<QuitRequested>` (what would be lost; otherwise the app ends) |
 
 #### App lifecycle — `commands/app_commands.rs` (2)
 

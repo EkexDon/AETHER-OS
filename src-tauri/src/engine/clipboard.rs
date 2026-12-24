@@ -1759,7 +1759,7 @@ fn is_card_number(text: &str) -> bool {
             }
         })
         .sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 fn is_random_token(token: &str) -> bool {

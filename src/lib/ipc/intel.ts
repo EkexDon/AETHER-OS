@@ -6,6 +6,7 @@ import type {
   AgentAction,
   AgentReply,
   AgentStep,
+  AiProvider,
   AuditEntry,
   AuditStatus,
   ChatMessageRecord,
@@ -43,7 +44,7 @@ export const agentQueryWithConversation = (
   prompt: string,
   notePaths: string[],
   model: string,
-  provider: "ollama" | "openrouter",
+  provider: AiProvider,
   conversation: ConversationContext,
   steps: AgentStep[] = []
 ) =>
@@ -60,7 +61,7 @@ export const intelComplete = (input: {
   system: string;
   user: string;
   model: string;
-  provider: "ollama" | "openrouter";
+  provider: AiProvider;
 }) =>
   call<string>("cmd_intel_complete", {
     system: input.system,
@@ -74,7 +75,7 @@ export const intelComplete = (input: {
 export const intelCompact = (input: {
   messages: ChatMessageRecord[];
   model: string;
-  provider: "ollama" | "openrouter";
+  provider: AiProvider;
   previousSummary?: string | null;
   keepRecent?: number | null;
 }) =>
@@ -112,7 +113,7 @@ export const suggestTags = (
   text: string,
   limit = 6,
   model: string | null = null,
-  provider: "ollama" | "openrouter" | null = null
+  provider: AiProvider | null = null
 ) => call<string[]>("cmd_intel_suggest_tags", { text, limit, model, provider });
 /** Add a tag to a note (frontmatter-aware). */
 export const addNoteTag = (path: string, tag: string) =>

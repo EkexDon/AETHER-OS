@@ -79,8 +79,8 @@ allow it:
   ```
 
 macOS remembers the decision for this copy of the app, so later starts open
-directly. A new version you download is quarantined again, so after each
-update you allow it once more.
+directly. A new version you download in the browser is quarantined again, so
+you allow it once more; an update from inside the app is not.
 
 **Check the app before you allow it (optional).** These commands show what
 macOS sees. They are the checks that were run on a local 0.2.0 build of
@@ -201,7 +201,7 @@ later from the launcher (Ctrl+K / ⌘K → "Run setup again"):
    or create a new one (default: `Documents/AETHER Vault`). Your notes stay
    plain `.md` files in that folder.
 2. **AI** — check for Ollama and download a recommended model, or paste an
-   OpenRouter key for cloud models, or skip.
+   API key for Claude or OpenRouter, or skip.
 3. **Search** — download the `nomic-embed-text` embedding model (~0.27 GB)
    and index the vault for semantic search (needs Ollama).
 4. **Tour** — six cards with the key shortcuts.
@@ -235,9 +235,17 @@ progress bar:
 You can also pull models yourself, e.g.
 `ollama pull llama3.2:3b && ollama pull nomic-embed-text`.
 
-Cloud models are an alternative: paste an [OpenRouter](https://openrouter.ai)
-API key in the wizard or Settings → AI. The key is stored in the app's data
-folder on this machine only.
+Cloud models are an alternative. Paste an API key in the wizard or in
+Settings → Models:
+
+- **Claude**, straight from Anthropic: create a key in the
+  [Claude Console](https://platform.claude.com/keys/api-keys). Anthropic bills
+  the use of the key there; a claude.ai plan does not pay for it.
+- **OpenRouter**: one [key](https://openrouter.ai/keys) for models of many
+  makers.
+
+Your question and the notes it needs are then sent to that service. The keys
+are stored in the app's data folder on this machine only.
 
 ## Tools from your shell
 
@@ -282,10 +290,15 @@ deleted; the vault is never touched).
 
 ## Updating
 
-Settings → About & Updates checks GitHub for a newer published release and links to
-it. Download the new installer and install it over the old version — on
-macOS drag the new app into Applications and choose *Replace*. Your vault
-and app data are kept.
+From version 0.5.0 on, AETHER updates itself: Settings → About & Updates →
+*Check now*, then *Update now*. It downloads the new version from GitHub,
+checks it against the published checksum, and *Restart to finish* puts it in
+place. Turn on *Check once a day on launch* to be told about new versions.
+
+This works for the Windows installers, the Mac app and the AppImage. For the
+`.deb` and `.rpm` packages, and when you come from an older version, download
+the new package and install it over the old one — on macOS drag the new app
+into Applications and choose *Replace*. Your vault and app data are kept.
 
 ## Uninstalling
 

@@ -72,7 +72,7 @@ describe("launch sequence", () => {
     await vi.advanceTimersByTimeAsync(700);
     await expect(run).resolves.toBe(true);
     const toasts = useToastStore.getState().toasts;
-    expect(toasts.some((t) => /is available/.test(String(t.title)))).toBe(true);
+    expect(toasts.some((t) => /is available/.test(String(t.title)) && t.action?.label === "Update now")).toBe(true);
 
     await expect(runAutoUpdateCheck()).resolves.toBe(false);
   });

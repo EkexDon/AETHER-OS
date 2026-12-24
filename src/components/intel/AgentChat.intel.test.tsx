@@ -108,7 +108,7 @@ describe("AgentChat answers", () => {
 
 describe("AgentChat without any AI", () => {
   it("says so and offers to set one up", async () => {
-    useAetherStore.setState({ health: { ollama_online: false, openrouter_configured: false, vault_connected: true } });
+    useAetherStore.setState({ health: { ollama_online: false, openrouter_configured: false, claude_configured: false, vault_connected: true } });
     renderChat();
     expect(screen.getByText("No local model is running yet.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set up a model" }));

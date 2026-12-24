@@ -35,18 +35,21 @@ const MOCK_CLOUD_MODELS = [
   "meta-llama/llama-3.1-70b-instruct",
   "mistralai/mistral-small",
 ];
+const MOCK_CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"];
 const MISSING_KEY = "OpenRouter API key is missing. Set it in Settings → AI Providers.";
+const MISSING_CLAUDE_KEY = "No Claude API key yet. Add it in Settings → Models.";
 
 /** Embedding model until the user picks another one. */
 export const DEFAULT_MOCK_EMBEDDING_MODEL = "nomic-embed-text";
 
 interface AiState {
   openRouterKey: string | null;
+  claudeKey: string | null;
   turns: number;
   embeddingModel: string;
 }
 
-const seedState = (): AiState => ({ openRouterKey: null, turns: 0, embeddingModel: DEFAULT_MOCK_EMBEDDING_MODEL });
+const seedState = (): AiState => ({ openRouterKey: null, claudeKey: null, turns: 0, embeddingModel: DEFAULT_MOCK_EMBEDDING_MODEL });
 
 let state: AiState = seedState();
 registerReset(() => {
@@ -230,8 +233,15 @@ function health(): SystemHealth {
   return {
     ollama_online: true,
     openrouter_configured: state.openRouterKey !== null,
+    claude_configured: state.claudeKey !== null,
     vault_connected: mockVault.root !== null,
   };
+}
+
+/** A cloud provider answers only with its key. */
+export function requireKey(provider: string | null): void {
+  if (provider === "openrouter" && state.openRouterKey === null) throw new Error(MISSING_KEY);
+  if (provider === "claude" && state.claudeKey === null) throw new Error(MISSING_CLAUDE_KEY);
 }
 
 export const aiHandlers: MockHandlerMap = {
@@ -256,7 +266,7 @@ export const aiHandlers: MockHandlerMap = {
     const model = argString(args, "model");
     const notePaths = argStringArray(args, "notePaths");
     const provider = argOptString(args, "provider");
-    if (provider === "openrouter" && state.openRouterKey === null) throw new Error(MISSING_KEY);
+    requireKey(provider);
     state.turns += 1;
     const context = contextFor(prompt, notePaths);
     return streamText(composeAnswer(prompt, context, state.turns, model), context.map((c) => c.path));
@@ -274,6 +284,17 @@ export const aiHandlers: MockHandlerMap = {
   cmd_list_cloud_models: () => {
     if (state.openRouterKey === null) throw new Error(MISSING_KEY);
     return MOCK_CLOUD_MODELS;
+  },
+  cmd_set_claude_key: (args) => {
+    const key = argOptString(args, "key")?.trim() || null;
+    // Same rules as `engine::claude_ai::check_key_form`.
+    if (key?.startsWith("sk-or-")) throw new Error("This is an OpenRouter key. Claude needs a key from the Claude Console (it starts with sk-ant-).");
+    state.claudeKey = key;
+    return key !== null;
+  },
+  cmd_list_claude_models: () => {
+    requireKey("claude");
+    return MOCK_CLAUDE_MODELS;
   },
   cmd_list_local_models: () => MOCK_LOCAL_MODELS,
   cmd_get_embedding_model: () => state.embeddingModel,
