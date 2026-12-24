@@ -7,6 +7,8 @@
  * {@link approvalRisk}.
  */
 import type { ActionRisk, AgentAction, AgentActionKind } from "../../types";
+import { sentTo } from "../aiProviders";
+import { useAetherStore } from "../store";
 import { currentPage } from "../webPage";
 import { toolRisk } from "./tools";
 
@@ -71,11 +73,14 @@ const ALWAYS_ASK: ReadonlySet<AgentActionKind> = new Set([
 /** Can the person say "always" to this? */
 export const canAlwaysAllow = (action: AgentAction): boolean => !ALWAYS_ASK.has(action.action);
 
+/** Reads what is private. "Always" holds only for where the result goes now. */
+const PRIVATE: ReadonlySet<AgentActionKind> = new Set(["read_clipboard", "find_files", "read_document"]);
+
 /** An "always allow" rule. For `run_command` it holds for one command in one folder. */
 export interface AllowRule {
   id: string;
   kind: AgentActionKind;
-  /** `run_command`: folder and command, see {@link ruleScope}; otherwise null. */
+  /** Folder and command, or who gets what was read, see {@link ruleScope}; otherwise null. */
   scope: string | null;
   risk: ActionRisk;
   /** Epoch ms. */
@@ -93,7 +98,10 @@ function normalizeScope(path: string | null | undefined): string {
 
 /** The scope a new rule for `action` would get. */
 export function ruleScope(action: AgentAction): string | null {
-  return action.action === "run_command" ? `${normalizeScope(action.cwd)}\n${action.command.trim()}` : null;
+  if (action.action === "run_command") return `${normalizeScope(action.cwd)}\n${action.command.trim()}`;
+  if (!PRIVATE.has(action.action)) return null;
+  const { provider, modelByProvider } = useAetherStore.getState();
+  return sentTo(provider, modelByProvider[provider]) ?? "this computer";
 }
 
 /** Does `rule` cover `action`? */
@@ -107,7 +115,9 @@ export function describeRule(rule: Pick<AllowRule, "kind" | "scope">): string {
     const [folder, command] = (rule.scope ?? "").split("\n");
     return `${command || "Commands"} in ${folder || "the notes folder"}`;
   }
-  return LABELS[rule.kind] ?? rule.kind.replace(/_/g, " ");
+  const label = LABELS[rule.kind] ?? rule.kind.replace(/_/g, " ");
+  if (!PRIVATE.has(rule.kind) || !rule.scope) return label;
+  return rule.scope === "this computer" ? `${label} with a model on this computer` : `${label} and sending it to ${rule.scope}`;
 }
 
 const LABELS: Partial<Record<AgentActionKind, string>> = {

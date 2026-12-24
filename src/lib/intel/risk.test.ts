@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentAction } from "../../types";
+import { useAetherStore } from "../store";
 import { setCurrentPage } from "../webPage";
 import { actionRisk, allowDuration, approvalRisk, canAlwaysAllow, describeRule, ruleMatches, ruleScope, type AllowRule } from "./risk";
 
@@ -64,6 +65,26 @@ describe("always allow", () => {
     expect(describeRule(rule)).toBe("npm test in /p/app");
     expect(describeRule(ruleFor(run("ls")))).toBe("ls in the notes folder");
     expect(allowDuration(run("ls"))).toBe("until AETHER closes");
+  });
+
+  it("asks again about private files once they would go somewhere else", () => {
+    const using = (provider: "ollama" | "claude", model: string) =>
+      useAetherStore.setState((s) => ({ provider, modelByProvider: { ...s.modelByProvider, [provider]: model } }));
+    const before = useAetherStore.getState();
+    for (const action of [{ action: "read_clipboard" }, { action: "find_files", query: "tax" }, { action: "read_document", path: "/home/me/tax.txt" }] as AgentAction[]) {
+      using("ollama", "qwen3:8b");
+      const local = ruleFor(action);
+      expect(ruleMatches(local, action)).toBe(true);
+      expect(describeRule(local)).toContain("with a model on this computer");
+      using("ollama", "gpt-oss:120b-cloud");
+      expect(ruleMatches(local, action)).toBe(false);
+      using("claude", "claude-opus-5-6");
+      expect(ruleMatches(local, action)).toBe(false);
+      expect(describeRule(ruleFor(action))).toContain("sending it to Claude");
+      // Nor does a rule without a place, whoever wrote it.
+      expect(ruleMatches({ ...local, scope: null }, action)).toBe(false);
+    }
+    useAetherStore.setState({ provider: before.provider, modelByProvider: before.modelByProvider });
   });
 
   it("is not offered where every case is another one", () => {

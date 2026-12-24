@@ -1,6 +1,6 @@
 /** What a tool would do, worked out before the person approves it. */
 import type { ActionPreview, AgentAction, AgentActionKind } from "../../types";
-import { PROVIDER_NAMES } from "../aiProviders";
+import { sentTo } from "../aiProviders";
 import { getNoteContent, previewAgentAction } from "../ipc";
 import { useAetherStore } from "../store";
 import { notePath } from "./run/common";
@@ -36,8 +36,9 @@ export async function previewOf(action: AgentAction): Promise<Preview> {
       case "read_clipboard":
       case "find_files":
       case "read_document": {
-        const { provider } = useAetherStore.getState();
-        const where = provider === "ollama" ? "What it finds stays on this computer." : `What it finds is sent to ${PROVIDER_NAMES[provider]}.`;
+        const { provider, modelByProvider } = useAetherStore.getState();
+        const to = sentTo(provider, modelByProvider[provider]);
+        const where = to ? `What it finds is sent to ${to}.` : "What it finds stays on this computer.";
         return { ...empty, target: action.action === "read_document" ? action.path : null, details: [where] };
       }
       case "add_memory_fact":

@@ -42,6 +42,9 @@ too; *All notes* narrows down which ones.
   something. *Always* holds for one exact command in one folder and ends with
   the app.
 
+*Always* for files and the clipboard holds only for where their content goes
+now: after a change from a local model to a cloud service it asks again.
+
 What it read can make it ask more often:
 
 - An address you did not write yourself needs your OK. It could come from a
