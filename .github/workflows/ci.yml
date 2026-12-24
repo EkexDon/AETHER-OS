@@ -94,7 +94,12 @@ jobs:
       # Replaces an app folder with the newest release, signature and all.
       - name: cargo test (update with the real release)
         working-directory: src-tauri
-        run: cargo test --lib updates_with_the_real_release -- --ignored --nocapture
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AETHER_LATEST_RELEASE: ${{ runner.temp }}/latest-release.json
+        run: |
+          gh api repos/EkexDon/AETHER-OS/releases/latest > "$AETHER_LATEST_RELEASE"
+          cargo test --lib updates_with_the_real_release -- --ignored --nocapture
 
   linux-build-check:
     name: Linux (check · clippy · test build)
