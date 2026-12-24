@@ -1304,7 +1304,7 @@ pub fn relative_path(from_dir: &str, to: &str) -> String {
         .zip(target.iter())
         .take_while(|(a, b)| a == b)
         .count();
-    let mut parts: Vec<&str> = std::iter::repeat("..").take(from.len() - common).collect();
+    let mut parts: Vec<&str> = std::iter::repeat_n("..", from.len() - common).collect();
     parts.extend(&target[common..]);
     parts.join("/")
 }

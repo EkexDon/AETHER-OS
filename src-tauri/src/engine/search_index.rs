@@ -497,7 +497,7 @@ impl SearchIndex {
             return Ok(None);
         }
         let due =
-            lock(&self.last_vault_scan).map_or(true, |at| at.elapsed() >= VAULT_RESCAN_INTERVAL);
+            lock(&self.last_vault_scan).is_none_or(|at| at.elapsed() >= VAULT_RESCAN_INTERVAL);
         if !due {
             return Ok(None);
         }
