@@ -38,6 +38,7 @@ development builds), so keep each entry short and user-facing.
   files or clipboard; then it also says whether that goes to a cloud model.
 - "Always" for commands holds for exactly that command in that folder.
 - Claude gets real tools and keeps the thread of longer work.
+- When Ollama does not have the chosen model, AETHER takes one that is there.
 
 ### Security
 

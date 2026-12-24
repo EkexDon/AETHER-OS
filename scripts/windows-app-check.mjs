@@ -88,11 +88,13 @@ mkdirSync(join(data, "files"), { recursive: true });
 writeFileSync(join(data, "files", "settings.json"), JSON.stringify({ enabled: true, places: [] }));
 
 // ── a stand-in for Ollama ──
-// Answers like a small local model that writes its tool calls into the text.
+// Answers like a small local model that writes its tool calls into the text, and
+// like Ollama it knows only the model it has.
 const action = (tool, input) => `\n\`\`\`action\n${JSON.stringify({ action: tool, ...input })}\n\`\`\``;
 const heard = [];
 function reply(messages) {
-  const last = messages.at(-1).content;
+  // Only what the person wrote, not what is on the screen around it.
+  const last = messages.at(-1).content.split("# The user says\n").at(-1);
   heard.push(last);
   if (/Result of read_note:/.test(last)) return `I write it down.${action("create_note", { title: "Agent/Summary", content: `# Summary\n\n${/# Lecture 1/.test(last) ? "It is about lecture 1." : "nothing read"}` })}`;
   if (/Result of run_command:/.test(last)) return /42 from the agent/.test(last) ? "The command worked." : "The command said nothing.";
@@ -106,7 +108,9 @@ createServer((request, response) => {
   request.on("end", () => {
     if (request.url === "/api/tags") return response.end(JSON.stringify({ models: [{ name: "stand-in:7b" }] }));
     if (request.url !== "/api/chat") return response.writeHead(404).end("{}");
-    for (const word of reply(JSON.parse(body).messages).match(/\s*\S+/g)) response.write(`${JSON.stringify({ message: { role: "assistant", content: word } })}\n`);
+    const { model, messages } = JSON.parse(body);
+    if (model !== "stand-in:7b") return response.writeHead(404).end(JSON.stringify({ error: `model '${model}' not found` }));
+    for (const word of reply(messages).match(/\s*\S+/g)) response.write(`${JSON.stringify({ message: { role: "assistant", content: word } })}\n`);
     response.end(`${JSON.stringify({ message: { role: "assistant", content: "" }, done: true })}\n`);
   });
 }).listen(11434, "127.0.0.1");
@@ -275,6 +279,7 @@ const ask = async (text) => {
 };
 await page.getByRole("button", { name: "Ask the agent" }).click();
 await wait(800);
+check("it takes the model that is there", await until(async () => /stand-in:7b/.test(await panel()), 10), await panel());
 await ask("Summarise my lecture and write it down");
 const summary = join(notes, "Agent", "Summary.md");
 check("the agent reads a note and writes one", (await until(() => existsSync(summary))) && /It is about lecture 1/.test(readFileSync(summary, "utf8")), heard.at(-1)?.slice(0, 160));

@@ -5,6 +5,7 @@ import {
   detectOllamaIssue,
   embeddingModelOptions,
   formatBytes,
+  installedChatModel,
   isModelInstalled,
   isValidModelName,
   ollamaInstallCommand,
@@ -81,5 +82,14 @@ describe("model helpers", () => {
     expect(options.filter((o) => o.installed)).toHaveLength(4);
     expect(embeddingModelOptions(null).map((o) => o.name)[0]).toBe("nomic-embed-text");
     expect(embeddingModelOptions(null).every((o) => !o.installed)).toBe(true);
+  });
+});
+
+describe("installedChatModel", () => {
+  it("keeps the chosen model and replaces only a missing one", () => {
+    expect(installedChatModel(["qwen3:8b", "llama3.2:latest"], "llama3.2")).toBe("llama3.2");
+    expect(installedChatModel(["nomic-embed-text:latest", "tinyllama", "qwen3:8b"], "gemma2:2b")).toBe("qwen3:8b");
+    expect(installedChatModel(["nomic-embed-text:latest", "tinyllama"], "gemma2:2b")).toBe("tinyllama");
+    expect(installedChatModel(["nomic-embed-text:latest"], "gemma2:2b")).toBeNull();
   });
 });

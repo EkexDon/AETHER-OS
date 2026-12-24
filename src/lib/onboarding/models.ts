@@ -3,6 +3,7 @@
  * download progress formatting and the Ollama guidance rules.
  */
 import type { AiProvider, OllamaPullProgress, SystemHealth, SystemProfile } from "../../types";
+import { supportsAgentActions } from "../agentModelSupport";
 
 /** Embedding model used by semantic search (fixed in the backend). */
 export const EMBEDDING_MODEL = "nomic-embed-text";
@@ -65,6 +66,16 @@ export function isModelInstalled(installed: readonly string[] | null | undefined
   if (!installed) return false;
   const wanted = normalizeModelName(name);
   return installed.some((m) => normalizeModelName(m) === wanted);
+}
+
+/**
+ * The model to answer with: the chosen one, or, when Ollama does not have it,
+ * one it has. `null` when nothing there can answer.
+ */
+export function installedChatModel(installed: readonly string[], chosen: string): string | null {
+  if (isModelInstalled(installed, chosen)) return chosen;
+  const able = installed.filter((name) => !EMBEDDING_HINT.test(name));
+  return able.find((name) => supportsAgentActions(name, "ollama")) ?? able[0] ?? null;
 }
 
 /** Same rules the backend applies before a pull. */

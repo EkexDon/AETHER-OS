@@ -11,9 +11,11 @@ import {
   getVaultNotes,
   getVaultStats,
   isTauriRuntime,
+  listLocalModels,
   setVaultPath,
 } from "../ipc";
 import { useAetherStore } from "../store";
+import { installedChatModel } from "./models";
 
 /**
  * Point AETHER-OS at `path` and reload notes, stats, graph and health into
@@ -29,7 +31,7 @@ export async function connectVault(path: string): Promise<void> {
   store.setVaultNotes(notes);
   store.setVaultStats(stats);
   store.setGraph(graph);
-  store.setHealth(health);
+  takeHealth(health);
 }
 
 /** Whether the native folder picker is available (desktop app only). */
@@ -44,10 +46,23 @@ export async function pickFolder(title = "Choose a notes folder"): Promise<strin
   return typeof selected === "string" ? selected : null;
 }
 
+/** Keep `health`, and choose a local model that is there when the chosen one is not. */
+export function takeHealth(health: SystemHealth): void {
+  useAetherStore.getState().setHealth(health);
+  if (!health.ollama_online) return;
+  void listLocalModels()
+    .then((installed) => {
+      const { modelByProvider, setModelForProvider } = useAetherStore.getState();
+      const model = installedChatModel(installed, modelByProvider.ollama);
+      if (model && model !== modelByProvider.ollama) setModelForProvider("ollama", model);
+    })
+    .catch(() => undefined);
+}
+
 /** Fetch provider/vault health into the global store and return it. */
 export async function refreshHealth(): Promise<SystemHealth> {
   const health = await getHealth();
-  useAetherStore.getState().setHealth(health);
+  takeHealth(health);
   return health;
 }
 

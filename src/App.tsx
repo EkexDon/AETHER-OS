@@ -3,6 +3,7 @@ import { useAetherStore } from "./lib/store";
 import { initTheme } from "./lib/theme";
 import { initAppearance, useAppearanceStore } from "./lib/appearance";
 import { getVaultPath, getVaultNotes, getVaultStats, getVaultGraph, getHealth, isTauriRuntime } from "./lib/ipc";
+import { takeHealth } from "./lib/onboarding/vaultActions";
 import { getView } from "./views/registry";
 import { useAreaStore } from "./views/areas";
 import type { ViewMode } from "./views/modes";
@@ -45,7 +46,7 @@ function readWidth(key: string, fallback: number, min: number, max: number): num
 }
 
 export function App() {
-  const { view, setVaultPath, setVaultNotes, setVaultStats, setGraph, setHealth, showQuickCapture, chatOpen } =
+  const { view, setVaultPath, setVaultNotes, setVaultStats, setGraph, showQuickCapture, chatOpen } =
     useAetherStore();
   const sidebarHidden = useAppearanceStore((s) => s.sidebarHidden);
   const shell = useShellStore();
@@ -149,12 +150,12 @@ export function App() {
         setVaultNotes(notes);
         setVaultStats(stats);
         setGraph(graph);
-        setHealth(h);
+        takeHealth(h);
       } catch (e) {
         console.error("Init failed:", e);
       }
     })();
-  }, [setVaultPath, setVaultNotes, setVaultStats, setGraph, setHealth]);
+  }, [setVaultPath, setVaultNotes, setVaultStats, setGraph]);
 
   const showSidebar = !!getView(view)?.vaultSidebar && !sidebarHidden;
 
