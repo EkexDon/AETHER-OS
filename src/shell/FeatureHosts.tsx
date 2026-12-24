@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { AgentHost } from "../components/agent/AgentHost";
 import { OnboardingHost } from "../components/onboarding/OnboardingHost";
 import { VaultTasksQuickAddHost } from "../components/vaulttasks/VaultTasksStatusItem";
 import { PluginHostBootstrap } from "../components/plugins/PluginHostBootstrap";
@@ -29,6 +30,7 @@ export interface FeatureHost {
  */
 export const FEATURE_HOSTS: FeatureHost[] = [
   { id: "onboarding.host", component: OnboardingHost },
+  { id: "agent.host", component: AgentHost },
   { id: "vaulttasks.quickAdd", component: VaultTasksQuickAddHost },
   { id: "plugins.bootstrap", component: PluginHostBootstrap },
   { id: "templates.dialogs", component: TemplatesDialogs },

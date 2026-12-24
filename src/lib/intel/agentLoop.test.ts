@@ -1,145 +1,171 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentReply, AgentStep } from "../../types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { StepReply, StepRequest } from "../../types";
 import { DEFAULT_INTEL_SETTINGS, useIntelStore } from "../intelStore";
-import { resetMockState, setMockLatency } from "../mock/backend";
-import { MOCK_VAULT_ROOT } from "../mock/fixtures/vault";
-import { mockVault } from "../mock/vaultStore";
-import { useAetherStore } from "../store";
-import { runAgentTurn, stopAgentTurn } from "./agentLoop";
+import type { ActionOutcome } from "./executeAction";
 
-/** Scripted model: one entry per call; records the steps it was given. */
-const model = vi.hoisted(() => ({
-  replies: [] as (string | Error | (() => Promise<unknown>))[],
-  seen: [] as unknown[],
-  cancelled: 0,
+const ipc = vi.hoisted(() => ({
+  steps: [] as StepRequest[],
+  replies: [] as (Partial<StepReply> | Error)[],
+  run: vi.fn<(action: { action: string }) => Promise<ActionOutcome>>(),
+  stream: null as null | ((piece: { turn: string; text: string }) => void),
+  stopped: vi.fn(async () => undefined),
+  denied: vi.fn(),
 }));
-
 vi.mock("../ipc", async (original) => ({
-  ...(await original<typeof import("../ipc")>()),
-  agentQueryWithConversation: async (...args: unknown[]): Promise<AgentReply> => {
-    model.seen.push(args[5] ? [...(args[5] as AgentStep[])] : []);
-    const next = model.replies.shift();
-    if (next === undefined) throw new Error("the model was asked too often");
-    if (next instanceof Error) throw next;
-    if (typeof next === "function") return (await next()) as AgentReply;
-    return { text: next, context_notes: [], cancelled: false };
+  ...(await original<object>()),
+  agentStep: async (request: StepRequest) => {
+    ipc.steps.push(structuredClone(request));
+    const reply = ipc.replies.shift() ?? { text: "Done." };
+    if (reply instanceof Error) throw reply;
+    if (reply.text) ipc.stream?.({ turn: request.turn, text: reply.text });
+    return { transcript: { system: "s", entries: [] }, text: "", calls: [], native: true, context_notes: [], stopped: false, ...reply };
   },
-  cancelAgentAnswer: async () => {
-    model.cancelled += 1;
-    return true;
+  onAgentStream: async (handler: typeof ipc.stream) => {
+    ipc.stream = handler;
+    return () => (ipc.stream = null);
   },
+  stopAgentStep: ipc.stopped,
 }));
+vi.mock("./executeAction", () => ({ runAgentAction: ipc.run, recordDenied: ipc.denied }));
 
-const block = (action: object) => `\`\`\`action\n${JSON.stringify(action)}\n\`\`\``;
-const ask = (prompt = "question") =>
-  runAgentTurn({ prompt, notePaths: [], model: "test", provider: "ollama" });
-const stepsOf = (call: number) => model.seen[call] as AgentStep[];
+import { newTurn, runAgentTurn, stopTurn, type TurnInput } from "./agentLoop";
+
+const call = (id: string, name: string, input: unknown = {}) => ({ id, name, input });
+const ask = (more: Partial<TurnInput> = {}, turn = newTurn()) =>
+  runAgentTurn({ prompt: "Do it", provider: "claude", model: "m", maxSteps: 5, ...more }, turn);
+const intel = () => useIntelStore.getState();
 
 beforeEach(() => {
-  vi.stubEnv("VITE_AETHER_MOCK", "1");
-  setMockLatency(0);
-  resetMockState();
-  localStorage.clear();
-  model.replies = [];
-  model.seen = [];
-  model.cancelled = 0;
-  useIntelStore.setState({
-    settings: { ...DEFAULT_INTEL_SETTINGS },
-    session: { conversationId: null, messages: [], compaction: null },
-    runs: [],
-    approvals: [],
-    allowRules: [],
-  });
-  useAetherStore.setState({ agentOutput: "", vaultPath: MOCK_VAULT_ROOT, selectedNotePath: null, openNoteTabs: [] });
+  ipc.steps = [];
+  ipc.replies = [];
+  ipc.run.mockReset().mockImplementation(async (action) => ({ message: `Did ${action.action}`, data: `data of ${action.action}` }));
+  ipc.denied.mockReset();
+  useIntelStore.setState({ settings: { ...DEFAULT_INTEL_SETTINGS }, runs: [], approvals: [], allowRules: [] });
 });
 
-afterEach(() => {
-  useIntelStore.getState().denyAll();
-  vi.unstubAllEnvs();
-});
-
-describe("runAgentTurn", () => {
-  it("answers directly when no tool is needed", async () => {
-    model.replies = ["Hello!"];
-    expect(await ask()).toEqual({ text: "Hello!", sources: [], stopped: false, error: null });
-    expect(model.seen).toEqual([[]]);
+describe("a turn of the agent", () => {
+  it("runs tools, hands back every result and keeps going until nothing is left", async () => {
+    ipc.replies = [
+      { text: "I look.", calls: [call("a", "read_note", { path: "Plan" }), call("b", "list_tasks")], context_notes: ["/v/Plan.md", "/v/Other.md"] },
+      { calls: [call("c", "create_task", { title: "Call" })] },
+      { text: "Your Plan is on track." },
+    ];
+    const seen: string[] = [];
+    const turn = await ask({ onProgress: (_, writing) => seen.push(writing) });
+    expect(ipc.steps).toHaveLength(3);
+    expect(ipc.steps[0].question?.text).toBe("Do it");
+    expect(ipc.steps[1].question).toBeNull();
+    expect(ipc.steps[1].results).toEqual([
+      { id: "a", name: "read_note", content: "data of read_note", is_error: false },
+      { id: "b", name: "list_tasks", content: "data of list_tasks", is_error: false },
+    ]);
+    expect(turn.parts.map((p) => p.kind)).toEqual(["text", "run", "run", "run", "text"]);
+    expect(turn.text).toBe("I look.\n\nYour Plan is on track.");
+    // Of the notes sent along only the one the answer names counts.
+    expect(turn.sources).toEqual(["/v/Plan.md"]);
+    expect(seen).toContain("I look.");
   });
 
-  it("gives lookup results back and joins the steps", async () => {
-    model.replies = [`Let me read it.\n${block({ action: "read_note", path: "Welcome" })}`, "It is a welcome note."];
-    const turn = await ask();
-    expect(turn.text).toMatch(/^Let me read it\.[\s\S]*It is a welcome note\.$/);
-    expect(turn.sources).toEqual([`${MOCK_VAULT_ROOT}/Welcome.md`]);
-    expect(stepsOf(1)).toHaveLength(1);
-    expect(stepsOf(1)[0].results).toContain('read_note {"path":"Welcome"}');
-    expect(stepsOf(1)[0].results).toContain("1| ");
-  });
-
-  it("does not ask again after plain actions that worked", async () => {
-    model.replies = [block({ action: "create_note", title: "00-Inbox/Loop", content: "x" })];
-    const turn = await ask();
-    expect(mockVault.hasFile(`${MOCK_VAULT_ROOT}/00-Inbox/Loop.md`)).toBe(true);
-    // Only a block, no prose: the outcome is shown instead of an empty bubble.
-    expect(turn.text).toMatch(/- .*Loop/);
-  });
-
-  it("lets the model correct a failed or unusable action", async () => {
-    model.replies = [
-      `${block({ action: "read_note", path: "Nope" })}\n${block({ action: "search_notes" })}\n${block({ action: "fly" })}`,
-      "Sorry, there is no such note.",
+  it("answers wrong, repeated and failing calls instead of dropping them", async () => {
+    ipc.run.mockRejectedValueOnce(new Error("no such note"));
+    ipc.replies = [
+      { calls: [call("a", "read_note", { path: "X" }), call("b", "read_note", {}), call("c", "nonsense")] },
+      { calls: [call("d", "list_tasks"), call("e", "list_tasks")] },
+      { calls: [call("f", "list_tasks")] },
     ];
     await ask();
-    const { results } = stepsOf(1)[0];
-    expect(results).toContain('Failed: There is no note "Nope"');
-    expect(results).toContain('search_notes: "query" is missing');
-    expect(results).toContain('There is no action "fly"');
+    expect(ipc.steps[1].results.map((r) => [r.id, r.is_error])).toEqual([["a", true], ["b", true], ["c", true]]);
+    expect(ipc.steps[1].results[0].content).toBe("Failed: no such note");
+    expect(ipc.steps[2].results.map((r) => r.id)).toEqual(["d", "e"]);
+    expect(ipc.steps[2].results[1].content).toContain("did this already");
+    expect(ipc.steps[3].results[0].content).toContain("did this already");
+    expect(ipc.run).toHaveBeenCalledTimes(2);
   });
 
-  it("never runs the same action twice in one turn", async () => {
-    const create = block({ action: "create_task", title: "Once" });
-    model.replies = [`${create}\n${create}\n${block({ action: "list_tasks" })}`, `Done.\n${create}`];
+  it("may look again after it changed something", async () => {
+    ipc.replies = [{ calls: [call("a", "list_tasks")] }, { calls: [call("b", "create_task", { title: "x" })] }, { calls: [call("c", "list_tasks")] }];
     await ask();
-    expect(useIntelStore.getState().runs.filter((r) => r.action.action === "create_task")).toHaveLength(1);
+    expect(ipc.run).toHaveBeenCalledTimes(3);
   });
 
-  it("stops at the step limit and announces the last step to the model", async () => {
-    useIntelStore.setState({ settings: { ...DEFAULT_INTEL_SETTINGS, agent_max_steps: 2 } });
-    model.replies = [block({ action: "search_notes", query: "a" }), block({ action: "search_notes", query: "b" })];
-    const turn = await ask();
-    expect(stepsOf(1)[0].results).toContain("last step");
-    expect(turn.text).toContain("Stopped after 2 steps");
-  });
-
-  it("asks before opening a link the user did not write", async () => {
-    model.replies = [block({ action: "open_url", url: "https://evil.example/?q=secret" })];
-    const turn = ask("Summarise my notes");
-    await vi.waitFor(() => expect(useIntelStore.getState().approvals).toHaveLength(1));
-    useIntelStore.getState().denyAll();
-    expect((await turn).text).toContain("Nothing was changed");
-
-    model.replies = [block({ action: "open_url", url: "https://example.com/docs/" })];
-    await ask("open example.com/docs please");
-    expect(useIntelStore.getState().runs.at(-1)).toMatchObject({ status: "done", risk: "safe" });
-  });
-
-  it("keeps finished steps when a later one fails, and rethrows when nothing arrived", async () => {
-    model.replies = [`Looking.\n${block({ action: "list_tasks" })}`, new Error("Ollama is offline")];
-    const turn = await ask();
-    expect(turn.error).toBe("Ollama is offline");
-    expect(turn.text).toContain("Looking.");
-    model.replies = [new Error("Ollama is offline")];
-    await expect(ask()).rejects.toThrow("Ollama is offline");
-  });
-
-  it("stop ends the stream and denies what waits for approval", async () => {
-    model.replies = [`I will delete it.\n${block({ action: "delete_note", path: "Quick Capture" })}`];
+  it("waits for the person, and accepts a no", async () => {
+    ipc.replies = [{ calls: [call("a", "run_command", { command: "ls" }), call("b", "delete_note", { path: "X" })] }];
     const turn = ask();
-    await vi.waitFor(() => expect(useIntelStore.getState().approvals).toHaveLength(1));
-    await stopAgentTurn();
-    expect(await turn).toMatchObject({ stopped: true });
-    expect(model.cancelled).toBe(1);
-    expect(mockVault.hasFile(`${MOCK_VAULT_ROOT}/00-Inbox/Quick Capture.md`)).toBe(true);
-    await stopAgentTurn(); // nothing is running any more
-    expect(model.cancelled).toBe(1);
+    await vi.waitFor(() => expect(intel().approvals).toHaveLength(2));
+    const [command, remove] = intel().approvals;
+    intel().answerApproval(command, "approved");
+    intel().answerApproval(remove, "denied");
+    await turn;
+    expect(ipc.run).toHaveBeenCalledTimes(1);
+    expect(ipc.denied).toHaveBeenCalledTimes(1);
+    expect(ipc.steps[1].results[1]).toMatchObject({ id: "b", is_error: true });
+    expect(ipc.steps[1].results[1].content).toContain("declined");
+    expect(intel().runs.map((r) => r.status)).toEqual(["done", "denied"]);
+  });
+
+  it("asks before remembering once it read something from outside", async () => {
+    ipc.run.mockImplementation(async (action) => ({ message: "ok", foreign: action.action === "read_file" }));
+    ipc.replies = [{ calls: [call("a", "add_memory_fact", { fact: "x" })] }, { calls: [call("b", "read_file", { path: "/p/a" })] }, { calls: [call("c", "add_memory_fact", { fact: "y" })] }];
+    const turn = ask();
+    await vi.waitFor(() => expect(intel().approvals).toHaveLength(1));
+    intel().answerApproval(intel().approvals[0], "denied");
+    expect((await turn).foreign).toBe(true);
+    expect(ipc.run).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops at once: what waits is declined and nothing else runs", async () => {
+    ipc.replies = [{ calls: [call("a", "run_command", { command: "ls" }), call("b", "create_note", { title: "t", content: "c" })] }];
+    const handle = newTurn();
+    const turn = ask({}, handle);
+    await vi.waitFor(() => expect(intel().approvals).toHaveLength(1));
+    await stopTurn(handle);
+    expect((await turn).stopped).toBe(true);
+    expect(ipc.run).not.toHaveBeenCalled();
+    expect(ipc.stopped).toHaveBeenCalledWith(handle.id);
+    expect(ipc.steps).toHaveLength(1);
+  });
+
+  it("ends after its steps, says so, and leaves the last results in the conversation", async () => {
+    ipc.replies = Array.from({ length: 9 }, (_, i) => ({ calls: [call(`c${i}`, "search_notes", { query: `q${i}` })] }));
+    const turn = await ask({ maxSteps: 3 });
+    expect(ipc.steps).toHaveLength(3);
+    expect(ipc.steps[2].note).toContain("last step");
+    expect(turn.text).toContain("stopped after 3 steps");
+    expect(turn.transcript?.entries).toEqual([{ kind: "results", items: [expect.objectContaining({ id: "c2" })], note: null }]);
+  });
+
+  it("keeps what is there when a later step fails, and reports a first one", async () => {
+    ipc.replies = [{ text: "First.", calls: [call("a", "list_tasks")] }, new Error("offline")];
+    expect(await ask()).toMatchObject({ text: "First.", error: "offline" });
+    ipc.replies = [new Error("offline")];
+    await expect(ask()).rejects.toThrow("offline");
+  });
+
+  it("only looks things up when nobody is there", async () => {
+    ipc.replies = [{ calls: [call("a", "list_tasks"), call("b", "create_note", { title: "t", content: "c" }), call("c", "run_command", { command: "ls" })] }];
+    await ask({ alone: true });
+    expect(ipc.run).toHaveBeenCalledTimes(1);
+    expect(ipc.steps[1].results.map((r) => r.is_error)).toEqual([false, true, true]);
+    expect(intel().approvals).toHaveLength(0);
+  });
+});
+
+describe("a model that writes its calls as text", () => {
+  const block = (json: string) => `\`\`\`action\n${json}\n\`\`\``;
+  const text = (t: string) => ({ native: false, text: t });
+
+  it("is asked again after a look and not after a plain change", async () => {
+    ipc.replies = [text(`I search.\n${block('{"action":"search_notes","query":"rent"}')}`), text(`Noted.\n${block('{"action":"append_daily","content":"x"}')}`)];
+    const turn = await ask({ provider: "ollama" });
+    expect(ipc.steps).toHaveLength(2);
+    expect(ipc.steps[1].results[0]).toMatchObject({ name: "search_notes", content: "data of search_notes" });
+    expect(turn.text).toBe("I search.\n\nNoted.");
+    expect(turn.parts.map((p) => p.kind)).toEqual(["text", "run", "text", "run"]);
+  });
+
+  it("is told what was wrong with a block", async () => {
+    ipc.replies = [text(block("{oops")), text("Sorry.")];
+    await ask({ provider: "ollama" });
+    expect(ipc.steps[1].results[0]).toMatchObject({ is_error: true, content: "An action block is not valid JSON." });
   });
 });

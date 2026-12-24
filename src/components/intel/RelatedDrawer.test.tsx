@@ -8,7 +8,6 @@ import { DEFAULT_INTEL_SETTINGS, useIntelStore } from "../../lib/intelStore";
 import { RELATED_DEBOUNCE_MS } from "../../lib/intel/related";
 import { ToastProvider } from "../../ui";
 import { RelatedStatusItem } from "./RelatedStatusItem";
-import { RelatedContextChip } from "./RelatedContextChip";
 
 const NOTE = `${MOCK_VAULT_ROOT}/03-Resources/Rust Ownership.md`;
 
@@ -16,7 +15,6 @@ function renderItem() {
   return render(
     <ToastProvider>
       <RelatedStatusItem />
-      <RelatedContextChip />
     </ToastProvider>
   );
 }
@@ -87,15 +85,4 @@ describe("Related notes", () => {
     await waitFor(() => expect(useIntelStore.getState().relatedOpen).toBe(false));
   });
 
-  it("focuses the chat context on the note and its related notes", async () => {
-    await loadSuggestions();
-    const chip = screen.getByRole("button", { name: /^Use Rust Ownership and \d+ related notes? as context$/ });
-    const related = useIntelStore.getState().related[NOTE].suggestions.slice(0, 5).map((s) => s.path);
-    fireEvent.click(chip);
-    const { contextNotes, allNotesInContext } = useAetherStore.getState();
-    expect(allNotesInContext).toBe(false);
-    expect([...contextNotes].sort()).toEqual([NOTE, ...related].sort());
-    fireEvent.click(screen.getByRole("button", { name: "Back to all notes as context" }));
-    expect(useAetherStore.getState().allNotesInContext).toBe(true);
-  });
 });

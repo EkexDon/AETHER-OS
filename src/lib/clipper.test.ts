@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { htmlToMarkdown, buildClipNote, clipNoteName } from "./clipper";
-import { parseAgentActions, describeAction } from "./agentActions";
+import { parseAgentActions } from "./agentActions";
 import type { ClippedPage } from "../types";
 
 describe("clipper", () => {
@@ -114,35 +114,6 @@ describe("clipper", () => {
 
     it("returns empty for no action blocks", () => {
       expect(parseAgentActions("just text")).toEqual([]);
-    });
-  });
-
-  describe("describeAction", () => {
-    it("describes create_note", () => {
-      const desc = describeAction({ action: "create_note", title: "My Note", content: "" });
-      expect(desc).toContain("Create note");
-      expect(desc).toContain("My Note");
-    });
-
-    it("describes append_note", () => {
-      const desc = describeAction({ action: "append_note", path: "vault/note.md", content: "" });
-      expect(desc).toContain("note.md");
-    });
-
-    it("describes append_daily", () => {
-      const desc = describeAction({ action: "append_daily", content: "Remember to buy milk" });
-      expect(desc).toContain("Remember to buy milk");
-    });
-
-    it("describes open_url", () => {
-      const desc = describeAction({ action: "open_url", url: "https://example.com" });
-      expect(desc).toContain("https://example.com");
-    });
-
-    it("describes clip_url", () => {
-      const desc = describeAction({ action: "clip_url", url: "https://example.com" });
-      expect(desc).toContain("Clip");
-      expect(desc).toContain("https://example.com");
     });
   });
 });

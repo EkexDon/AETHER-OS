@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Brain, Pencil, Plus, Trash2, Tag } from "lucide-react";
 import { useAetherStore } from "../lib/store";
-import { getMemoryFacts, saveMemoryFact, deleteMemoryFact } from "../lib/ipc";
+import { deleteMemoryFact, getMemoryFacts, saveMemoryFact, updateMemoryFact } from "../lib/ipc";
+import { INSTRUCTION } from "../lib/intel/run/person";
 import type { MemoryFact } from "../types";
 import { Button, EmptyState, IconButton, Input, ListRow, SearchField, ViewHeader, toast } from "../ui";
 
+const shortDay = (day: string | number) => new Date(day).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function MemoryPanel() {
@@ -12,7 +14,7 @@ export function MemoryPanel() {
   const [newFact, setNewFact] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [query, setQuery] = useState("");
-  const [editing, setEditing] = useState<{ fact: string; draft: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
 
   useEffect(() => {
     void getMemoryFacts()
@@ -39,13 +41,14 @@ export function MemoryPanel() {
 
   const handleDelete = async (gone: MemoryFact) => {
     try {
-      setMemoryFacts(await deleteMemoryFact(gone.fact));
+      await deleteMemoryFact(gone.id);
+      setMemoryFacts(await getMemoryFacts());
       toast.success("Forgotten", {
         duration: 8000,
         action: {
           label: "Undo",
           onClick: () =>
-            void saveMemoryFact(gone.fact, gone.category)
+            void saveMemoryFact(gone.fact, gone.category, gone.until ?? null)
               .then(setMemoryFacts)
               .catch((e) => toast.error("Could not bring it back", { description: message(e) })),
         },
@@ -60,9 +63,8 @@ export function MemoryPanel() {
     setEditing(null);
     if (!next || next === old.fact) return;
     try {
-      // Save first: if anything fails, the old fact is still there.
-      if (!known(next)) await saveMemoryFact(next, old.category);
-      setMemoryFacts(await deleteMemoryFact(old.fact));
+      await updateMemoryFact(old.id, next);
+      setMemoryFacts(await getMemoryFacts());
     } catch (e) {
       toast.error("Could not change that", { description: message(e) });
     }
@@ -127,23 +129,23 @@ export function MemoryPanel() {
           <p className="saved-none">Nothing matches “{query.trim()}”.</p>
         ) : (
           <div className="memory-list">
-            {Object.entries(byCategory).map(([category, facts]) => (
+            {Object.entries(byCategory).sort(([a], [b]) => Number(b === INSTRUCTION) - Number(a === INSTRUCTION)).map(([category, facts]) => (
               <section key={category} className="memory-category">
                 <h3 className="ui-section-label memory-category-header">
                   <Tag size={14} />
-                  <span>{category}</span>
+                  <span>{category === INSTRUCTION ? "Standing instructions" : category}</span>
                   <span className="memory-category-count">{facts.length}</span>
                 </h3>
                 <div className="memory-card">
                   {facts.map((f) =>
-                    editing?.fact === f.fact ? (
+                    editing?.id === f.id ? (
                       <Input
-                        key={f.fact}
+                        key={f.id}
                         className="memory-edit"
                         aria-label="Edit fact"
                         autoFocus
                         value={editing.draft}
-                        onChange={(e) => setEditing({ fact: f.fact, draft: e.target.value })}
+                        onChange={(e) => setEditing({ id: f.id, draft: e.target.value })}
                         onBlur={() => void commitEdit(f)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") void commitEdit(f);
@@ -152,18 +154,18 @@ export function MemoryPanel() {
                       />
                     ) : (
                       <ListRow
-                        key={f.fact}
+                        key={f.id}
                         className="memory-fact"
                         title={<span className="memory-fact-text">{f.fact}</span>}
-                        meta={new Date(f.created_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                        onDoubleClick={() => setEditing({ fact: f.fact, draft: f.fact })}
+                        meta={f.until ? `until ${shortDay(f.until)}` : shortDay(f.created_at * 1000)}
+                        onDoubleClick={() => setEditing({ id: f.id, draft: f.fact })}
                         actions={
                           <>
                             <IconButton
                               label="Edit"
                               size="sm"
                               icon={<Pencil size={14} />}
-                              onClick={() => setEditing({ fact: f.fact, draft: f.fact })}
+                              onClick={() => setEditing({ id: f.id, draft: f.fact })}
                             />
                             <IconButton
                               label="Forget this"

@@ -8,6 +8,46 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-24
+
+### New
+
+- **An agent that gets things done.** It works step by step until a request is
+  finished, and shows each step. *Move my overdue tasks to days that have
+  room. Make flashcards from this note. What did I change, and do the tests
+  still pass?*
+- **It sees what you have open.** "This note" and "this paragraph" mean what is
+  on your screen. Chips above the input show what it sees; × takes one away.
+- **Undo.** Every result is a small card to open or to take back.
+- **More it can do:** change and rewrite notes, flashcards, templates, free
+  time, focus timer, web pages, your projects and code, files, clipboard,
+  programs, volume.
+- **Routines.** *Every weekday at 8 tell me what is due.* It does so by itself
+  while AETHER is open; the result is on Today.
+- **It knows you.** It corrects and forgets facts when you say so, and follows
+  standing instructions: *From now on answer in German.*
+- Ask the next question while it still works, or give it more room with
+  *Larger*.
+
+### Changed
+
+- It asks inside the conversation, with the exact command or the changed
+  lines. Closing the panel no longer hides a question that waits.
+- What can be undone it does right away. It asks before commands, removing,
+  moving and uploading, before it changes files, and before it looks into your
+  files or clipboard; then it also says whether that goes to a cloud model.
+- "Always" for commands holds for exactly that command in that folder.
+- Claude gets real tools and keeps the thread of longer work.
+- When Ollama does not have the chosen model, AETHER takes one that is there.
+
+### Security
+
+- Text the agent writes into notes cannot load pictures from the web by
+  itself, which could have carried something out.
+- It opens an address you did not write only with your OK, never pages of this
+  computer or your home network, and no files that hold passwords or keys.
+- Plugins that ask the AI no longer get what the agent knows about you.
+
 ## 0.5.0 — 2026-12-24
 
 ### New

@@ -8,7 +8,6 @@ describe("useAetherStore", () => {
       vaultNotes: [],
       vaultStats: null,
       graph: { nodes: [], edges: [] },
-      agentOutput: "",
       agentContext: [],
       health: null,
       searchResults: [],
@@ -19,12 +18,6 @@ describe("useAetherStore", () => {
       indexing: false,
       busy: false,
     });
-  });
-
-  it("accumulates streamed agent output", () => {
-    useAetherStore.getState().appendAgentOutput("hello ");
-    useAetherStore.getState().appendAgentOutput("world");
-    expect(useAetherStore.getState().agentOutput).toBe("hello world");
   });
 
   it("switches views", () => {

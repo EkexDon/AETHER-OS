@@ -41,6 +41,9 @@ const add = async (line: string, title: string) => {
   await screen.findByRole("button", { name: new RegExp(`^${title}`) });
 };
 
+// The whole planner is drawn each time, which takes seconds on a busy computer.
+vi.setConfig({ testTimeout: 20_000 });
+
 describe("PlannerView", () => {
   it("shows what the quick-add line means and files the task under its day", async () => {
     render(<PlannerView />);

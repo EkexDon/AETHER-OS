@@ -8,13 +8,16 @@ use std::time::Duration;
 
 use anthropic::error::ErrorEvent;
 use anthropic::types::beta::messages::{
-    BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig, BetaStopReason,
-    BetaThinkingConfigAdaptive, MessageCreateParams,
+    BetaCacheControl, BetaContentBlock, BetaContentBlockParam, BetaEffortLevel, BetaFallbacksParam,
+    BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaThinkingConfigAdaptive,
+    BetaTool, BetaToolInputSchema, BetaToolResultBlockParam, BetaToolUnion, MessageCreateParams,
 };
 use anthropic::types::models::ModelListParams;
 use anthropic::{ApiErrorKind, CallError, Client, StreamError};
 
 use crate::engine::error::AetherError;
+use crate::engine::intel::tools;
+use crate::engine::intel::transcript::{Entry, ToolCall, ToolResult, Transcript};
 
 /// Shown wherever Claude is asked without a key.
 pub const MISSING_KEY: &str = "No Claude API key yet. Add it in Settings → Models.";
@@ -61,9 +64,8 @@ pub fn check_key_form(key: &str) -> Result<(), AetherError> {
     Err(AetherError::Message(problem.to_owned()))
 }
 
-fn request(system: &str, user: &str, model: &str) -> MessageCreateParams {
-    let mut params =
-        MessageCreateParams::new(model, [BetaMessageParam::user(user)], MAX_TOKENS).system(system);
+fn request(system: &str, messages: Vec<BetaMessageParam>, model: &str) -> MessageCreateParams {
+    let mut params = MessageCreateParams::new(model, messages, MAX_TOKENS).system(system);
     if !is_older(model) {
         params = params
             .thinking(BetaThinkingConfigAdaptive::new())
@@ -75,6 +77,111 @@ fn request(system: &str, user: &str, model: &str) -> MessageCreateParams {
             .fallbacks(BetaFallbacksParam::Default);
     }
     params
+}
+
+/// The app's tools, in the form the API wants.
+fn tool_params() -> Result<Vec<BetaToolUnion>, AetherError> {
+    tools::offered(false)
+        .map(|tool| {
+            let schema = BetaToolInputSchema::try_from(tool.schema())
+                .map_err(|e| AetherError::InvalidInput(format!("tool {}: {e}", tool.name)))?;
+            Ok(BetaTool::new(&tool.name, schema)
+                .description(&tool.about)
+                .into())
+        })
+        .collect()
+}
+
+fn result_block(result: &ToolResult) -> BetaContentBlockParam {
+    // The API refuses an empty text.
+    let content = if result.content.trim().is_empty() {
+        "(nothing)"
+    } else {
+        &result.content
+    };
+    BetaToolResultBlockParam::new(&result.id)
+        .content(content)
+        .is_error(result.is_error)
+        .into()
+}
+
+/// The conversation as Claude's messages. What was sent once is sent the same
+/// way ever after; Claude's own messages go back exactly as they came.
+fn messages_of(transcript: &Transcript) -> Vec<BetaMessageParam> {
+    let mut native_calls = false;
+    let mut messages = Vec::new();
+    for entry in &transcript.entries {
+        match entry {
+            Entry::User { context, text } if context.is_empty() => {
+                messages.push(BetaMessageParam::user(text.as_str()));
+            }
+            Entry::User { context, text } => {
+                messages.push(BetaMessageParam::user(format!(
+                    "{context}\n\n# The user says\n{text}"
+                )));
+            }
+            Entry::Assistant { text, raw, .. } => {
+                let stored = raw
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str(raw).ok());
+                native_calls = stored.is_some();
+                match stored {
+                    Some(json) => messages.push(BetaMessageParam::from_raw(json)),
+                    None if text.trim().is_empty() => {
+                        messages.push(BetaMessageParam::assistant("(stopped)"));
+                    }
+                    None => messages.push(BetaMessageParam::assistant(text.as_str())),
+                }
+            }
+            Entry::Results { items, note } if native_calls => {
+                let mut blocks: Vec<BetaContentBlockParam> =
+                    items.iter().map(result_block).collect();
+                if let Some(note) = note {
+                    blocks.push(BetaContentBlockParam::text(note.as_str()));
+                }
+                messages.push(BetaMessageParam::user(blocks));
+            }
+            Entry::Results { items, note } => {
+                // Calls another model wrote as text.
+                let mut parts: Vec<String> = items
+                    .iter()
+                    .map(|i| format!("Result of {}:\n{}", i.name, i.content))
+                    .collect();
+                parts.extend(note.clone());
+                messages.push(BetaMessageParam::user(parts.join("\n\n")));
+            }
+        }
+    }
+    messages
+}
+
+/// Take out what the API does not accept back: empty text, and the thinking
+/// and calls of a model that declined before another one took over.
+fn clean(message: &mut BetaMessage) {
+    let takeover = message
+        .content
+        .iter()
+        .rposition(|block| block.kind() == "fallback");
+    let mut index = 0;
+    message.content.retain(|block| {
+        let declined = takeover.is_some_and(|at| index < at);
+        index += 1;
+        match block {
+            BetaContentBlock::Text(text) => !text.text.is_empty(),
+            _ => {
+                !(declined && matches!(block.kind(), "thinking" | "redacted_thinking" | "tool_use"))
+            }
+        }
+    });
+}
+
+/// One message of Claude inside a turn of the agent.
+#[derive(Debug)]
+pub struct ClaudeStep {
+    pub text: String,
+    pub calls: Vec<ToolCall>,
+    /// The whole message, to send back with the next step.
+    pub raw: String,
 }
 
 /// What went wrong, in words that say what to do about it.
@@ -182,13 +289,63 @@ impl ClaudeEngine {
         user_prompt: &str,
         model: &str,
         api_key: &str,
-        mut on_text: F,
+        on_text: F,
     ) -> Result<(), AetherError>
     where
         F: FnMut(String) + Send,
     {
+        let params = request(
+            system_prompt,
+            vec![BetaMessageParam::user(user_prompt)],
+            model,
+        );
+        self.stream(params, api_key, on_text).await.map(|_| ())
+    }
+
+    /// The next step of the agent: text, tool calls or both.
+    pub async fn step<F>(
+        &self,
+        transcript: &Transcript,
+        model: &str,
+        api_key: &str,
+        on_text: F,
+    ) -> Result<ClaudeStep, AetherError>
+    where
+        F: FnMut(String) + Send,
+    {
+        let params = request(&transcript.system, messages_of(transcript), model)
+            .tools(tool_params()?)
+            .cache_control(BetaCacheControl::ephemeral());
+        let mut message = self.stream(params, api_key, on_text).await?;
+        clean(&mut message);
+        let calls = message
+            .tool_uses()
+            .map(|call| {
+                Ok(ToolCall {
+                    id: call.id.clone(),
+                    name: call.name.clone(),
+                    input: call.parse_input().map_err(|e| {
+                        AetherError::Message(format!("Claude sent an incomplete step: {e}"))
+                    })?,
+                })
+            })
+            .collect::<Result<_, AetherError>>()?;
+        let text = message.text();
+        let raw = serde_json::to_string(&BetaMessageParam::from(message))
+            .map_err(|e| AetherError::Message(format!("Claude: {e}")))?;
+        Ok(ClaudeStep { text, calls, raw })
+    }
+
+    async fn stream<F>(
+        &self,
+        params: MessageCreateParams,
+        api_key: &str,
+        mut on_text: F,
+    ) -> Result<BetaMessage, AetherError>
+    where
+        F: FnMut(String) + Send,
+    {
         let client = self.client(api_key)?;
-        let params = request(system_prompt, user_prompt, model);
         let mut stream = client
             .beta()
             .messages()
@@ -209,7 +366,7 @@ impl ClaudeEngine {
             Some(BetaStopReason::MaxTokens) => Err(AetherError::Message(
                 "Claude's answer was too long and is cut off. Ask for a shorter one.".to_owned(),
             )),
-            _ => Ok(()),
+            _ => Ok(message),
         }
     }
 }
@@ -468,5 +625,166 @@ mod tests {
         let engine = ClaudeEngine::with_base_url(format!("http://127.0.0.1:{port}"));
         let error = engine.list_models(KEY).await.expect_err("offline");
         assert!(error.to_string().contains("not reachable"), "{error}");
+    }
+
+    /// Claude thinks, says a word and asks for two tools.
+    fn with_calls() -> String {
+        let block = |index: usize, start: &str, delta: &str| {
+            [
+                (
+                    "content_block_start",
+                    format!(
+                        r#"{{"type":"content_block_start","index":{index},"content_block":{start}}}"#
+                    ),
+                ),
+                (
+                    "content_block_delta",
+                    format!(r#"{{"type":"content_block_delta","index":{index},"delta":{delta}}}"#),
+                ),
+                (
+                    "content_block_stop",
+                    format!(r#"{{"type":"content_block_stop","index":{index}}}"#),
+                ),
+            ]
+        };
+        let mut parts = vec![(START.0, START.1.to_owned())];
+        parts.extend(block(
+            0,
+            r#"{"type":"thinking","thinking":"","signature":""}"#,
+            r#"{"type":"signature_delta","signature":"sig=="}"#,
+        ));
+        parts.extend(block(
+            1,
+            r#"{"type":"text","text":""}"#,
+            r#"{"type":"text_delta","text":"Let me look."}"#,
+        ));
+        parts.extend(block(
+            2,
+            r#"{"type":"tool_use","id":"t1","name":"read_note","input":{}}"#,
+            r#"{"type":"input_json_delta","partial_json":"{\"path\":\"Plan\",\"from_line\":3}"}"#,
+        ));
+        parts.extend(block(
+            3,
+            r#"{"type":"tool_use","id":"t2","name":"list_tasks","input":{}}"#,
+            r#"{"type":"input_json_delta","partial_json":"{}"}"#,
+        ));
+        parts.push(("message_delta", r#"{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":7}}"#.to_owned()));
+        parts.push(("message_stop", r#"{"type":"message_stop"}"#.to_owned()));
+        let parts: Vec<(&str, &str)> = parts.iter().map(|(n, d)| (*n, d.as_str())).collect();
+        events(&parts)
+    }
+
+    #[tokio::test]
+    async fn a_step_brings_tool_calls_and_goes_back_exactly_as_it_came() {
+        let mut transcript = Transcript {
+            system: "You are AETHER.".into(),
+            ..Transcript::default()
+        };
+        transcript.push_user("# Now\nMonday".into(), "What is my plan?".into());
+
+        let (engine, received) = server("200 OK", "text/event-stream", &with_calls());
+        let mut said = String::new();
+        let step = engine
+            .step(&transcript, "claude-opus-5-6", KEY, |t| said.push_str(&t))
+            .await
+            .expect("step");
+        assert_eq!(
+            (said.as_str(), step.text.as_str()),
+            ("Let me look.", "Let me look.")
+        );
+        assert_eq!(step.calls.len(), 2);
+        assert_eq!(step.calls[0].name, "read_note");
+        assert_eq!(step.calls[0].input["from_line"], 3);
+
+        let first = body_of(&received.recv().expect("request"));
+        let tools = first["tools"].as_array().expect("tools");
+        assert_eq!(tools.len(), tools::offered(false).count());
+        assert_eq!(tools[0]["name"], "search_notes");
+        assert_eq!(tools[0]["input_schema"]["required"][0], "query");
+        assert_eq!(first["cache_control"]["type"], "ephemeral");
+        assert!(first.get("tool_choice").is_none());
+
+        // The next step carries the message unchanged, then all results.
+        transcript.entries.push(Entry::Assistant {
+            text: step.text,
+            calls: step.calls,
+            raw: Some(step.raw),
+        });
+        transcript.answer_open_calls(
+            vec![ToolResult {
+                id: "t1".into(),
+                name: "read_note".into(),
+                content: String::new(),
+                is_error: false,
+            }],
+            Some("Last step.".into()),
+        );
+        let (engine, received) = server("200 OK", "text/event-stream", &answer("end_turn"));
+        engine
+            .step(&transcript, "claude-opus-5-6", KEY, |_| {})
+            .await
+            .expect("second step");
+        let second = body_of(&received.recv().expect("request"));
+        assert_eq!(second["system"], first["system"]);
+        assert_eq!(second["tools"], first["tools"]);
+        assert_eq!(second["messages"][0], first["messages"][0]);
+        let claude = &second["messages"][1]["content"];
+        assert_eq!(claude[0]["type"], "thinking");
+        assert_eq!(claude[0]["signature"], "sig==");
+        assert_eq!(
+            claude[2]["input"].to_string(),
+            r#"{"path":"Plan","from_line":3}"#
+        );
+        let results = &second["messages"][2]["content"];
+        assert_eq!(results[0]["tool_use_id"], "t1");
+        assert!(results[0]["content"].to_string().contains("(nothing)"));
+        assert_eq!(results[1]["tool_use_id"], "t2");
+        assert_eq!(results[1]["is_error"], true);
+        assert_eq!(results[2]["text"], "Last step.");
+    }
+
+    #[test]
+    fn what_a_declining_model_left_behind_is_not_sent_back() {
+        let mut message = serde_json::from_value::<BetaMessage>(serde_json::json!({
+            "id": "m", "type": "message", "role": "assistant", "model": "claude-opus-4-8",
+            "stop_reason": "end_turn", "stop_sequence": null,
+            "usage": { "input_tokens": 1, "output_tokens": 1 },
+            "content": [
+                { "type": "thinking", "thinking": "", "signature": "a" },
+                { "type": "text", "text": "Half" },
+                { "type": "fallback", "from": { "model": "claude-opus-5-6" }, "to": { "model": "claude-opus-4-8" }, "trigger": { "type": "refusal", "category": null } },
+                { "type": "thinking", "thinking": "", "signature": "b" },
+                { "type": "text", "text": "" },
+                { "type": "text", "text": "Whole" }
+            ]
+        }))
+        .expect("message");
+        clean(&mut message);
+        let kinds: Vec<&str> = message.content.iter().map(|b| b.kind()).collect();
+        assert_eq!(kinds, ["text", "fallback", "thinking", "text"]);
+    }
+
+    #[test]
+    fn a_chat_from_another_model_goes_on_with_claude() {
+        let mut t = Transcript::default();
+        t.push_user(String::new(), "Hi".into());
+        t.entries.push(Entry::Assistant {
+            text: String::new(),
+            calls: vec![],
+            raw: None,
+        });
+        t.entries.push(Entry::Results {
+            items: vec![ToolResult {
+                id: "x".into(),
+                name: "read_note".into(),
+                content: "text".into(),
+                is_error: false,
+            }],
+            note: None,
+        });
+        let json = serde_json::to_value(messages_of(&t)).expect("json");
+        assert!(json[1].to_string().contains("(stopped)"));
+        assert!(json[2].to_string().contains("Result of read_note"));
+        assert!(!json[2].to_string().contains("tool_result"));
     }
 }

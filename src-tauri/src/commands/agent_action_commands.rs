@@ -4,11 +4,41 @@
 
 use tauri::State;
 
-use crate::engine::aether_notes::AetherNote;
 use crate::engine::error::AetherError;
-use crate::engine::memory_store::MemoryFact;
 use crate::engine::web_clipper::ClippedPage;
 use crate::AppState;
+
+const PRIVATE_ADDRESS: &str = "The agent does not read pages of this computer or the home network.";
+
+/// Services on this computer or in the home network often trust whoever asks,
+/// so the agent keeps out of them.
+fn is_private_address(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url.trim()) else {
+        return false; // The clipper explains what is wrong with it.
+    };
+    match url.host() {
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_lowercase();
+            name == "localhost"
+                || [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
+                    .iter()
+                    .any(|end| name.ends_with(end))
+        }
+        Some(url::Host::Ipv4(ip)) => is_private_v4(ip),
+        Some(url::Host::Ipv6(ip)) => {
+            ip.to_ipv4_mapped().is_some_and(is_private_v4)
+                || ip.is_loopback()
+                || ip.is_unspecified()
+                || matches!(ip.segments()[0] & 0xfe00, 0xfc00)
+                || matches!(ip.segments()[0] & 0xffc0, 0xfe80)
+        }
+        None => false,
+    }
+}
+
+fn is_private_v4(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
+}
 
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -18,10 +48,6 @@ pub enum AgentActionResult {
     /// `ClipUrl` returned the extracted page; the frontend should now do
     /// HTML→Markdown and call `cmd_create_note` to write the note.
     ClippedPage { path: ClippedPage },
-    /// `AddMemoryFact` succeeded — returns the updated fact list.
-    FactSaved { fact: MemoryFact },
-    /// `SaveAetherNote` succeeded — returns the new AETHER Note.
-    AetherNoteSaved { note: AetherNote },
 }
 
 /// Open a URL in the system browser. Used by `AgentAction::OpenUrl`.
@@ -44,42 +70,45 @@ pub async fn cmd_agent_clip_url(
     state: State<'_, AppState>,
     url: String,
 ) -> Result<AgentActionResult, String> {
+    if is_private_address(&url) {
+        return Err(PRIVATE_ADDRESS.to_owned());
+    }
     let page = state.clipper.clip(&url).await.map_err(|e| e.to_string())?;
+    // A public address may lead to a private one.
+    if is_private_address(&page.url) {
+        return Err(PRIVATE_ADDRESS.to_owned());
+    }
     Ok(AgentActionResult::ClippedPage { path: page })
 }
 
-/// Save a fact to the agent's memory store. Used by
-/// `AgentAction::AddMemoryFact`.
-#[tauri::command]
-pub async fn cmd_agent_add_memory_fact(
-    state: State<'_, AppState>,
-    fact: String,
-    category: String,
-) -> Result<AgentActionResult, String> {
-    let facts = state
-        .memory
-        .save_fact(&fact, &category)
-        .map_err(|e| e.to_string())?;
-    // Return the just-saved fact (last in the list).
-    let saved = facts
-        .last()
-        .cloned()
-        .ok_or_else(|| "memory store returned no fact".to_string())?;
-    Ok(AgentActionResult::FactSaved { fact: saved })
-}
+#[cfg(test)]
+mod tests {
+    use super::is_private_address;
 
-/// Save the current AI answer to the AETHER Notes library. Used by
-/// `AgentAction::SaveAetherNote`. The frontend is responsible for
-/// composing the title + content; we just persist.
-#[tauri::command]
-pub async fn cmd_agent_save_aether_note(
-    state: State<'_, AppState>,
-    title: String,
-    content: String,
-) -> Result<AgentActionResult, String> {
-    let note = state
-        .aether_notes
-        .create(&title, &content, "", Vec::new())
-        .map_err(|e| e.to_string())?;
-    Ok(AgentActionResult::AetherNoteSaved { note })
+    #[test]
+    fn the_home_network_is_off_limits() {
+        for url in [
+            "http://localhost:11434/api/tags",
+            "http://LOCALHOST./",
+            "http://127.0.0.1",
+            "http://192.168.0.1/admin",
+            "http://10.1.2.3",
+            "http://169.254.169.254/latest/meta-data",
+            "http://[::1]:3000",
+            "http://[::ffff:127.0.0.1]/",
+            "http://[fe80::1]/",
+            "http://nas.local/",
+            "http://2130706433/",
+        ] {
+            assert!(is_private_address(url), "{url}");
+        }
+        for url in [
+            "https://example.com",
+            "http://8.8.8.8/",
+            "https://localhost.example.com",
+            "nonsense",
+        ] {
+            assert!(!is_private_address(url), "{url}");
+        }
+    }
 }

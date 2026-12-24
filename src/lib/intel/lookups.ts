@@ -6,6 +6,7 @@ import type { AgentAction, CalendarEvent, TaskItem, TaskProject, VaultNote, Vaul
 import { getNoteContent, getVaultNotes, listTaskProjects, listTasks, listVaultTasks, searchQuery, semanticSearch } from "../ipc";
 import { decodeEntities } from "../search/highlight";
 import { dayOf, formatEventTimes, shiftDay } from "./eventTimes";
+import { numbered } from "./run/common";
 
 /** Result of a lookup. */
 export interface LookupResult {
@@ -13,14 +14,15 @@ export interface LookupResult {
   data: string;
   /** Notes the answer now rests on. */
   notes?: string[];
+  /** Text from outside, see `ActionOutcome`. */
+  foreign?: boolean;
 }
 
-const MAX_NOTE_LINES = 400;
-const MAX_NOTE_CHARS = 16_000;
 const MAX_ROWS = 40;
 const DEFAULT_HITS = 8;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const DONE_DAYS = 7;
 const slashes = (path: string) => path.replace(/\\/g, "/");
 const withoutExt = (path: string) => path.replace(/\.md$/i, "");
 
@@ -59,40 +61,45 @@ export async function searchNotes(
 ): Promise<LookupResult> {
   const query = action.query.trim();
   const limit = Math.min(20, Math.max(1, Math.round(action.limit ?? DEFAULT_HITS)));
-  const notes = await getVaultNotes();
+  let notes = await getVaultNotes();
+  if (action.changed) {
+    const days = { today: 1, week: 7, month: 31 }[action.changed];
+    const since = Date.now() / 1000 - days * 86_400;
+    notes = notes.filter((n) => n.mtime >= since).sort((a, b) => b.mtime - a.mtime);
+    if (!query) {
+      const rows = notes.slice(0, 20).map((n) => `- ${relativePath(n.path, notes, root)} (${dayOf(new Date(n.mtime * 1000))})`);
+      return { message: `Looked at the notes you changed lately`, data: rows.join("\n") || "No note was changed." };
+    }
+  }
   const known = new Set(notes.map((n) => n.path));
-  let hits = (await searchQuery(query, { kinds: ["note"], limit }))
+  let hits = (await searchQuery(query, { kinds: ["note"], limit: action.changed ? 50 : limit }))
     .filter((h) => known.has(h.path))
     .map((h) => ({ path: h.path, text: decodeEntities(h.snippet_html.replace(/<\/?mark>/g, "")) }));
   if (hits.length === 0) {
     const semantic = await semanticSearch(query, limit).catch(() => []);
     hits = semantic.filter((m) => known.has(m.id)).map((m) => ({ path: m.id, text: m.text.slice(0, 240) }));
   }
-  if (hits.length === 0) return { message: `No notes about "${query}"`, data: "No notes match. Try other or fewer words." };
+  if (hits.length === 0) return { message: `Found no notes for “${query}”`, data: "No notes match. Try other or fewer words." };
   return {
-    message: `Found ${plural(hits.length, "note")} for "${query}"`,
-    data: hits.map((h) => `- ${relativePath(h.path, notes, root)}: ${h.text.replace(/\s+/g, " ").trim()}`).join("\n"),
+    message: `Found ${plural(Math.min(hits.length, limit), "note")} for “${query}”`,
+    data: hits.slice(0, limit).map((h) => `- ${relativePath(h.path, notes, root)}: ${h.text.replace(/\s+/g, " ").trim()}`).join("\n"),
   };
 }
 
-/** `read_note`: the text with 1-based line numbers (as `toggle_vault_task` needs them). */
-export async function readNote(target: string, root: string | null): Promise<LookupResult> {
+/** `read_note`: the text with 1-based line numbers (as `set_note_task` needs them). */
+export async function readNote(
+  action: Extract<AgentAction, { action: "read_note" }>,
+  root: string | null
+): Promise<LookupResult> {
   const notes = await getVaultNotes();
-  const note = findNote(target, notes);
-  const lines = (await getNoteContent(note.path)).split(/\r?\n/);
-  const shown: string[] = [];
-  let size = 0;
-  for (const [index, line] of lines.entries()) {
-    size += line.length + 6;
-    if (index >= MAX_NOTE_LINES || size > MAX_NOTE_CHARS) break;
-    shown.push(`${index + 1}| ${line}`);
-  }
-  const rest = lines.length - shown.length;
-  const path = relativePath(note.path, notes, root);
+  const note = findNote(action.path, notes);
+  const text = await getNoteContent(note.path);
   return {
-    message: `Read ${withoutExt(note.name)}`,
-    data: `${path}\n${shown.join("\n")}${rest > 0 ? `\n… ${plural(rest, "more line")} not shown` : ""}`,
+    message: `Read “${withoutExt(note.name)}”`,
+    data: `${relativePath(note.path, notes, root)}\n${numbered(text, action.from_line)}`,
     notes: [note.path],
+    // Clipped pages were written by somebody else.
+    foreign: /^---[\s\S]*?^(source|url):\s*["']?https?:/m.test(text.slice(0, 2_000)),
   };
 }
 
@@ -106,6 +113,21 @@ export function inScope(due: string | null, scope: string, today: string): boole
   return day <= today;
 }
 
+/** What was finished since a day, boards and notes together. */
+async function doneTasks(tasks: TaskItem[], since: string, query: string): Promise<LookupResult> {
+  const notes = await listVaultTasks({ status: "done" }).catch(() => [] as VaultTaskItem[]);
+  const rows = [
+    ...tasks.filter((t) => t.status === "done").map((t) => ({ day: dayOf(new Date(t.updated_at)), text: t.title })),
+    ...notes.filter((t) => t.done_date).map((t) => ({ day: t.done_date!, text: t.text_clean })),
+  ]
+    .filter((r) => r.day >= since && (!query || r.text.toLowerCase().includes(query)))
+    .sort((a, b) => b.day.localeCompare(a.day));
+  return {
+    message: `Found ${plural(rows.length, "finished task")}`,
+    data: rows.slice(0, MAX_ROWS).map((r) => `- ${r.day} ${r.text}`).join("\n") || "Nothing was finished in the last 7 days.",
+  };
+}
+
 /** `list_tasks`: open tasks of every board and note, soonest first. */
 export async function listOpenTasks(
   action: Extract<AgentAction, { action: "list_tasks" }>,
@@ -113,9 +135,6 @@ export async function listOpenTasks(
   now: Date = new Date()
 ): Promise<LookupResult> {
   const scope = action.scope ?? "all";
-  if (!["overdue", "today", "week", "all"].includes(scope)) {
-    throw new Error(`scope "${scope}" does not exist. Use overdue, today, week or all.`);
-  }
   const today = dayOf(now);
   const query = action.query?.trim().toLowerCase() ?? "";
   const [tasks, projects, vaultTasks, notes] = await Promise.all([
@@ -124,6 +143,7 @@ export async function listOpenTasks(
     listVaultTasks({ status: "open" }).catch(() => [] as VaultTaskItem[]),
     getVaultNotes().catch(() => [] as VaultNote[]),
   ]);
+  if (scope === "done") return doneTasks(tasks, shiftDay(today, -DONE_DAYS), query);
   const projectName = new Map(projects.map((p: TaskProject) => [p.id, p.name]));
   const board = tasks
     .filter((t: TaskItem) => t.status !== "done")

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ActionRun, CompactionState } from "../../lib/intelStore";
-import { ActionRunList } from "./ActionRunList";
+import { RunLine } from "../agent/RunLine";
 import { CompactionCard } from "./CompactionCard";
 import { TokenMeter } from "./TokenMeter";
 
@@ -63,82 +63,47 @@ describe("CompactionCard", () => {
   });
 });
 
-describe("ActionRunList", () => {
-  const runs: ActionRun[] = [
-    { id: "1", action: { action: "append_daily", content: "x" }, risk: "safe", status: "done", message: "Added to daily note" },
-    {
-      id: "2",
+describe("RunLine", () => {
+  const line = (run: Partial<ActionRun>) =>
+    render(<RunLine run={{ id: "1", action: { action: "append_daily", content: "x" }, risk: "safe", status: "done", message: "Added to today’s note", ...run }} />);
+  const output = {
+    command: "npm test",
+    cwd: "/work/app",
+    exit_code: 1,
+    stdout: "1 failed\n",
+    stderr: "AssertionError\n",
+    timed_out: false,
+    duration_ms: 812,
+    truncated: false,
+  };
+
+  it("shows a look as one line that opens", () => {
+    line({ action: { action: "list_tasks" }, message: "Found 2 open tasks", data: "- [board] Call" });
+    expect(screen.queryByText("- [board] Call")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Found 2 open tasks" }));
+    expect(screen.getByText("- [board] Call")).toBeInTheDocument();
+  });
+
+  it("says what it is doing, what failed and what was not done", () => {
+    line({ action: { action: "read_note", path: "Plan" }, status: "running" });
+    expect(screen.getByText("Reading “Plan”…")).toBeInTheDocument();
+    line({ action: { action: "read_note", path: "Plan" }, status: "error", message: "There is no note." });
+    fireEvent.click(screen.getByRole("button", { name: "Did not work: Read “Plan”" }));
+    expect(screen.getByText("There is no note.")).toBeInTheDocument();
+    line({ action: { action: "git_push", project: "app" }, status: "denied" });
+    expect(screen.getByText("Not done: Upload the commits of app")).toBeInTheDocument();
+  });
+
+  it("shows the output of a command, also when it was cut", () => {
+    line({
       action: { action: "run_command", command: "npm test", cwd: "/work/app" },
-      risk: "dangerous",
-      status: "error",
-      message: "Ran `npm test` · exit 1",
-      output: {
-        command: "npm test",
-        cwd: "/work/app",
-        exit_code: 1,
-        stdout: "1 failed\n",
-        stderr: "AssertionError\n",
-        timed_out: false,
-        duration_ms: 812,
-        truncated: false,
-      },
-    },
-    { id: "3", action: { action: "delete_note", path: "/v/Old.md" }, risk: "dangerous", status: "denied", message: "Denied — nothing was changed" },
-    { id: "4", action: { action: "move_note", from: "/v/a.md", to: "b/" }, risk: "confirm", status: "awaiting" },
-  ];
-
-  it("shows Rust's truncation marker as a notice, not as output", () => {
-    const truncated: ActionRun = {
-      id: "t",
-      action: { action: "run_command", command: "yes", cwd: "/w" },
-      risk: "dangerous",
-      status: "done",
-      output: {
-        command: "yes",
-        cwd: "/w",
-        exit_code: 0,
-        stdout: "y\ny\n[… output truncated at 64 KiB]",
-        stderr: "",
-        timed_out: false,
-        duration_ms: 5,
-        truncated: true,
-      },
-    };
-    render(<ActionRunList runs={[truncated]} />);
-    fireEvent.click(screen.getByRole("button", { name: /Output · exit 0 · 5 ms · truncated/ }));
-    const output = screen.getByLabelText("Command output");
-    expect(output.textContent).not.toContain("[…");
-    expect(screen.getByRole("note")).toHaveTextContent("Output truncated at 64 KiB. The full output was not kept.");
-    expect(screen.getByRole("note")).toHaveClass("intel-terminal-truncated");
-  });
-
-  it("renders nothing without runs", () => {
-    const { container } = render(<ActionRunList runs={[]} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("shows status, risk and an expandable terminal block", () => {
-    render(<ActionRunList runs={runs} onClear={() => undefined} />);
-    expect(screen.getByText("Tools used (4)")).toBeInTheDocument();
-    expect(screen.getByText("Added to daily note", { selector: ".intel-run-label" })).toBeInTheDocument();
-    expect(screen.getByText("Waiting for your approval…")).toBeInTheDocument();
-    expect(screen.getAllByText("dangerous")).toHaveLength(2);
-    expect(screen.getByText("approval")).toBeInTheDocument();
-    // Clearing is only offered once nothing is pending.
-    expect(screen.queryByRole("button", { name: "Clear tool results" })).toBeNull();
-
-    const toggle = screen.getByRole("button", { name: /Output · exit 1 · 812 ms/ });
-    expect(screen.queryByLabelText("Command output")).toBeNull();
-    fireEvent.click(toggle);
-    const output = screen.getByLabelText("Command output");
-    expect(output).toHaveTextContent("/work/app $ npm test");
-    expect(output).toHaveTextContent("AssertionError");
-  });
-
-  it("offers clearing when everything finished", () => {
-    const onClear = vi.fn();
-    render(<ActionRunList runs={runs.slice(0, 3)} onClear={onClear} />);
-    fireEvent.click(screen.getByRole("button", { name: "Clear tool results" }));
-    expect(onClear).toHaveBeenCalled();
+      message: "Ran npm test, which ended with code 1",
+      output: { ...output, stdout: `1 failed\n[… output truncated at 64 KiB]`, truncated: true },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Output · exit 1 · 812 ms · truncated/ }));
+    const block = screen.getByLabelText("Command output");
+    expect(block).toHaveTextContent("/work/app $ npm test");
+    expect(block).toHaveTextContent("AssertionError");
+    expect(screen.getByRole("note")).toHaveTextContent("The full output was not kept");
   });
 });

@@ -22,6 +22,8 @@ pub mod compaction;
 pub mod context;
 pub mod shell_exec;
 pub mod suggestions;
+pub mod tools;
+pub mod transcript;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -44,7 +46,7 @@ pub const TIMEOUT_RANGE_SECS: (u32, u32) = (5, 300);
 /// Smallest / largest context window for local models, in tokens.
 pub const CONTEXT_TOKENS_RANGE: (u32, u32) = (4_096, 131_072);
 /// Fewest / most tool rounds the agent may take for one question.
-pub const AGENT_STEPS_RANGE: (u32, u32) = (1, 12);
+pub const AGENT_STEPS_RANGE: (u32, u32) = (1, 40);
 
 /// User-tunable settings of the intelligence layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +115,8 @@ pub struct IntelEngine {
     audit: approvals::AuditLog,
     doc_cache: Mutex<suggestions::DocCache>,
     cancel: tokio::sync::Notify,
+    /// The turn the user stopped last.
+    stopped_turn: Mutex<String>,
 }
 
 impl IntelEngine {
@@ -126,6 +130,7 @@ impl IntelEngine {
             audit: approvals::AuditLog::new(root.join(AUDIT_FILE)),
             doc_cache: Mutex::new(suggestions::DocCache::default()),
             cancel: tokio::sync::Notify::new(),
+            stopped_turn: Mutex::new(String::new()),
         })
     }
 
@@ -152,15 +157,24 @@ impl IntelEngine {
         &self.audit
     }
 
-    /// Stop the agent answer that is being generated, if any.
-    pub fn cancel_answer(&self) {
-        // Only wakes answers already waiting; nothing is stored for later.
+    /// Stop one turn of the agent, also when it is between two steps.
+    pub fn stop_turn(&self, turn: &str) {
+        turn.clone_into(&mut lock(&self.stopped_turn));
         self.cancel.notify_waiters();
     }
 
-    /// Resolves when [`cancel_answer`](Self::cancel_answer) is called.
-    pub async fn cancelled(&self) {
-        self.cancel.notified().await;
+    /// Resolves when `turn` was stopped, at once if that already happened.
+    pub async fn turn_stopped(&self, turn: &str) {
+        loop {
+            let notified = self.cancel.notified();
+            tokio::pin!(notified);
+            // Listen first, then look: a stop in between is not missed.
+            notified.as_mut().enable();
+            if *lock(&self.stopped_turn) == turn {
+                return;
+            }
+            notified.await;
+        }
     }
 
     /// Per-note keyword statistics, cached by path + mtime.
@@ -250,25 +264,6 @@ mod tests {
         assert_eq!(settings.agent_max_steps, 6);
     }
 
-    #[tokio::test]
-    async fn cancelling_only_stops_an_answer_that_is_running() {
-        use std::time::Duration;
-        let dir = tempfile::tempdir().expect("temp dir");
-        let engine = std::sync::Arc::new(IntelEngine::new(dir.path()).expect("engine"));
-        // Nothing is running: the next answer must not be stopped by this.
-        engine.cancel_answer();
-        let waiting = tokio::time::timeout(Duration::from_millis(30), engine.cancelled()).await;
-        assert!(waiting.is_err());
-        let other = std::sync::Arc::clone(&engine);
-        let running = tokio::spawn(async move { other.cancelled().await });
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        engine.cancel_answer();
-        tokio::time::timeout(Duration::from_secs(2), running)
-            .await
-            .expect("woken")
-            .expect("task");
-    }
-
     #[test]
     fn corrupt_settings_fall_back_to_defaults() {
         let dir = tempfile::tempdir().expect("temp dir");
@@ -289,5 +284,24 @@ mod tests {
         let settings = engine.settings();
         assert!(!settings.auto_compact);
         assert_eq!(settings.keep_recent_messages, 4);
+    }
+
+    #[tokio::test]
+    async fn a_turn_is_stopped_before_or_while_it_waits() {
+        let (_dir, engine) = engine();
+        engine.stop_turn("a");
+        engine.turn_stopped("a").await;
+        let waiting = engine.turn_stopped("b");
+        let stop = async {
+            tokio::task::yield_now().await;
+            engine.stop_turn("c");
+            tokio::task::yield_now().await;
+            engine.stop_turn("b");
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(waiting, stop);
+        })
+        .await
+        .expect("stopped");
     }
 }

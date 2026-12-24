@@ -5,7 +5,7 @@
  * arguments and results are deep-copied (as if serialised), `()` results
  * become `null`, failures reject with the error *string* (like a Rust
  * `Err(String)`), and every call takes a few milliseconds. `mockEvents`
- * replaces Tauri events for streaming (`llm-stream-chunk`,
+ * replaces Tauri events for streaming (`agent-stream`,
  * `terminal-output`, …).
  *
  * This module is only reachable through a dynamic import guarded by
@@ -16,6 +16,7 @@
  */
 import { aetherNotesHandlers } from "./aetherNotes";
 import { agentActionsHandlers } from "./agentActions";
+import { agentHandlers } from "./agent";
 import { aiHandlers } from "./ai";
 import { appHandlers } from "./app";
 import { browserHandlers } from "./browser";
@@ -63,6 +64,7 @@ export type { MockArgs, MockHandler, MockHandlerMap } from "./runtime";
 export const mockHandlers: MockHandlerMap = {
   ...vaultHandlers,
   ...aiHandlers,
+  ...agentHandlers,
   ...aetherNotesHandlers,
   ...projectsHandlers,
   ...memoryHandlers,

@@ -890,3 +890,43 @@ html[data-focus="true"] .app-shell {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* What the agent worked out by itself */
+.today-routine {
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-elevated);
+  box-shadow: 0 0 0 1px var(--color-border), var(--shadow-sm);
+}
+
+.today-routine > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.today-routine > header h2 {
+  font-size: var(--text-md);
+}
+
+.today-routine > header span:last-child {
+  margin-left: auto;
+  color: var(--color-fg-tertiary);
+  font-size: var(--text-sm);
+}
+
+.today-routine > .md-render {
+  margin-top: var(--space-2);
+}
+
+.today-routine-problem {
+  margin-top: var(--space-2);
+  color: var(--color-fg-secondary);
+}
+
+.today-routine > footer {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}

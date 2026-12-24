@@ -4,7 +4,7 @@ import { inProcessWorkerDeps } from "./testHarness";
 import { resetPluginsStoreForTests, usePluginsStore } from "../pluginsStore";
 import { useAetherStore } from "../store";
 import { getCommands } from "../commands/registry";
-import { mockEvents, mockHandlers, resetMockState, setMockLatency } from "../mock/backend";
+import { mockHandlers, resetMockState, setMockLatency } from "../mock/backend";
 import { mockVault } from "../mock/vaultStore";
 import { MOCK_VAULT_ROOT } from "../mock/fixtures/vault";
 import { localDate } from "../mock/runtime";
@@ -43,7 +43,6 @@ beforeEach(() => {
     noteContent: null,
     noteDirty: false,
     busy: false,
-    agentOutput: "",
     view: "dashboard",
   });
 });
@@ -125,13 +124,11 @@ describe("PluginHost with the bundled examples", () => {
   });
 
   it("daily review asks the AI with today's note and writes ## Review", async () => {
-    const original = mockHandlers.cmd_agent_query_with_notes;
+    const original = mockHandlers.cmd_ai_answer;
     const calls: unknown[] = [];
-    mockHandlers.cmd_agent_query_with_notes = async (args) => {
+    mockHandlers.cmd_ai_answer = async (args) => {
       calls.push(args.notePaths);
-      expect(useAetherStore.getState().busy).toBe(true);
-      mockEvents.emit("llm-stream-chunk", "- Shipped the plugin host\n");
-      mockEvents.emit("llm-stream-chunk", "- Tomorrow: write the docs");
+      return "- Shipped the plugin host\n- Tomorrow: write the docs";
     };
     try {
       const running = await startHost();
@@ -143,25 +140,14 @@ describe("PluginHost with the bundled examples", () => {
       const content = mockVault.read(dailyPath());
       expect(content).toContain("## Review\n\n- Shipped the plugin host\n- Tomorrow: write the docs\n");
       expect(content).toContain("## Focus");
-      expect(useAetherStore.getState().busy).toBe(false);
-      expect(useAetherStore.getState().agentOutput).toBe("");
       expect(useAetherStore.getState().selectedNotePath).toBe(dailyPath());
 
       // Running it again replaces the review instead of adding a second one.
       await running.runCommand(DAILY_REVIEW, "run");
       expect(mockVault.read(dailyPath()).match(/## Review/g)).toHaveLength(1);
     } finally {
-      mockHandlers.cmd_agent_query_with_notes = original;
+      mockHandlers.cmd_ai_answer = original;
     }
-  });
-
-  it("refuses AI queries while the agent panel is answering", async () => {
-    const running = await startHost();
-    await store().grantAndEnable(DAILY_REVIEW, ["vault:read", "vault:write", "ai:query", "ui:commands"]);
-    await waitForCommand(`plugin:${DAILY_REVIEW}:run`);
-    useAetherStore.setState({ busy: true });
-    await expect(running.runCommand(DAILY_REVIEW, "run")).rejects.toThrow("The AI agent is busy");
-    expect(useAetherStore.getState().busy).toBe(true);
   });
 
   it("fetches through the backend for plugins with a net:fetch grant", async () => {

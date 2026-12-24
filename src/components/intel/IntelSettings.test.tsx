@@ -46,7 +46,7 @@ describe("IntelSettings", () => {
   it("lists and revokes allow rules", async () => {
     useIntelStore.getState().addAllowRule({ action: "run_command", command: "ls", cwd: "/work/app" });
     renderSettings();
-    expect(await screen.findByText("Shell commands in /work/app")).toBeInTheDocument();
+    expect(await screen.findByText("ls in /work/app")).toBeInTheDocument();
     expect(screen.getByText("this session")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Revoke rule" }));
     expect(useIntelStore.getState().allowRules).toHaveLength(0);

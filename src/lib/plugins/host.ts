@@ -21,9 +21,8 @@
 import { Blocks } from "lucide-react";
 import type { PluginInfo } from "../../types";
 import {
-  agentQueryWithNotes,
+  aiAnswer,
   getVaultNotes,
-  onStreamChunk,
   pluginFetch,
   pluginNoteCreate,
   pluginStorageGet,
@@ -637,36 +636,19 @@ export class PluginHost {
   }
 
   /**
-   * `api.ai.query`: runs through the agent's streaming channel, one query
-   * at a time, and only while the agent panel is idle (both share the
-   * `llm-stream-chunk` stream).
+   * `api.ai.query`: one query at a time. The model gets no tools and none
+   * of what the agent remembers about the person.
    */
   private aiQuery(plugin: RunningPlugin, prompt: string, notes: string[]): Promise<string> {
     const id = plugin.info.manifest.id;
     if (notes.length > 0) requirePermission(id, plugin.info.granted_permissions, "vault:read");
     const run = async (): Promise<string> => {
       const aether = useAetherStore.getState();
-      if (aether.busy) throw new Error("The AI agent is busy with another answer — try again when it has finished");
       if (notes.length > 0 && !aether.vaultPath) throw new Error("No vault is connected");
       const notePaths = notes.map((rel) => joinVaultPath(aether.vaultPath!, sanitizeVaultPath(rel)));
       const provider = aether.provider;
       const model = aether.modelByProvider[provider];
-      let answer = "";
-      aether.setBusy(true);
-      try {
-        const unlisten = await onStreamChunk((chunk) => {
-          answer += chunk;
-        });
-        try {
-          await agentQueryWithNotes(prompt, notePaths, model, provider);
-        } finally {
-          unlisten();
-        }
-      } finally {
-        useAetherStore.getState().clearAgentOutput();
-        useAetherStore.getState().setBusy(false);
-      }
-      return answer;
+      return aiAnswer(prompt, notePaths, model, provider);
     };
     const result = this.aiQueue.then(run, run);
     this.aiQueue = result.catch(() => undefined);

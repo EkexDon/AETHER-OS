@@ -11,6 +11,12 @@ export const PROVIDER_NAMES: Record<AiProvider, string> = {
   openrouter: "OpenRouter",
 };
 
+/** Who gets what a model reads; null when it stays on this computer. Ollama runs models called `…-cloud` on its own servers. */
+export function sentTo(provider: AiProvider, model: string): string | null {
+  if (provider !== "ollama") return PROVIDER_NAMES[provider];
+  return /[-:]cloud$/i.test(model.trim()) ? "Ollama’s cloud" : null;
+}
+
 export interface KeyProviderInfo {
   /** What a key looks like. */
   placeholder: string;

@@ -38,6 +38,7 @@ pub mod updater;
 // above your own anchor. Never reorder or remove anchors.
 pub mod clipboard;
 // @anchor:engine:clipboard
+pub mod routines;
 pub mod search_index;
 // @anchor:engine:search
 pub mod note_history;

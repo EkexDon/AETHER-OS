@@ -20,7 +20,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::AetherError;
-use crate::engine::memory_store::{ChatMessageRecord, Conversation, MemoryFact};
+use crate::engine::memory_store::{ChatMessageRecord, Conversation, MemoryFact, INSTRUCTION};
+use crate::engine::routines::Routine;
 
 /// Default compaction threshold in estimated tokens.
 pub const DEFAULT_THRESHOLD_TOKENS: usize = 6_000;
@@ -688,150 +689,64 @@ pub struct ConversationContext {
     pub history: Vec<ChatMessageRecord>,
 }
 
-impl ConversationContext {
-    /// True when there is neither a summary nor history to send.
-    pub fn is_empty(&self) -> bool {
-        self.summary.as_deref().is_none_or(|s| s.trim().is_empty()) && self.history.is_empty()
-    }
-}
-
-/// Character budgets for one chat prompt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PromptBudget {
-    pub notes_chars: usize,
-    pub summary_chars: usize,
-    pub history_chars: usize,
-    pub message_chars: usize,
-    /// Tool results of earlier steps of the same answer.
-    pub steps_chars: usize,
-}
-
-/// Budgets per provider and prompt shape. Local budgets scale with the
-/// configured context window (about three characters per token, with room
-/// left for the system prompt and the answer); cloud models get a generous
-/// fixed window. Once the agent has tool results, they replace most of the
-/// up-front note context.
-pub fn prompt_budget(
-    provider: Option<&str>,
-    has_conversation: bool,
-    has_steps: bool,
-    local_context_tokens: u32,
-) -> PromptBudget {
-    let mut budget = if matches!(provider, Some("openrouter" | "claude")) {
-        PromptBudget {
-            notes_chars: 16_000,
-            summary_chars: MAX_SUMMARY_CHARS,
-            history_chars: 12_000,
-            message_chars: 3_000,
-            steps_chars: 32_000,
-        }
+/// Characters of note excerpts sent along with a question. A cloud model can
+/// look up more by itself; a local one gets a share of its window (about
+/// three characters per token).
+pub fn notes_chars(provider: Option<&str>, local_context_tokens: u32) -> usize {
+    if matches!(provider, Some("openrouter" | "claude")) {
+        6_000
     } else {
-        // 1.0 at 4k tokens, capped so huge windows do not mean minutes of
-        // prompt processing on a laptop.
-        let scale = (local_context_tokens as f32 / 4_096.0).clamp(1.0, 8.0);
-        let scaled = |chars: f32| (chars * scale) as usize;
-        if has_conversation {
-            PromptBudget {
-                notes_chars: scaled(3_600.0),
-                summary_chars: 1_400,
-                history_chars: scaled(1_800.0),
-                message_chars: 900,
-                steps_chars: scaled(3_600.0),
-            }
-        } else {
-            PromptBudget {
-                notes_chars: scaled(4_800.0),
-                summary_chars: 0,
-                history_chars: 0,
-                message_chars: 0,
-                steps_chars: scaled(4_200.0),
-            }
-        }
-    };
-    if has_steps {
-        budget.notes_chars /= 4;
-    }
-    budget
-}
-
-/// The conversation block of a chat prompt: summary first, then the newest
-/// messages that fit the budget (oldest first). Empty when there is nothing.
-pub fn render_conversation_block(ctx: &ConversationContext, budget: &PromptBudget) -> String {
-    let mut out = String::new();
-    if let Some(summary) = ctx
-        .summary
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        if budget.summary_chars > 0 {
-            out.push_str("Summary of the earlier conversation:\n");
-            out.push_str(&clip(summary, budget.summary_chars));
-            out.push_str("\n\n");
-        }
-    }
-    if budget.history_chars > 0 && !ctx.history.is_empty() {
-        let mut used = 0usize;
-        let mut lines: Vec<String> = Vec::new();
-        for message in ctx.history.iter().rev() {
-            let line = format!(
-                "{}: {}",
-                role_label(&message.role),
-                clip(
-                    &clean_message(&message.content),
-                    budget.message_chars.max(80)
-                )
-            );
-            let len = line.chars().count() + 1;
-            if used + len > budget.history_chars && !lines.is_empty() {
-                break;
-            }
-            used += len;
-            lines.push(line);
-        }
-        lines.reverse();
-        out.push_str("Recent messages (oldest first):\n");
-        out.push_str(&lines.join("\n"));
-        out.push('\n');
-    }
-    out.trim_end().to_owned()
-}
-
-/// Build the user prompt of a chat turn from the note context, the
-/// conversation block and the question.
-pub fn build_chat_user_prompt(
-    context_intro: &str,
-    context: &str,
-    conversation: Option<&ConversationContext>,
-    budget: &PromptBudget,
-    question: &str,
-) -> String {
-    let block = conversation
-        .map(|c| render_conversation_block(c, budget))
-        .unwrap_or_default();
-    if block.is_empty() {
-        format!("{context_intro}\n\n{context}\n\n---\n\nUser question: {question}")
-    } else {
-        format!(
-            "{context_intro}\n\n{context}\n\n---\n\n{block}\n\n---\n\nUser question: {question}"
-        )
+        (local_context_tokens as usize * 3 / 8).min(12_000)
     }
 }
 
-/// Memory block appended to the system prompt: the ten newest facts and up
-/// to five recent conversation titles (never the current conversation, whose
-/// summary travels in the user prompt instead).
+/// What the agent knows about the person: their standing instructions, facts
+/// (newest first, without those that no longer hold), routines and what was
+/// talked about lately. The ids let it correct or forget an entry.
 pub fn build_memory_section(
     facts: &[MemoryFact],
+    routines: &[Routine],
     recent: &[Conversation],
     exclude_id: Option<&str>,
+    today: &str,
 ) -> String {
-    let mut out = String::new();
-    if !facts.is_empty() {
-        out.push_str("## What I know about the user\n");
-        for fact in facts.iter().rev().take(10) {
-            out.push_str(&format!("- {}\n", fact.fact));
+    const MAX_CHARS: usize = 5_000;
+    let mut sections = Vec::new();
+    let current: Vec<&MemoryFact> = facts
+        .iter()
+        .rev()
+        .filter(|f| f.until.as_deref().is_none_or(|day| day >= today))
+        .collect();
+    let mut list = |title: &str, instructions: bool| {
+        let mut left = MAX_CHARS;
+        let lines: Vec<String> = current
+            .iter()
+            .filter(|f| (f.category == INSTRUCTION) == instructions)
+            .map(|f| match &f.until {
+                Some(day) => format!("- [{}] {} (until {day})", f.id, f.fact),
+                None => format!("- [{}] {}", f.id, f.fact),
+            })
+            .take_while(|line| {
+                let fits = line.len() <= left;
+                left = left.saturating_sub(line.len());
+                fits
+            })
+            .collect();
+        if !lines.is_empty() {
+            sections.push(format!("{title}\n{}", lines.join("\n")));
         }
+    };
+    list("# Their standing instructions (follow them)", true);
+    list("# What you know about them", false);
+    if !routines.is_empty() {
+        let lines: Vec<String> = routines
+            .iter()
+            .map(|r| {
+                let off = if r.enabled { "" } else { ", switched off" };
+                format!("- [{}] {} at {}{off}", r.id, r.name, r.time)
+            })
+            .collect();
+        sections.push(format!("# Your routines\n{}", lines.join("\n")));
     }
     let topics: Vec<String> = recent
         .iter()
@@ -839,14 +754,15 @@ pub fn build_memory_section(
         .map(|c| summary_title(&c.summary))
         .filter(|t| !t.is_empty())
         .take(5)
+        .map(|t| format!("- {t}"))
         .collect();
     if !topics.is_empty() {
-        out.push_str("\n## Recent conversation topics\n");
-        for topic in topics {
-            out.push_str(&format!("- {topic}\n"));
-        }
+        sections.push(format!(
+            "# What you talked about lately\n{}",
+            topics.join("\n")
+        ));
     }
-    out
+    sections.join("\n\n")
 }
 
 #[cfg(test)]
@@ -1069,76 +985,20 @@ mod tests {
     }
 
     #[test]
-    fn conversation_block_prefers_the_newest_messages() {
-        let ctx = ConversationContext {
-            id: None,
-            summary: Some("Topic: T\nFacts:\n- f".into()),
-            history: long_turns(20),
-        };
-        let budget = prompt_budget(Some("ollama"), true, false, 4_096);
-        let block = render_conversation_block(&ctx, &budget);
-        assert!(block.starts_with("Summary of the earlier conversation:\nTopic: T"));
-        assert!(block.contains("Recent messages (oldest first):"));
-        let last = block.lines().last().unwrap_or("");
-        assert!(last.starts_with("Assistant: Answer 19."), "{last}");
-        assert!(!block.contains("Question 0?"));
-        assert!(block.chars().count() <= budget.summary_chars + budget.history_chars + 100);
-
-        let empty = ConversationContext::default();
-        assert!(empty.is_empty());
-        assert_eq!(render_conversation_block(&empty, &budget), "");
-    }
-
-    #[test]
-    fn chat_prompt_includes_the_conversation_only_when_present() {
-        let budget = prompt_budget(None, false, false, 4_096);
-        let plain = build_chat_user_prompt("Notes:", "ctx", None, &budget, "Why?");
-        assert_eq!(plain, "Notes:\n\nctx\n\n---\n\nUser question: Why?");
-
-        let ctx = ConversationContext {
-            id: Some("c1".into()),
-            summary: None,
-            history: vec![msg("user", "Hi"), msg("assistant", "Hello")],
-        };
-        let budget = prompt_budget(Some("openrouter"), true, false, 4_096);
-        let with = build_chat_user_prompt("Notes:", "ctx", Some(&ctx), &budget, "Why?");
-        assert!(with.contains("Recent messages (oldest first):\nUser: Hi\nAssistant: Hello"));
-        assert!(with.ends_with("User question: Why?"));
-    }
-
-    #[test]
-    fn budgets_follow_the_context_window_and_leave_room_for_tool_results() {
-        let small = prompt_budget(None, false, false, 4_096);
-        let large = prompt_budget(None, false, false, 16_384);
-        assert_eq!(large.notes_chars, small.notes_chars * 4);
-        assert!(prompt_budget(Some("ollama"), true, false, 4_096).notes_chars < small.notes_chars);
-        // Everything together stays inside the window (≈3 chars per token,
-        // 2 000 tokens for the system prompt and 500 for the answer).
-        for tokens in [8_192u32, 16_384, 32_768] {
-            for has_steps in [false, true] {
-                let b = prompt_budget(None, true, has_steps, tokens);
-                let steps = if has_steps { b.steps_chars } else { 0 };
-                let chars = b.notes_chars + b.summary_chars + b.history_chars + steps;
-                assert!(chars / 3 + 2_500 <= tokens as usize, "{tokens} {has_steps}");
-            }
-        }
-        assert_eq!(
-            prompt_budget(Some("openrouter"), true, false, 4_096),
-            prompt_budget(Some("openrouter"), true, false, 32_768)
-        );
-        assert_eq!(
-            prompt_budget(Some("claude"), true, false, 4_096),
-            prompt_budget(Some("openrouter"), true, false, 4_096)
-        );
-    }
-
-    #[test]
-    fn memory_section_lists_titles_and_skips_the_current_conversation() {
-        let facts = vec![MemoryFact {
-            fact: "Uses an M2".into(),
-            category: "general".into(),
+    fn the_memory_section_holds_what_is_still_true() {
+        let fact = |id: &str, text: &str, category: &str, until: Option<&str>| MemoryFact {
+            id: id.into(),
+            fact: text.into(),
+            category: category.into(),
             created_at: 0,
-        }];
+            until: until.map(Into::into),
+        };
+        let facts = vec![
+            fact("a1", "Uses an M2", "general", None),
+            fact("b2", "Answer in German", INSTRUCTION, None),
+            fact("c3", "Is in Rome", "personal", Some("2026-12-23")),
+            fact("d4", "Has exams", "personal", Some("2026-12-24")),
+        ];
         let conv = |id: &str, summary: &str| Conversation {
             id: id.into(),
             timestamp: 0,
@@ -1149,14 +1009,33 @@ mod tests {
         let recent = vec![
             conv("now", "Topic: Current chat\nFacts:\n- x"),
             conv("old", "Topic: Berlin move\nFacts:\n- y"),
-            conv("plain", "What should I focus on today?"),
         ];
-        let section = build_memory_section(&facts, &recent, Some("now"));
-        assert!(section.contains("## What I know about the user\n- Uses an M2\n"));
-        assert!(section.contains("- Berlin move\n"));
-        assert!(section.contains("- What should I focus on today?\n"));
-        assert!(!section.contains("Current chat"));
-        assert!(!section.contains("Facts:"));
-        assert_eq!(build_memory_section(&[], &[], None), "");
+        let text = build_memory_section(&facts, &[], &recent, Some("now"), "2026-12-24");
+        assert!(text.starts_with(
+            "# Their standing instructions (follow them)\n- [b2] Answer in German\n\n"
+        ));
+        assert!(text.contains("- [d4] Has exams (until 2026-12-24)\n- [a1] Uses an M2"));
+        assert!(!text.contains("Rome"));
+        assert!(text.ends_with("# What you talked about lately\n- Berlin move"));
+        assert_eq!(build_memory_section(&[], &[], &[], None, "2026-12-24"), "");
+        let many: Vec<MemoryFact> = (0..500)
+            .map(|n| {
+                fact(
+                    "x",
+                    &format!("Fact {n} {}", "y".repeat(80)),
+                    "general",
+                    None,
+                )
+            })
+            .collect();
+        let long = build_memory_section(&many, &[], &[], None, "2026-12-24");
+        assert!(long.len() < 6_000 && long.contains("Fact 499 "));
+    }
+
+    #[test]
+    fn a_local_model_gets_note_excerpts_that_fit_its_window() {
+        assert_eq!(notes_chars(None, 8_192), 3_072);
+        assert_eq!(notes_chars(Some("ollama"), 131_072), 12_000);
+        assert_eq!(notes_chars(Some("claude"), 4_096), 6_000);
     }
 }

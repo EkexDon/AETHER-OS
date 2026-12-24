@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileManagerName, isAbsolutePath, isWindowsPlatform, shortenHome, toSlashes } from "./paths";
 import { runCommandFor } from "./projects/run";
 import { pathToUri, uriToPath } from "./lsp";
-import { normalizeScope, ruleMatches } from "./intel/risk";
+import { ruleMatches, ruleScope } from "./intel/risk";
 
 const asWindows = () => vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/143.0" });
 afterEach(() => vi.unstubAllGlobals());
@@ -47,10 +47,9 @@ describe("on Windows", () => {
     expect(uriToPath("file:///home/ada/a.ts")).toBe("/home/ada/a.ts");
   });
 
-  it("lets a rule for a folder cover what is below it", () => {
-    const rule = { kind: "run_command" as const, scope: normalizeScope("C:\\code\\app\\") };
-    expect(rule.scope).toBe("C:/code/app");
-    const run = (cwd: string) => ({ action: "run_command" as const, command: "x", cwd });
-    expect([run("C:\\code\\app\\src"), run("C:/code/app"), run("C:/code/app2")].map((a) => ruleMatches(rule as never, a as never))).toEqual([true, true, false]);
+  it("knows a folder of a rule however it is written", () => {
+    const run = (cwd: string) => ({ action: "run_command" as const, command: "npm test", cwd });
+    const rule = { kind: "run_command" as const, scope: ruleScope(run("C:\\code\\app\\")) };
+    expect([run("C:\\code\\app"), run("C:/code/app"), run("C:/code/app2")].map((a) => ruleMatches(rule as never, a))).toEqual([true, true, false]);
   });
 });

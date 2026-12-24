@@ -1,64 +1,47 @@
 /**
- * Approval policy for agent actions. `actionRisk` mirrors `action_risk` in
- * `src-tauri/src/engine/agent_actions.rs` — keep both in lockstep.
+ * When the agent has to ask.
  *
- * - `safe`: additive or read-only, runs automatically (as in v0.1).
- * - `confirm`: changes or reorganises existing data, needs one approval.
- * - `dangerous`: executes code or removes data, needs an explicit approval;
- *   "always allow" rules for it only last until the app restarts.
+ * `tools.json` sorts its tools: `safe` ones look something up or can be
+ * undone, `confirm` ones need one approval, `dangerous` ones (code, removing,
+ * sending away) an approval every time. What a turn read can raise that, see
+ * {@link approvalRisk}.
  */
 import type { ActionRisk, AgentAction, AgentActionKind } from "../../types";
-import { isAbsolutePath } from "../paths";
+import { sentTo } from "../aiProviders";
+import { useAetherStore } from "../store";
+import { currentPage } from "../webPage";
+import { toolRisk } from "./tools";
 
-/**
- * Risk class of every action kind the agent may emit. A parity test
- * (`risk.test.ts`) parses `action_risk` in Rust and fails when a kind is
- * missing here or classified differently.
- */
-export const ACTION_RISKS: Readonly<Record<AgentActionKind, ActionRisk>> = {
-  create_note: "safe",
-  append_note: "safe",
-  append_daily: "safe",
-  open_url: "safe",
-  clip_url: "safe",
-  add_memory_fact: "safe",
-  save_aether_note: "safe",
-  create_calendar_event: "safe",
-  list_calendar_events: "safe",
-  search_notes: "safe",
-  read_note: "safe",
-  list_tasks: "safe",
-  create_task: "safe",
-  update_calendar_event: "confirm",
-  import_calendar_ics: "confirm",
-  move_note: "confirm",
-  git_commit: "confirm",
-  toggle_vault_task: "confirm",
-  update_task: "confirm",
-  delete_calendar_event: "dangerous",
-  delete_note: "dangerous",
-  run_command: "dangerous",
-};
+/** Risk of a tool; anything unknown (a typo, a `__proto__` key) is dangerous. */
+export const actionRisk = (action: AgentAction): ActionRisk => toolRisk((action as { action?: unknown } | null)?.action);
 
-/**
- * Risk of an action; unknown kinds (from a newer model prompt, a typo, or
- * `__proto__`-style keys) are treated as dangerous.
- */
-export function actionRisk(action: AgentAction): ActionRisk {
-  const kind = (action as { action?: unknown } | null)?.action;
-  if (typeof kind !== "string" || !Object.prototype.hasOwnProperty.call(ACTION_RISKS, kind)) return "dangerous";
-  return ACTION_RISKS[kind as AgentActionKind];
+/** What the person wrote, and whether text from outside is in the conversation. */
+export interface Trust {
+  userText: string;
+  /** A web page, a file, the clipboard or a command's output was read. */
+  foreign: boolean;
 }
 
+const URL_TOOLS: ReadonlySet<AgentActionKind> = new Set(["open_url", "clip_url", "read_page"]);
+/** Would keep an order hidden in foreign text alive after the conversation. */
+const LASTING: ReadonlySet<AgentActionKind> = new Set(["add_memory_fact", "update_memory"]);
+
 /**
- * Risk of an action inside a chat turn. A URL can carry data out of the
- * vault, and notes or web pages can try to talk the model into opening one,
- * so links the user did not write themselves need an approval.
+ * Risk of a tool inside a conversation. An address can carry data out of the
+ * notes, and a page or a note can try to talk the model into opening one, so
+ * addresses the person did not write need an approval. So does remembering
+ * something once foreign text was read.
  */
-export function approvalRisk(action: AgentAction, userText: string): ActionRisk {
+export function approvalRisk(action: AgentAction, trust: Trust): ActionRisk {
   const risk = actionRisk(action);
-  if (risk !== "safe" || (action.action !== "open_url" && action.action !== "clip_url")) return risk;
-  return mentionsUrl(userText, action.url) ? "safe" : "confirm";
+  if (risk !== "safe") return risk;
+  if (URL_TOOLS.has(action.action)) {
+    const url = (action as { url?: string }).url;
+    // Without an address it is the page the person has open.
+    if (!url || mentionsUrl(trust.userText, url) || (action.action === "read_page" && url === currentPage()?.url)) return "safe";
+    return "confirm";
+  }
+  return trust.foreign && LASTING.has(action.action) ? "confirm" : "safe";
 }
 
 const bareUrl = (url: string) => url.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "");
@@ -72,16 +55,32 @@ function mentionsUrl(text: string, url: string): boolean {
     .some((word) => bareUrl(word.replace(/[.,;:!?]+$/, "")) === wanted);
 }
 
-/** True when the action must not run without the user's approval. */
-export function needsApproval(action: AgentAction): boolean {
-  return actionRisk(action) !== "safe";
-}
+/** Tools for which "always allow" makes no sense: each call is another matter. */
+const ALWAYS_ASK: ReadonlySet<AgentActionKind> = new Set([
+  "open_url",
+  "clip_url",
+  "read_page",
+  "git_push",
+  "edit_file",
+  "rewrite_note",
+  "move_files",
+  "add_memory_fact",
+  "update_memory",
+  "add_instruction",
+  "set_routine",
+]);
 
-/** An "always allow" rule. `scope` narrows `run_command` to a directory and links to a host. */
+/** Can the person say "always" to this? */
+export const canAlwaysAllow = (action: AgentAction): boolean => !ALWAYS_ASK.has(action.action);
+
+/** Reads what is private. "Always" holds only for where the result goes now. */
+const PRIVATE: ReadonlySet<AgentActionKind> = new Set(["read_clipboard", "find_files", "read_document"]);
+
+/** An "always allow" rule. For `run_command` it holds for one command in one folder. */
 export interface AllowRule {
   id: string;
   kind: AgentActionKind;
-  /** `run_command`: normalised cwd ("" = the vault default); links: the host; otherwise null. */
+  /** Folder and command, or who gets what was read, see {@link ruleScope}; otherwise null. */
   scope: string | null;
   risk: ActionRisk;
   /** Epoch ms. */
@@ -89,7 +88,7 @@ export interface AllowRule {
 }
 
 /** Collapse duplicate/trailing slashes, `.` segments; keeps relative paths relative. */
-export function normalizeScope(path: string | null | undefined): string {
+function normalizeScope(path: string | null | undefined): string {
   const raw = (path ?? "").trim().replace(/\\/g, "/");
   if (!raw) return "";
   const absolute = raw.startsWith("/");
@@ -99,46 +98,40 @@ export function normalizeScope(path: string | null | undefined): string {
 
 /** The scope a new rule for `action` would get. */
 export function ruleScope(action: AgentAction): string | null {
-  if (action.action === "run_command") return normalizeScope(action.cwd);
-  if (action.action === "open_url" || action.action === "clip_url") return urlHost(action.url);
-  return null;
+  if (action.action === "run_command") return `${normalizeScope(action.cwd)}\n${action.command.trim()}`;
+  if (!PRIVATE.has(action.action)) return null;
+  const { provider, modelByProvider } = useAetherStore.getState();
+  return sentTo(provider, modelByProvider[provider]) ?? "this computer";
 }
 
-function urlHost(url: string): string {
-  try {
-    return new URL(url).host.toLowerCase();
-  } catch {
-    return url.trim().toLowerCase();
-  }
-}
-
-/** Does `rule` cover `action`? Command rules cover their directory and
- *  everything below it (absolute scopes) or exactly their relative scope. */
+/** Does `rule` cover `action`? */
 export function ruleMatches(rule: AllowRule, action: AgentAction): boolean {
-  if (rule.kind !== action.action) return false;
-  if (action.action === "open_url" || action.action === "clip_url") return rule.scope === urlHost(action.url);
-  if (action.action !== "run_command") return true;
-  const scope = rule.scope ?? "";
-  const cwd = normalizeScope(action.cwd);
-  if (scope === "" || !isAbsolutePath(scope)) return cwd === scope;
-  return cwd === scope || cwd.startsWith(scope === "/" ? "/" : `${scope}/`);
+  return rule.kind === action.action && canAlwaysAllow(action) && rule.scope === ruleScope(action);
 }
 
-/** Human-readable rule, e.g. `Commands in ~/Developer/app`. */
+/** Human-readable rule, e.g. `npm test in ~/Developer/app`. */
 export function describeRule(rule: Pick<AllowRule, "kind" | "scope">): string {
   if (rule.kind === "run_command") {
-    const scope = rule.scope ?? "";
-    return scope ? `Shell commands in ${scope}` : "Shell commands in the notes folder";
+    const [folder, command] = (rule.scope ?? "").split("\n");
+    return `${command || "Commands"} in ${folder || "the notes folder"}`;
   }
-  if (rule.kind === "open_url") return `Opening links on ${rule.scope ?? "any site"}`;
-  if (rule.kind === "clip_url") return `Clipping pages from ${rule.scope ?? "any site"}`;
-  return `All “${rule.kind.replace(/_/g, " ")}” actions`;
+  const label = LABELS[rule.kind] ?? rule.kind.replace(/_/g, " ");
+  if (!PRIVATE.has(rule.kind) || !rule.scope) return label;
+  return rule.scope === "this computer" ? `${label} with a model on this computer` : `${label} and sending it to ${rule.scope}`;
 }
 
-/** Label of the "always allow" switch for an action. */
-export function allowToggleLabel(action: AgentAction): string {
-  const rule = describeRule({ kind: action.action, scope: ruleScope(action) });
-  return actionRisk(action) !== "confirm"
-    ? `Always allow: ${rule} (until AETHER restarts)`
-    : `Always allow: ${rule} (remembered on this device)`;
-}
+const LABELS: Partial<Record<AgentActionKind, string>> = {
+  read_clipboard: "Reading the clipboard",
+  find_files: "Looking for files in your folders",
+  read_document: "Reading your files",
+  move_note: "Moving notes",
+  delete_note: "Moving notes to the trash",
+  delete_calendar_event: "Deleting events",
+  open_app: "Starting programs",
+  git_commit: "Committing",
+  git_pull: "Getting new commits",
+};
+
+/** How long an "always" lasts. */
+export const allowDuration = (action: AgentAction): string =>
+  actionRisk(action) === "dangerous" ? "until AETHER closes" : "allow";

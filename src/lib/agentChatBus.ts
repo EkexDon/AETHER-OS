@@ -1,7 +1,7 @@
 /**
  * Public entry points into the agent chat for other features (Home's
  * "Continue" list, conversation pins, the command palette). They only touch
- * stores, never components, so callers do not need to import `AgentChat`.
+ * stores, never components, so callers do not need to import the panel.
  *
  * ```ts
  * import { openConversation } from "../lib/agentChatBus";
@@ -34,7 +34,6 @@ export async function openConversation(id: string): Promise<Conversation> {
   }
   if (!conversation) throw new Error("That conversation no longer exists — it may have been deleted.");
   useIntelStore.getState().loadConversation(conversation);
-  useAetherStore.getState().clearAgentOutput();
   useAetherStore.getState().setChatOpen(true);
   return conversation;
 }
@@ -43,6 +42,5 @@ export async function openConversation(id: string): Promise<Conversation> {
 export function startNewConversation(): void {
   if (useAetherStore.getState().busy) return;
   useIntelStore.getState().resetSession();
-  useAetherStore.getState().clearAgentOutput();
   useAetherStore.getState().setChatOpen(true);
 }

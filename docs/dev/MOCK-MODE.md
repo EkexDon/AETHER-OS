@@ -47,8 +47,8 @@ In the browser console, `window.__AETHER_MOCK__` exposes `handlers`,
 | --- | --- | --- |
 | Vault | `vault.ts`, `vaultStore.ts`, `fixtures/vault.ts` | 33 bilingual notes (PARA folders, `daily/`, frontmatter, `#tags`, a connected `[[wikilink]]` graph, dated tasks, flashcards, a mermaid block, an image reference, a long tutorial). Index, graph, stats and backlinks are computed from live content, so create/write/append/delete stay consistent. `cmd_set_vault_path` moves the demo content to the new path. |
 | Notes | `notes.ts` | Create (sanitised, never clobbers), write (vault-scoped), append, backlinks, daily note + timestamped bullets, clipping, vault agent actions with the real status strings. |
-| AI | `ai.ts` | `cmd_index_vault` takes ≈1.5 s; semantic search ranks by TF-IDF (cosine-like scores); `cmd_agent_query(_with_notes)` streams a grounded Markdown answer word by word over `llm-stream-chunk` (30 ms/chunk), German when asked in German. Explicit intents ("remember…", "create a note…", "today…") and every third turn add an ```action block. Health: Ollama online, OpenRouter unconfigured until a key is set. |
-| AETHER Notes, Memory | `aetherNotes.ts`, `memory.ts` | Seeded CRUD stores; also used by the agent-action router mock. |
+| AI | `ai.ts` | `cmd_index_vault` takes ≈1.5 s; semantic search ranks by TF-IDF (cosine-like scores); the fake agent is in `agent.ts` (below). |
+| AETHER Notes, Memory | `aetherNotes.ts`, `memory.ts` | Seeded CRUD stores, with facts and routines. |
 | Projects, IDE, Git | `projects.ts`, `ide.ts`, `fsStore.ts`, `git.ts`, `fixtures/workspace.ts` | Four repos under `/Users/demo/Developer`. The IDE sandbox (project dirs + vault) rejects escapes. Git keeps HEAD/index/worktree per repo, so status, stage/unstage/discard, commit, log, branches and diffs follow IDE edits. |
 | Terminal | `terminal.ts` | Fake zsh: echo, backspace, Ctrl-C/L, `ls cd pwd cat echo date whoami uname git status history clear exit`; output is base64 over `terminal-output`. |
 | System | `system.ts` | Mean-reverting random walks for CPU (8 cores), memory, disks, network, processes, battery. |
@@ -67,15 +67,14 @@ found through the attachment-folder fallback). Whatever the extension, each
 is a small PNG landscape generated from its path (`src/lib/mock/png.ts`,
 `mockPicture`); other paths fail with the Rust error messages.
 
-**Prompts that trigger agent actions** (`pickAction` in `src/lib/mock/ai.ts`,
-English or German): "run `<cmd>`" / "run the tests" → `run_command` in the
-demo app (approval, dangerous); "delete … note" → `delete_note` of
-*Quick Capture* (approval, dangerous); "move … note" → `move_note` of
-*Reading List* to `03-Resources/` (approval, confirm); "remember …" →
-`add_memory_fact`; "create a note …" → `create_note`; "daily" / "today" /
-"todo" → `append_daily`. Without such a phrase, every third answer appends
-to the daily note. The mock LLM emits no `git_commit`, `create_task` or
-`toggle_vault_task` blocks; those handlers are exercised by tests.
+**The fake agent** (`src/lib/mock/agent.ts`) follows short scripts, chosen by
+what a question asks for, in English or German, and uses the agent's real
+tools on the demo data. Try: *Move my overdue tasks to days that have room*,
+*Make flashcards from this note* (with a note open), *Prepare me for "Design
+review"*, *Every morning at 8 tell me what is due*, *From now on answer in
+German*, *Remember that I like tea*, "Run `npm test`", *Delete the note Quick
+Capture*. As "Claude" (any key that starts with `sk-ant-`) it sends real tool
+calls, otherwise it writes them into its text.
 
 To take screenshots without the setup wizard, set `localStorage["aether-mock-onboarding"] = '{"completed_at":"2026-01-01T00:00:00Z","version_seen":"<package.json version>","skipped_steps":[]}'` (and `aether-theme` to `light` or `dark`) before the page loads.
 

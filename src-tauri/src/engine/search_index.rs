@@ -1325,7 +1325,7 @@ mod tests {
         std::fs::create_dir_all(f.root.join("Applications/Zed.app/Contents")).expect("app");
         // Memory, conversations, calendar, tasks.
         f.memory
-            .save_fact("Anna prefers green tea", "people")
+            .save_fact("Anna prefers green tea", "people", None)
             .expect("fact");
         f.memory
             .save_conversation(

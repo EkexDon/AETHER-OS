@@ -29,9 +29,8 @@ import type {
   TaskProject,
 } from "../../types";
 import { describeAction } from "../agentActions";
-import { actionRisk } from "../intel/risk";
+import { toolRisk } from "../intel/tools";
 import { addTagToContent, buildDocTerms, normalizeTag, rankByKeywords, rankTags, type DocTerms } from "../intel/keywords";
-import { toggleTaskLine, parseTaskLine } from "../intel/taskLine";
 import { estimateConversationTokens } from "../intel/tokens";
 import { mockComplete } from "./completion";
 import { gitHandlers } from "./git";
@@ -138,13 +137,16 @@ function normalizeSettings(input: Partial<IntelSettings>): IntelSettings {
   };
 }
 
-function record(action: AgentAction, status: AuditStatus, detail: string | null, durationMs: number | null): AuditEntry {
+const record = (action: AgentAction, status: AuditStatus, detail: string | null, durationMs: number | null): AuditEntry =>
+  write(action.action, describeAction(action), status, detail, durationMs);
+
+function write(tool: string, summary: string, status: AuditStatus, detail: string | null, durationMs: number | null): AuditEntry {
   const entry: AuditEntry = {
     id: mockUuid(),
     timestamp: new Date().toISOString(),
-    action: action.action,
-    risk: actionRisk(action) as ActionRisk,
-    summary: describeAction(action),
+    action: tool,
+    risk: toolRisk(tool),
+    summary,
     status,
     detail: detail && detail.trim() ? detail.trim().slice(0, 600) : null,
     duration_ms: durationMs,
@@ -394,8 +396,6 @@ function parseAction(args: MockArgs): AgentAction {
   return action as AgentAction;
 }
 
-const RUST_AUDITED = new Set(["run_command", "delete_note", "move_note", "git_commit", "create_task", "toggle_vault_task"]);
-
 function previewOf(action: AgentAction): ActionPreview {
   const preview: ActionPreview = { target: null, details: [], warnings: [], error: null };
   try {
@@ -424,20 +424,6 @@ function previewOf(action: AgentAction): ActionPreview {
         if (files.length > 8) preview.details.push(`… and ${files.length - 8} more`);
         break;
       }
-      case "toggle_vault_task": {
-        const path = resolveNote(action.note_path);
-        preview.target = path;
-        const line = mockVault.read(path).split(/\r?\n/)[action.line - 1];
-        const parsed = line === undefined ? null : parseTaskLine(line);
-        if (!parsed) throw new Error(`invalid input: line ${action.line} is not a Markdown task`);
-        preview.details.push(
-          `Line ${action.line}: [${parsed.checked ? "x" : " "}] ${parsed.text} → [${parsed.checked ? " " : "x"}]`
-        );
-        break;
-      }
-      case "import_calendar_ics":
-        preview.target = action.path;
-        break;
       default:
         break;
     }
@@ -530,7 +516,7 @@ export const intelHandlers: MockHandlerMap = {
     const MOCK_OUTPUT_CAP = 64 * 1024;
     const command = argString(args, "command");
     const cwd = argOptString(args, "cwd");
-    const action: AgentAction = { action: "run_command", command, cwd };
+    const action: AgentAction = { action: "run_command", command, cwd: cwd ?? undefined };
     return audited(
       action,
       async () => {
@@ -609,19 +595,19 @@ export const intelHandlers: MockHandlerMap = {
     );
   },
   cmd_intel_create_task: (args) => {
-    const action: AgentAction = {
-      action: "create_task",
-      project_id: argOptString(args, "projectId"),
+    const action = {
+      action: "create_task" as const,
+      project_id: argOptString(args, "projectId") ?? undefined,
       title: argString(args, "title"),
-      description: argOptString(args, "description"),
-      priority: argOptString(args, "priority"),
-      due_date: argOptString(args, "dueDate"),
+      description: argOptString(args, "description") ?? undefined,
+      priority: (argOptString(args, "priority") ?? undefined) as "medium" | undefined,
+      due_date: argOptString(args, "dueDate") ?? undefined,
     };
     return audited(
       action,
       () => {
         const priority = (action.priority ?? "").trim().toLowerCase() || "none";
-        const normalizedPriority = priority === "normal" ? "medium" : priority;
+        const normalizedPriority = (priority as string) === "normal" ? "medium" : priority;
         if (!["none", "low", "medium", "high", "urgent"].includes(normalizedPriority)) {
           throw new Error(`invalid input: invalid priority "${priority}" (use none, low, medium, high, urgent)`);
         }
@@ -660,20 +646,6 @@ export const intelHandlers: MockHandlerMap = {
       (c) => ["ok", `"${c.task.title}" in ${c.project.name}`]
     );
   },
-  cmd_intel_toggle_vault_task: (args) => {
-    const notePath = argString(args, "notePath");
-    const line = argNumber(args, "line");
-    return audited(
-      { action: "toggle_vault_task", note_path: notePath, line },
-      () => {
-        const path = resolveNote(notePath);
-        const result = toggleTaskLine(mockVault.read(path), line);
-        mockVault.write(path, result.content);
-        return { path, line, checked: result.checked, text: result.text };
-      },
-      (t) => ["ok", `${t.checked ? "checked" : "unchecked"} "${t.text}"`]
-    );
-  },
   cmd_intel_preview_action: (args) => previewOf(parseAction(args)),
 
   cmd_intel_audit_list: (args) => {
@@ -681,15 +653,11 @@ export const intelHandlers: MockHandlerMap = {
     return [...state.audit].reverse().slice(0, limit);
   },
   cmd_intel_audit_record: (args) => {
-    const action = parseAction(args);
     const status = argString(args, "status") as AuditStatus;
     if (!["ok", "error", "denied"].includes(status)) {
       throw new Error("invalid args `status` for command: unknown variant");
     }
-    if (RUST_AUDITED.has(action.action) && status !== "denied") {
-      throw new Error(`invalid input: ${action.action} is audited by its own command`);
-    }
-    return record(action, status, argOptString(args, "detail"), null);
+    return write(argString(args, "tool"), argString(args, "summary"), status, argOptString(args, "detail"), null);
   },
   cmd_intel_audit_clear: () => {
     state.audit = [];

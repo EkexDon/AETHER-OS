@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ActionPreview, AuditEntry, CommandOutput, IntelSettings, RelatedSuggestion } from "../../types";
 import { mockInvoke, resetMockState, setMockLatency } from "./backend";
-import { intelIntent } from "./agentActions";
 import { MOCK_VAULT_ROOT } from "./fixtures/vault";
 import { MOCK_PROJECTS_ROOT } from "./fixtures/workspace";
 import { cannedSummary, fakeShell } from "./intel";
@@ -82,23 +81,16 @@ describe("intel mock handlers", () => {
     expect(preview.warnings[0]).toMatch(/Deletes files/);
     const missing = await invoke<ActionPreview>("cmd_intel_preview_action", { action: { action: "delete_note", path: "Nope" } });
     expect(missing.error).toMatch(/note not found/);
-    const task = await invoke<ActionPreview>("cmd_intel_preview_action", {
-      action: { action: "toggle_vault_task", note_path: "Reading List", line: 5 },
-    });
-    expect(task.details[0]).toMatch(/^Line 5: \[x\] Deep Work/);
   });
 
-  it("audits executed actions and only accepts denials for Rust-audited kinds", async () => {
+  it("logs what ran here and what the interface reports", async () => {
     await invoke("cmd_intel_audit_clear");
     await invoke("cmd_intel_move_note", { from: "Reading List", to: "04-Archive/" });
-    await invoke("cmd_intel_audit_record", { action: { action: "open_url", url: "https://x.dev" }, status: "ok", detail: "Opened" });
-    await expect(
-      invoke("cmd_intel_audit_record", { action: { action: "move_note", from: "a", to: "b" }, status: "ok", detail: null })
-    ).rejects.toMatch(/audited by its own command/);
-    await invoke("cmd_intel_audit_record", { action: { action: "delete_note", path: "x" }, status: "denied", detail: null });
+    await invoke("cmd_intel_audit_record", { tool: "open_url", summary: "Open x.dev", status: "ok", detail: "Opened" });
+    await invoke("cmd_intel_audit_record", { tool: "delete_note", summary: "Move “x” to the trash", status: "denied", detail: null });
     const entries = await invoke<AuditEntry[]>("cmd_intel_audit_list", { limit: 10 });
     expect(entries.map((e) => `${e.action}:${e.status}`)).toEqual(["delete_note:denied", "open_url:ok", "move_note:ok"]);
-    expect(entries[2].risk).toBe("confirm");
+    expect(entries.map((e) => e.risk)).toEqual(["dangerous", "safe", "confirm"]);
   });
 
   it("returns a canned summary after compaction and keeps the recent window", async () => {
@@ -115,22 +107,5 @@ describe("intel mock handlers", () => {
       invoke("cmd_intel_compact", { messages: messages.slice(0, 2), model: "m", provider: "ollama", keepRecent: 4 })
     ).rejects.toMatch(/nothing to compact/);
     expect(cannedSummary(null, [])).toMatch(/^Topic: Conversation/);
-  });
-});
-
-describe("fake LLM intents for gated actions", () => {
-  it("maps prompts to the new actions", () => {
-    expect(intelIntent("run `git status` in the demo app")?.action).toMatchObject({ action: "run_command", command: "git status", cwd: REPO });
-    expect(intelIntent("please run ls")?.action).toMatchObject({ action: "run_command", command: "ls", cwd: null });
-    expect(intelIntent("delete the note Quick Capture")?.action).toMatchObject({ action: "delete_note" });
-    expect(intelIntent("move Reading List to the archive")?.action).toMatchObject({
-      action: "move_note",
-      to: "04-Archive/Reading List.md",
-    });
-    expect(intelIntent('commit my changes with "feat: demo"')?.action).toMatchObject({ action: "git_commit", message: "feat: demo" });
-    expect(intelIntent("add a task to call the landlord")?.action).toMatchObject({ action: "create_task", title: "call the landlord" });
-    expect(intelIntent("tick off the first task in Reading List")?.action).toMatchObject({ action: "toggle_vault_task" });
-    expect(intelIntent("What should I focus on today?")).toBeNull();
-    expect(intelIntent("How do I run tests in Rust?")).toBeNull();
   });
 });
