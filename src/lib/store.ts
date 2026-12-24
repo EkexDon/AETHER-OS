@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type {
   AetherNote,
+  AiProvider,
   CalendarEvent,
   CalendarView,
   Conversation,
@@ -22,7 +23,7 @@ import { todayIso } from "./vaulttasks/dates";
 /** Re-exported for existing imports; the source of truth is `src/views/modes.ts`. */
 export type { ViewMode };
 
-export type AiProvider = "ollama" | "openrouter";
+export type { AiProvider };
 
 const EDITOR_STORAGE_KEY = "aether-preferred-editor";
 const PROVIDER_STORAGE_KEY = "aether-ai-provider";
@@ -31,12 +32,14 @@ const CHAT_OPEN_STORAGE_KEY = "aether-chat-open";
 
 export const DEFAULT_MODELS: Record<AiProvider, string> = {
   ollama: "gemma2:2b",
+  claude: "claude-opus-5-6",
   openrouter: "anthropic/claude-sonnet-4",
 };
 
 function loadProvider(): AiProvider {
   try {
-    return localStorage.getItem(PROVIDER_STORAGE_KEY) === "openrouter" ? "openrouter" : "ollama";
+    const stored = localStorage.getItem(PROVIDER_STORAGE_KEY);
+    return stored === "claude" || stored === "openrouter" ? stored : "ollama";
   } catch {
     return "ollama";
   }
@@ -51,7 +54,7 @@ function loadModel(provider: AiProvider): string {
 }
 
 function loadModelByProvider(): Record<AiProvider, string> {
-  return { ollama: loadModel("ollama"), openrouter: loadModel("openrouter") };
+  return { ollama: loadModel("ollama"), claude: loadModel("claude"), openrouter: loadModel("openrouter") };
 }
 
 function loadChatOpen(): boolean {

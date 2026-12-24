@@ -720,7 +720,7 @@ pub fn prompt_budget(
     has_steps: bool,
     local_context_tokens: u32,
 ) -> PromptBudget {
-    let mut budget = if provider == Some("openrouter") {
+    let mut budget = if matches!(provider, Some("openrouter" | "claude")) {
         PromptBudget {
             notes_chars: 16_000,
             summary_chars: MAX_SUMMARY_CHARS,
@@ -1128,6 +1128,10 @@ mod tests {
         assert_eq!(
             prompt_budget(Some("openrouter"), true, false, 4_096),
             prompt_budget(Some("openrouter"), true, false, 32_768)
+        );
+        assert_eq!(
+            prompt_budget(Some("claude"), true, false, 4_096),
+            prompt_budget(Some("openrouter"), true, false, 4_096)
         );
     }
 

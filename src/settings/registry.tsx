@@ -65,7 +65,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     icon: Bot,
     order: 20,
     component: AiProviderSettings,
-    keywords: ["ollama", "openrouter", "api key", "model", "provider", "download", "embedding", "search by meaning", "offline", "cloud"],
+    keywords: ["ollama", "claude", "anthropic", "openrouter", "api key", "model", "provider", "download", "embedding", "search by meaning", "offline", "cloud"],
   },
   { id: "editor", title: "Editor", icon: SquarePen, order: 30, component: EditorSettings, keywords: ["cursor", "vs code", "external", "font", "text size", "line width", "zed", "devin", "windsurf"] },
   {

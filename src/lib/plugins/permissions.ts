@@ -65,7 +65,7 @@ const DESCRIPTIONS: Record<PluginStaticPermission, Omit<PermissionInfo, "permiss
   },
   "ai:query": {
     label: "Ask the AI",
-    description: "Send prompts to your configured AI model (local Ollama or OpenRouter), with notes as context.",
+    description: "Send prompts to your configured AI model (local Ollama, Claude or OpenRouter), with notes as context.",
     risk: "medium",
   },
   "clipboard:read": {

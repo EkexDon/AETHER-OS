@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Cpu, KeyRound, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
-import type { SystemProfile } from "../../../types";
-import { getSystemProfile, setOpenRouterKey } from "../../../lib/ipc";
+import { ArrowUpRight, Cpu, KeyRound, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
+import type { AiProvider, SystemProfile } from "../../../types";
+import { KEY_PROVIDERS, PROVIDER_NAMES, listProviderModels, providerReady, type KeyProvider } from "../../../lib/aiProviders";
+import { getSystemProfile } from "../../../lib/ipc";
+import { openExternalUrl } from "../../../lib/onboarding/external";
 import { useHomeStore } from "../../../lib/homeStore";
 import { useAetherStore } from "../../../lib/store";
 import { useOnboardingStore } from "../../../lib/onboardingStore";
@@ -20,23 +22,29 @@ import { PullModelControl } from "../PullModelControl";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Where the agent thinks: on this computer (Ollama) or in the cloud (OpenRouter). */
+const KEY_INTRO: Record<KeyProvider, string> = {
+  claude: "Claude, straight from Anthropic, with your own API key. Your question and the notes it needs are sent there. Anthropic bills it by use, apart from a claude.ai plan.",
+  openrouter: "One key from openrouter.ai opens GPT, Gemini, Claude and many more. Your question and the notes it needs are sent there.",
+};
+
+/** Where the agent thinks: on this computer (Ollama), or in the cloud with a key for Claude or OpenRouter. */
 export function AiStep() {
   const provider = useAetherStore((s) => s.provider);
-  const [place, setPlace] = useState<"local" | "cloud">(provider === "openrouter" ? "cloud" : "local");
+  const [place, setPlace] = useState<AiProvider>(provider);
   return (
     <>
-      <SegmentedControl
+      <SegmentedControl<AiProvider>
         aria-label="Where the agent runs"
         fullWidth
         value={place}
         onChange={setPlace}
         options={[
-          { value: "local", label: "On this computer" },
-          { value: "cloud", label: "In the cloud" },
+          { value: "ollama", label: "On this computer" },
+          { value: "claude", label: "Claude" },
+          { value: "openrouter", label: "OpenRouter" },
         ]}
       />
-      {place === "local" ? <LocalAi /> : <CloudAi />}
+      {place === "ollama" ? <LocalAi /> : <CloudAi key={place} place={place} />}
     </>
   );
 }
@@ -153,9 +161,11 @@ function LocalAi() {
   );
 }
 
-function CloudAi() {
+function CloudAi({ place }: { place: KeyProvider }) {
   const toast = useToast();
-  const configured = useAetherStore((s) => !!s.health?.openrouter_configured);
+  const { placeholder, keysUrl, saveKey } = KEY_PROVIDERS[place];
+  const name = PROVIDER_NAMES[place];
+  const configured = useAetherStore((s) => providerReady(place, s.health));
   const provider = useAetherStore((s) => s.provider);
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
@@ -165,11 +175,15 @@ function CloudAi() {
     setSaving(true);
     setError(null);
     try {
-      await setOpenRouterKey(key.trim());
-      setKey("");
+      await saveKey(key.trim());
       await refreshHealth();
-      useAetherStore.getState().setProvider("openrouter");
-      toast.success("OpenRouter connected");
+      // Ask once with the new key, so a wrong one shows here and not in the first chat.
+      const models = await listProviderModels(place);
+      const aether = useAetherStore.getState();
+      if (place === "claude" && models.length > 0 && !models.includes(aether.modelByProvider.claude)) aether.setModelForProvider("claude", models[0]);
+      aether.setProvider(place);
+      setKey("");
+      toast.success(`${name} connected`);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -184,17 +198,15 @@ function CloudAi() {
         if (key.trim()) void save();
       }}
     >
-      <p>
-        One key from openrouter.ai opens Claude, GPT, Gemini and many more. Your question and the notes it needs are sent there.
-      </p>
+      <p>{KEY_INTRO[place]}</p>
       <div className="ob-path">
         <Input
           type="password"
-          aria-label="OpenRouter API key"
+          aria-label={`${name} API key`}
           iconLeft={<KeyRound size={14} />}
           value={key}
           onChange={(e) => setKey(e.target.value)}
-          placeholder={configured ? "•••••••• (saved)" : "sk-or-v1-…"}
+          placeholder={configured ? "•••••••• (saved)" : placeholder}
           autoComplete="off"
           spellCheck={false}
           invalid={!!error}
@@ -203,12 +215,16 @@ function CloudAi() {
           Connect
         </Button>
       </div>
-      {error ? (
+      {error && (
         <p className="ui-field-error" role="alert">
           {error}
         </p>
-      ) : (
-        configured && <Badge variant="success">{provider === "openrouter" ? "Ready" : "Key saved"}</Badge>
+      )}
+      {configured && !error && <Badge variant="success">{provider === place ? "Ready" : "Key saved"}</Badge>}
+      {!configured && (
+        <Button size="sm" variant="ghost" iconRight={<ArrowUpRight size={14} />} onClick={() => void openExternalUrl(keysUrl).catch((e: unknown) => setError(errorText(e)))}>
+          Get a key
+        </Button>
       )}
     </form>
   );

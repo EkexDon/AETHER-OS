@@ -37,7 +37,6 @@ use crate::AppState;
 const MODEL_TIMEOUT: Duration = Duration::from_secs(120);
 /// Semantic matches below this cosine score are not "related".
 const MIN_SEMANTIC_SCORE: f32 = 0.4;
-const MISSING_KEY: &str = "OpenRouter API key is missing. Set it in Settings → AI Providers.";
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -67,23 +66,7 @@ async fn complete(
     provider: Option<&str>,
 ) -> Result<String, AetherError> {
     let mut out = String::new();
-    let request = async {
-        if provider == Some("openrouter") {
-            let key = state
-                .ai_config
-                .openrouter_key()
-                .ok_or_else(|| AetherError::AiEngine(MISSING_KEY.to_owned()))?;
-            state
-                .cloud_ai
-                .stream_chat_response(system, user, model, &key, |chunk| out.push_str(&chunk))
-                .await
-        } else {
-            state
-                .ai
-                .stream_chat_response(system, user, model, |chunk| out.push_str(&chunk))
-                .await
-        }
-    };
+    let request = state.stream_chat(provider, system, user, model, |chunk| out.push_str(&chunk));
     tokio::time::timeout(MODEL_TIMEOUT, request)
         .await
         .map_err(|_| {
@@ -180,7 +163,7 @@ pub async fn cmd_intel_complete(
 // ── Compaction ────────────────────────────────────────────────────────
 
 /// Summarise everything but the most recent messages with the current
-/// model (Ollama or OpenRouter). Invalid or failed model output falls back
+/// model of any provider. Invalid or failed model output falls back
 /// to an extractive summary, so this only fails on invalid input.
 #[tauri::command]
 pub async fn cmd_intel_compact(

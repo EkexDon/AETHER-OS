@@ -21,6 +21,7 @@ pub mod web_clipper;
 pub mod workspace;
 
 pub mod ai_config;
+pub mod claude_ai;
 pub mod cloud_ai;
 pub mod task_board;
 

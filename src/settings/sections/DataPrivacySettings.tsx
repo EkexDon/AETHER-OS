@@ -371,8 +371,8 @@ export function DataPrivacySettings() {
           <li>
             <Cloud size={14} />
             <span>
-              <strong>OpenRouter, only when you choose it.</strong> With a key and a cloud model, your prompt and the notes in
-              the agent's context are sent to openrouter.ai.
+              <strong>Claude and OpenRouter, only when you choose them.</strong> With your key, your question and the notes in
+              the agent's context are sent to api.anthropic.com or openrouter.ai.
             </span>
           </li>
           <li>

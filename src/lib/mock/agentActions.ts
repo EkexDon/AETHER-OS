@@ -10,7 +10,7 @@
  *  regular mock. (This map is spread after `aiHandlers` in `backend.ts`.) */
 import type { AgentAction, AgentReply, AgentStep } from "../../types";
 import { createAetherNoteRecord } from "./aetherNotes";
-import { aiHandlers, composeFollowUp, streamText } from "./ai";
+import { aiHandlers, composeFollowUp, requireKey, streamText } from "./ai";
 import { mockOpenExternal } from "./browser";
 import { repoRoots } from "./git";
 import { saveFact } from "./memory";
@@ -18,7 +18,6 @@ import { mockClip } from "./notes";
 import { argOptString, argString, localDate, type MockArgs, type MockHandlerMap } from "./runtime";
 import { mockVault } from "./vaultStore";
 
-const MISSING_KEY = "OpenRouter API key is missing. Set it in Settings → AI Providers.";
 
 function block(action: AgentAction): string {
   return `\`\`\`action\n${JSON.stringify(action)}\n\`\`\``;
@@ -146,8 +145,7 @@ async function queryWithNotes(args: MockArgs): Promise<AgentReply> {
     if (!lookup) return aiHandlers.cmd_agent_query_with_notes(args) as Promise<AgentReply>;
     return streamText(`${lookup.prose}\n\n${lookup.actions.map(block).join("\n\n")}`);
   }
-  const health = aiHandlers.cmd_get_health({}) as { openrouter_configured: boolean };
-  if (provider === "openrouter" && !health.openrouter_configured) throw new Error(MISSING_KEY);
+  requireKey(provider);
   return streamText(`${intent.prose}\n\n${block(intent.action)}\n\n_Answered by ${model} (mock mode)._`);
 }
 

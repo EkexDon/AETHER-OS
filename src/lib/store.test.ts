@@ -54,6 +54,8 @@ describe("useAetherStore", () => {
   });
 
   it("persists the provider choice across reloads", () => {
+    useAetherStore.getState().setProvider("claude");
+    expect(localStorage.getItem("aether-ai-provider")).toBe("claude");
     useAetherStore.getState().setProvider("openrouter");
     expect(localStorage.getItem("aether-ai-provider")).toBe("openrouter");
   });

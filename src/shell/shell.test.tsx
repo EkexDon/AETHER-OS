@@ -110,7 +110,7 @@ describe("Toolbar", () => {
   it("keeps the background state in the status panel", () => {
     useAetherStore.setState({
       vaultStats: { note_count: 12, total_tasks: 0, open_tasks: 0, total_cards: 0, total_tags: 0, total_links: 0 },
-      health: { ollama_online: true, openrouter_configured: false, vault_connected: true },
+      health: { ollama_online: true, openrouter_configured: false, claude_configured: false, vault_connected: true },
     });
     render(<Toolbar />);
     expect(screen.queryByRole("dialog", { name: "Status" })).toBeNull();

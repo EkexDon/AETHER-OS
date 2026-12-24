@@ -2,7 +2,7 @@
  * Local model helpers: RAM-based recommendation, installed-model matching,
  * download progress formatting and the Ollama guidance rules.
  */
-import type { OllamaPullProgress, SystemHealth, SystemProfile } from "../../types";
+import type { AiProvider, OllamaPullProgress, SystemHealth, SystemProfile } from "../../types";
 
 /** Embedding model used by semantic search (fixed in the backend). */
 export const EMBEDDING_MODEL = "nomic-embed-text";
@@ -156,7 +156,7 @@ export type OllamaIssue = { kind: "offline" } | { kind: "model-missing"; model: 
 export function detectOllamaIssue(
   health: SystemHealth | null,
   installed: readonly string[] | null,
-  provider: "ollama" | "openrouter",
+  provider: AiProvider,
   defaultModel: string
 ): OllamaIssue | null {
   if (!health) return null;

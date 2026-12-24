@@ -13,7 +13,7 @@ import {
 } from "./models";
 
 const profile = (ram: number): SystemProfile => ({ total_ram_gb: ram, cpu_cores: 8, physical_cores: 8, arch: "aarch64", os: "macos" });
-const online = { ollama_online: true, openrouter_configured: false, vault_connected: true };
+const online = { ollama_online: true, openrouter_configured: false, claude_configured: false, vault_connected: true };
 
 describe("model helpers", () => {
   it("recommends a model per RAM tier", () => {

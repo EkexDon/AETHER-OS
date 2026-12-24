@@ -1,3 +1,5 @@
+import type { AiProvider } from "../types";
+
 /**
  * Heuristic registry of which models reliably emit the ````action`
  * JSON-fenced-block format. The system prompt instructs the model how to
@@ -9,7 +11,8 @@
  *  3. Not block UX if the model fails to emit — the agent stays in chat mode
  *
  * Update this list as you test new models. Family prefixes match the
- * Ollama `name:tag` and OpenRouter `vendor/name:tag` slugs.
+ * Ollama `name:tag` and OpenRouter `vendor/name:tag` slugs. Every Claude
+ * model follows the format.
  */
 const KNOWN_GOOD_OLLAMA_FAMILIES: string[] = [
   "llama3.1",
@@ -55,7 +58,8 @@ const KNOWN_BAD_FAMILIES: string[] = [
 ];
 
 /** Returns true if the model is trusted to emit ````action` blocks. */
-export function supportsAgentActions(model: string, provider: "ollama" | "openrouter"): boolean {
+export function supportsAgentActions(model: string, provider: AiProvider): boolean {
+  if (provider === "claude") return true;
   const m = model.toLowerCase();
   const families = provider === "ollama" ? KNOWN_GOOD_OLLAMA_FAMILIES : KNOWN_GOOD_CLOUD_FAMILIES;
   if (families.some((f) => m.startsWith(f))) return true;
