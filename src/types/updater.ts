@@ -11,4 +11,12 @@ export interface UpdateInfo {
   notes: string;
   /** RFC 3339 publication time. */
   published_at: string | null;
+  /** The app can download and install it itself; otherwise only the release page helps. */
+  can_install: boolean;
+}
+
+/** Payload of `update-progress`, in bytes. */
+export interface UpdateProgress {
+  received: number;
+  total: number;
 }

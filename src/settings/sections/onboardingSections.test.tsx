@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "../../lib/commands/registry";
 import { mockInvoke, resetMockState, setMockLatency } from "../../lib/mock/backend";
 import { DEFAULT_PREFS, useOnboardingStore } from "../../lib/onboardingStore";
@@ -8,6 +8,7 @@ import { useToastStore } from "../../ui";
 import type { OnboardingState } from "../../types";
 import { ShortcutsSettings } from "./ShortcutsSettings";
 import { DataPrivacySettings, clearAppStorage, frontendLines, previewReload } from "./DataPrivacySettings";
+import { useUpdateStore } from "../../lib/updateStore";
 import { UpdatesSettings, formatLastCheck } from "./UpdatesSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { EditorSettings } from "./EditorSettings";
@@ -137,8 +138,21 @@ describe("Updates section", () => {
     expect(screen.getByText("Never checked")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Check now" }));
     expect(await screen.findByText(/is available/, undefined, { timeout: 2000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open release page" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Release page" })).toBeInTheDocument();
     expect(screen.getByText("Checked just now")).toBeInTheDocument();
+
+    // One press downloads it, the next one restarts into it.
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    expect(await screen.findByRole("progressbar", { name: "Downloading the update" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Restart to finish" }, { timeout: 4000 })).toBeInTheDocument();
+
+    // A copy that cannot replace itself links to the release page instead.
+    act(() => {
+      useUpdateStore.setState({ phase: "idle", version: null });
+      useOnboardingStore.setState((s) => ({ update: s.update && { ...s.update, can_install: false } }));
+    });
+    expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open release page" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("switch", { name: "Check for updates once a day" }));
     expect(useOnboardingStore.getState().prefs.autoCheckUpdates).toBe(true);

@@ -29,7 +29,7 @@ points described below.
    All privileged work lives in Rust behind a `#[tauri::command]`. Paths from
    the UI are untrusted: resolve them inside the vault/app-data/project
    roots and reject escapes (see `engine/workspace.rs` for the pattern).
-   Network calls only to `localhost` (Ollama) and `https://openrouter.ai`
+   Network calls only to `localhost` (Ollama), `https://api.anthropic.com` and `https://openrouter.ai`
    unless the feature is explicitly about fetching a user-supplied URL.
 5. **Errors.** Rust: `Result<T, AetherError>` in engines, `Result<T, String>`
    at the command boundary via `.map_err(|e| e.to_string())`. Add variants to

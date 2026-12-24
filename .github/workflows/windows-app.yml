@@ -1,4 +1,6 @@
-# Starts the real app on Windows and uses it (scripts/windows-app-check.mjs).
+# Starts the real app on Windows and uses it (scripts/windows-app-check.mjs),
+# then installs it as an old version and lets it update itself to the newest
+# release (scripts/windows-update-check.mjs).
 # On pull requests that touch the Rust side, and by hand. The pictures it takes
 # of every view are attached to the run ("shots").
 name: Windows app
@@ -9,6 +11,7 @@ on:
     paths:
       - "src-tauri/**"
       - "scripts/windows-app-check.mjs"
+      - "scripts/windows-update-check.mjs"
       - ".github/workflows/windows-app.yml"
 
 permissions:
@@ -50,7 +53,7 @@ jobs:
       - name: Build the app
         run: |
           node scripts/windows-app-check.mjs --config > window.json
-          npx tauri build --debug --no-bundle --config window.json
+          npx tauri build --debug --bundles nsis --config window.json
         shell: bash
 
       - name: Use it
@@ -58,6 +61,11 @@ jobs:
           mkdir driver; npm install --prefix driver playwright-core@1.49.1
           Move-Item driver/node_modules/playwright-core node_modules/
           node scripts/windows-app-check.mjs src-tauri/target/debug/aether-core.exe shots
+
+      - name: Let it update itself
+        run: |
+          $setup = (Get-ChildItem src-tauri/target/debug/bundle/nsis/*-setup.exe).FullName
+          node scripts/windows-update-check.mjs $setup shots
 
       - uses: actions/upload-artifact@v4
         if: always()

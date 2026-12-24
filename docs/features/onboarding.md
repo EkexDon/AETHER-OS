@@ -6,7 +6,7 @@
 - **First steps on Today**: a card with four things to try. They tick themselves off and disappear.
 - **Settings**: grouped by what they are about, with a search that knows the words of every row.
 - **Guidance instead of silent failures**: opening the agent without a model says so and offers *Set up a model*, with commands to copy, a retry and downloads.
-- **Updates**: a manual check, an optional daily check, and a "What's new" note after a version change (from the bundled `CHANGELOG.md`).
+- **Updates**: a manual check, download and installation inside the app, an optional daily check, and a "What's new" note after a version change (from the bundled `CHANGELOG.md`).
 
 ## Why
 
@@ -33,7 +33,7 @@ reserved for daily actions).
 1. **Hello**: what AETHER is, in one sentence.
 2. **Notes**: folders with notes that were found (Obsidian `.obsidian/`, NoPes `.nopes/`, plain folders with ≥ 5 Markdown files; searched in `~/Documents`, `~` at depth 2 and Obsidian's iCloud folder), *Choose another folder…*, or a new one at `~/Documents/AETHER Notes`. A new folder starts with `Welcome.md` (the places and five keys), `How notes work.md`, today's note, an example project and a Markdown cheat sheet. When nothing was found, the new folder is offered right away.
 3. **Code**: folders with Git projects that were found, or one of your choice.
-4. **Agent**: on this computer (Ollama: status, commands, a model that fits the memory, downloads with progress) or in the cloud (OpenRouter key).
+4. **Agent**: on this computer (Ollama: status, commands, a model that fits the memory, downloads with progress) or in the cloud (a key for Claude or OpenRouter).
 5. **Make it yours**: light, dark or like the system, a color, and the daily update check (off by default).
 
 Model downloads live in a store, so they keep running (and show progress
@@ -49,7 +49,7 @@ everywhere) while the wizard or settings are closed.
 | Editor | Note editor text size (13–22 px) and line width (560–1120 px), applied instantly; external editor for projects |
 | Shortcuts (70) | Every registry command and editor shortcut, searchable, "only with a shortcut", click to run, copy cheat sheet (Markdown table), save it as a vault note |
 | Data & Privacy (80) | Where the data lives (vault, data folder with per-item sizes), what leaves the machine, crash reports (view / copy / delete all), application log (frontend-only filter, copy), reset app data |
-| Updates (90) | Installed version, check now, release card with notes and "Open release page", daily check toggle, "What's new" |
+| Updates (90) | Installed version, check now, release card with notes, "Update now" with progress, "Restart to finish" (or the release page when the copy cannot replace itself), daily check toggle, "What's new" |
 | About (1000) | Mark, version, links (GitHub, releases, tutorial), credits of major OSS dependencies with licenses, license note |
 
 **Reset app data** (danger zone, double confirmation: checkbox, then typing
@@ -94,8 +94,8 @@ the page reloads.
 | `cmd_onboarding_reset_app_data` | `keepVault` | `ResetOutcome { backup_path, kept, restarting }`, then `request_restart()` after 1.5 s |
 
 Existing commands used: `cmd_get_health`, `cmd_list_local_models`,
-`cmd_list_cloud_models`, `cmd_set_openrouter_key`, `cmd_set_vault_path` (+
-vault reloads), `cmd_index_vault`, `cmd_create_note`, `cmd_check_for_updates`,
+`cmd_list_cloud_models`, `cmd_set_openrouter_key`, `cmd_set_claude_key`, `cmd_list_claude_models`, `cmd_set_vault_path` (+
+vault reloads), `cmd_index_vault`, `cmd_create_note`, `cmd_check_for_updates`, `cmd_download_update`, `cmd_install_update`,
 `cmd_get_app_info`, `cmd_open_app_data_dir`, `cmd_list_crash_reports`,
 `cmd_read_crash_report`, `cmd_clear_crash_reports`, `cmd_browser_open`.
 

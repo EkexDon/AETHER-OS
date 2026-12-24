@@ -16,8 +16,8 @@ edited lines of the file change.
 ## Model and data
 
 The request goes to the provider and model chosen in the agent panel (`cmd_intel_complete`).
-With Ollama it stays on your computer; with OpenRouter the selected text (or up to 4000
-characters before the caret) is sent to openrouter.ai. Nothing is stored.
+With Ollama it stays on your computer; with Claude or OpenRouter the selected text (or up to 4000
+characters before the caret) is sent to api.anthropic.com or openrouter.ai. AETHER stores nothing.
 
 ## IPC
 

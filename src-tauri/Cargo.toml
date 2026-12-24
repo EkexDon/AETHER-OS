@@ -1,6 +1,6 @@
 [package]
 name = "aether-core"
-version = "0.4.2"
+version = "0.5.0"
 description = "AETHER-OS local-first cognitive workspace"
 edition = "2021"
 rust-version = "1.94.1"

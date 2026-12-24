@@ -24,7 +24,7 @@ approve them — with every executed or denied action in a local **audit log**.
 
 - The chat now sends the **conversation window** with every question: the
   summary of older messages plus the most recent messages (bounded per
-  provider — tight for local 4k models, generous for OpenRouter).
+  provider — tight for local 4k models, generous for Claude and OpenRouter).
 - The **token meter** in the agent's engine bar (`2.1k / 6k`) estimates the
   window size (`ceil(characters / 4)` + 4 per message). It turns amber at
   75 % and red past the threshold. Click it to compact now.

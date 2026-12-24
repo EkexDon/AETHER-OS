@@ -31,6 +31,7 @@ pub mod diagnostics;
 pub mod fs_guard;
 pub mod shell_env;
 pub mod sqlite;
+pub mod update_install;
 pub mod updater;
 
 // Feature engines (SWARM-CONTRACT §3): add `pub mod <feature>;` directly

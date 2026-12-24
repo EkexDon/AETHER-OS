@@ -136,6 +136,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(commands::app_commands::QuitGuard::default())
+        .manage(commands::updater_commands::Updates::default())
         .on_menu_event(commands::app_commands::on_menu_event)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
@@ -421,6 +422,8 @@ pub fn run() {
             commands::diagnostics_commands::cmd_open_app_data_dir,
             commands::diagnostics_commands::cmd_get_app_info,
             commands::updater_commands::cmd_check_for_updates,
+            commands::updater_commands::cmd_download_update,
+            commands::updater_commands::cmd_install_update,
             commands::app_commands::cmd_quit_confirmed,
             commands::app_commands::cmd_set_unsaved_files,
             // Feature commands: add `commands::<feature>_commands::cmd_…,`

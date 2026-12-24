@@ -8,6 +8,7 @@
 import { getOnboardingState, setOnboardingState } from "../ipc";
 import { useAetherStore } from "../store";
 import { useOnboardingStore } from "../onboardingStore";
+import { useUpdateStore } from "../updateStore";
 import { useShellStore } from "../../shell/shellStore";
 import { toast } from "../../ui/Toast";
 import type { ViewMode } from "../../views/modes";
@@ -61,7 +62,9 @@ export async function runAutoUpdateCheck(now: number = Date.now()): Promise<bool
       toast.info(`AETHER-OS ${info.latest} is available`, {
         description: `You are on ${info.current}.`,
         duration: 0,
-        action: { label: "View", onClick: () => useShellStore.getState().openSettings("updates") },
+        action: info.can_install
+          ? { label: "Update now", onClick: () => void useUpdateStore.getState().download() }
+          : { label: "View", onClick: () => useShellStore.getState().openSettings("updates") },
       });
     }
   } catch (e) {

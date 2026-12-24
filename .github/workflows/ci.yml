@@ -91,6 +91,11 @@ jobs:
         working-directory: src-tauri
         run: cargo test
 
+      # Replaces an app folder with the newest release, signature and all.
+      - name: cargo test (update with the real release)
+        working-directory: src-tauri
+        run: cargo test --lib updates_with_the_real_release -- --ignored --nocapture
+
   linux-build-check:
     name: Linux (check · clippy · test build)
     runs-on: ubuntu-22.04

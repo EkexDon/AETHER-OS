@@ -215,11 +215,14 @@ project gets certificates, add them as repository secrets and extend the
 2. Keep the certificate in secrets (`WINDOWS_CERTIFICATE`,
    `WINDOWS_CERTIFICATE_PASSWORD`) and import it in a step before the build.
 
-### Auto-updates (optional)
+### Updates inside the app
 
-The current updater only *checks* GitHub and links to the release page. To
-ship in-app updates with `tauri-plugin-updater`, generate an update key pair
-with `npx tauri signer generate`, store `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as secrets, put the public key into
-`plugins.updater.pubkey` and enable `bundle.createUpdaterArtifacts`.
-tauri-action then uploads the signed `latest.json` alongside the bundles.
+The app replaces itself with the files of the newest published release (see
+"Installing an update" in [`ARCHITECTURE.md`](../../ARCHITECTURE.md)). It needs
+nothing but what this workflow uploads anyway: the packages and
+`SHA256SUMS.txt`, under names with the endings listed above.
+
+It trusts whoever can publish releases of this repository. To rule that out as
+well, sign the packages with a key that is not on GitHub: generate a pair with
+`npx tauri signer generate`, build the public key into the app and check the
+signature in `engine/update_install.rs` next to the checksum.

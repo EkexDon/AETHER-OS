@@ -8,6 +8,21 @@ development builds), so keep each entry short and user-facing.
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-24
+
+### New
+
+- **Claude with your own API key.** Paste a key from the Claude Console in the
+  setup or in Settings → Models. The agent, the writing tools, flashcards and
+  briefings then use Claude directly; pick the model in the agent's menu.
+- **Update inside the app.** When a new version is out, *Update now* downloads
+  it, checks it and restarts into it. On Windows, on the Mac and with the
+  Linux AppImage. Find it in Settings → About & Updates.
+
+### Changed
+
+- The file with your API keys is readable by your user account only.
+
 ## 0.4.2 — 2026-12-23
 
 ### Fixed

@@ -378,8 +378,8 @@ export function DataPrivacySettings() {
           <li>
             <RefreshCw size={14} />
             <span>
-              <strong>Update check.</strong> An anonymous request to GitHub's releases API when you click “Check for updates”, or
-              once a day if you turned that on.
+              <strong>Updates.</strong> An anonymous request to GitHub's releases API when you click “Check for updates”, or once
+              a day if you turned that on. A new version is downloaded from GitHub when you press “Update now”.
             </span>
           </li>
           <li>

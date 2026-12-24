@@ -2,8 +2,8 @@
 //!
 //! This is a *check* only: it asks the public GitHub API for the latest
 //! published release, compares versions with a strict SemVer 2.0 parser
-//! and reports the result. Nothing is downloaded or installed; the UI links
-//! the user to the release page. The single outbound request goes to
+//! and reports the result. Downloading and installing it, once the person
+//! asks for that, is `update_install`. The single outbound request goes to
 //! `https://api.github.com` with an 8 s timeout and no credentials.
 
 use std::cmp::Ordering;
@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::AetherError;
+use crate::engine::update_install::Package;
 
 /// GitHub API endpoint for the newest non-draft, non-prerelease release.
 pub const LATEST_RELEASE_URL: &str =
@@ -39,6 +40,16 @@ pub struct UpdateInfo {
     pub notes: String,
     /// RFC 3339 publication time of the latest release.
     pub published_at: Option<String>,
+    /// The app can install this version itself (see `update_install`);
+    /// otherwise the UI links to the release page.
+    pub can_install: bool,
+}
+
+/// One file of a release.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub browser_download_url: String,
 }
 
 /// Subset of the GitHub release payload we use.
@@ -51,6 +62,8 @@ pub struct GithubRelease {
     pub body: Option<String>,
     #[serde(default)]
     pub published_at: Option<String>,
+    #[serde(default)]
+    pub assets: Vec<ReleaseAsset>,
 }
 
 /// A pre-release identifier (`alpha`, `1`, `rc`…).
@@ -240,6 +253,8 @@ pub fn evaluate_release(current: &str, release: &GithubRelease) -> Result<Update
             .unwrap_or_else(|| RELEASES_PAGE_URL.to_owned()),
         notes: release.body.clone().unwrap_or_default(),
         published_at: release.published_at.clone(),
+        can_install: latest_version > current_version
+            && Package::of_this_app().is_some_and(|p| p.pick(&release.assets).is_some()),
     })
 }
 
@@ -260,13 +275,35 @@ pub async fn check_for_updates_at(
 ) -> Result<UpdateInfo, AetherError> {
     // Validate before any network traffic so a broken build version is
     // reported as such, not as a network problem.
-    let current_version = Version::parse(current)?;
+    let current = Version::parse(current)?.to_string();
+    match latest_release(endpoint, &current).await? {
+        Some(release) => evaluate_release(&current, &release),
+        // No release has been published yet: nothing newer exists.
+        None => Ok(UpdateInfo {
+            latest: current.clone(),
+            current,
+            update_available: false,
+            url: RELEASES_PAGE_URL.to_owned(),
+            notes: String::new(),
+            published_at: None,
+            can_install: false,
+        }),
+    }
+}
 
+/// How the app introduces itself to GitHub.
+pub fn user_agent(current: &str) -> String {
+    format!("AETHER-OS/{current} (+https://github.com/EkexDon/AETHER-OS)")
+}
+
+/// The newest published release, `None` when there is none.
+pub async fn latest_release(
+    endpoint: &str,
+    current: &str,
+) -> Result<Option<GithubRelease>, AetherError> {
     let client = reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
-        .user_agent(format!(
-            "AETHER-OS/{current_version} (+https://github.com/EkexDon/AETHER-OS)"
-        ))
+        .user_agent(user_agent(current))
         .build()
         .map_err(|e| AetherError::Network(format!("cannot create HTTP client: {e}")))?;
 
@@ -288,15 +325,7 @@ pub async fn check_for_updates_at(
 
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
-        // No release has been published yet: nothing newer exists.
-        return Ok(UpdateInfo {
-            current: current_version.to_string(),
-            latest: current_version.to_string(),
-            update_available: false,
-            url: RELEASES_PAGE_URL.to_owned(),
-            notes: String::new(),
-            published_at: None,
-        });
+        return Ok(None);
     }
     if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::TOO_MANY_REQUESTS
     {
@@ -329,9 +358,9 @@ pub async fn check_for_updates_at(
             return Err(too_large());
         }
     }
-    let release: GithubRelease = serde_json::from_slice(&body)
-        .map_err(|e| AetherError::Network(format!("unexpected update response: {e}")))?;
-    evaluate_release(&current_version.to_string(), &release)
+    serde_json::from_slice(&body)
+        .map(Some)
+        .map_err(|e| AetherError::Network(format!("unexpected update response: {e}")))
 }
 
 #[cfg(test)]
@@ -412,6 +441,7 @@ mod tests {
             )),
             body: Some("## Changes\n- faster".to_owned()),
             published_at: Some("2026-09-01T10:00:00Z".to_owned()),
+            assets: Vec::new(),
         }
     }
 
